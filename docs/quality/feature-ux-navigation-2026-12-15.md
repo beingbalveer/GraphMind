@@ -4,17 +4,22 @@ Date: 2026-12-15
 Issue: BD-119
 Branch: `agent/coder/bd-119` (targets `stage`; never targets `main`)
 Starting commit: `8d61ad5aec5272c0e3ec5bcb90ae606b286d241e`
-Stage merge: `origin/stage` was fetched before handoff and had advanced twice;
-both updates were merged into this branch: BD-109 (`3c4215a`) and BD-114
-(`fed8cf7`). Conflict resolutions preserved both sides in
-`apps/api/src/main.py`, `apps/web/src/components/canvas/GraphCanvas.tsx`,
+Stage merge: `origin/stage` was fetched before handoff and merged through
+`6178ae9` (BD-112/BD-116/BD-113) and then `372eef2` (BD-110 mastery heatmap and
+depth tracker); the delivered branch is merged with current `origin/stage` head
+`372eef2`. Conflict resolutions preserved both sides in
+`apps/api/tests/test_challenge_migration.py`,
+`apps/api/tests/test_teach_back_migration.py`,
+`apps/web/src/components/canvas/CanvasCard.tsx`,
+`apps/web/src/components/canvas/GraphCanvas.tsx`,
 `apps/web/src/components/canvas/ThreadGraphNode.tsx`,
-`apps/web/src/components/canvas/CanvasCard.tsx` and
-`apps/web/src/components/chat/ChatContainer.tsx`. The additive canvas view-state
-migration was re-chained after the stage head (`20261215_0011` code challenges)
-as revision `20261215_0012` (down_revision `20261215_0011`); the existing
-single-head assertions in `test_teach_back_migration.py` and
-`test_challenge_migration.py` were updated to the new linear head.
+`apps/web/src/components/chat/ChatContainer.tsx` and
+`apps/web/src/components/chat/ChatInput.tsx`. The additive canvas view-state
+migration was re-chained after the current stage head (`20261215_0013` active
+learning modes) as revision `20261215_0014` (down_revision `20261215_0013`);
+single-head assertions in `test_teach_back_migration.py`,
+`test_challenge_migration.py` and `test_study_planner_migration.py` plus the
+canvas migration test were updated to the new linear head.
 
 ## What changed
 
@@ -92,8 +97,8 @@ single-head assertions in `test_teach_back_migration.py` and
 - `apps/api/src/models/canvas.py`, `schemas/canvas.py`,
   `services/canvas_service.py` — additive columns/validation/read-write for view
   state.
-- `apps/api/alembic/versions/20261215_0012_add_canvas_view_state.py` — additive
-  idempotent/reversible migration chained after `20261215_0010`.
+- `apps/api/alembic/versions/20261215_0014_add_canvas_view_state.py` — additive
+  idempotent/reversible migration chained after `20261215_0013`.
 - Tests: `apps/web/src/lib/canvas/__tests__/graphViewState.test.ts`,
   `apps/web/src/lib/canvas/__tests__/layoutState.test.ts`,
   `apps/web/src/hooks/__tests__/useCanvasLayout.test.tsx`,
@@ -107,10 +112,12 @@ edited. No external deployment, live provider/search calls, or secrets were used
 
 ## Commands and results
 
+All results below were captured on the final merged tree (stage head `372eef2`).
+
 Web typecheck:
 
 ```bash
-cd apps/web && pnpm --filter @graphmind/web typecheck
+pnpm --filter @graphmind/web typecheck
 # tsc --noEmit: passed
 ```
 
@@ -119,86 +126,57 @@ Web lint:
 ```bash
 cd apps/web && pnpm --filter @graphmind/web lint
 # passed with no errors; remaining warnings are pre-existing
-# (GraphCanvas request-ref cleanup, MindMapEdge unused isStreaming,
-# ChatContainer unused addNodeToWorkspace, FileLibraryView unused symbols,
-# BranchPromotionModal resumeJobId dependency).
-```
-
-Web targeted + new suite:
-
-```bash
-cd apps/web && pnpm exec vitest run \
-  src/components/canvas/__tests__ \
-  src/components/chat/__tests__/chat-shortcuts.test.tsx \
-  src/components/chat/__tests__/chat-input.test.tsx \
-  src/components/chat/__tests__/revision-queue.test.tsx \
-  src/components/settings/__tests__/shortcuts-settings.test.tsx \
-  src/hooks/__tests__/useCanvasLayout.test.tsx \
-  src/hooks/__tests__/useKeyboardShortcuts.test.tsx \
-  src/lib/__tests__/flashcard-api.test.ts \
-  src/lib/__tests__/promptSuggestions.test.ts \
-  src/lib/canvas/__tests__ \
-  src/components/challenges/__tests__ \
-  src/components/chat/__tests__/code-challenge-node.test.tsx
-# 23 test files passed; 114 tests passed
-```
-
-Existing chat-container suite (isolated after final stage merge):
-
-```bash
-cd apps/web && pnpm exec vitest run src/components/chat/__tests__/chat-container.test.tsx
-# 24 tests passed
+# (GraphCanvas request/heatmapRequest ref cleanup, MindMapEdge unused
+# isStreaming, ChatContainer unused addNodeToWorkspace, FileLibraryView unused
+# symbols, BranchPromotionModal resumeJobId dependency).
 ```
 
 Web full suite:
 
 ```bash
 cd apps/web && pnpm test
-# Pre-merge run: 138 files passed, 756 tests passed.
-# Post-merge runs: 138 files passed / 1 existing timing-sensitive test failed
-# under host load (768 passed, 1 failed; failures differed between runs:
-# PreferencesContext.test.tsx once, chat-container.test.tsx on later runs).
-# Each failed file passed in isolation:
-#   PreferencesContext.test.tsx: 3 passed
-#   chat-container.test.tsx: 24 passed
+# 151 test files, 819 tests: 150 files / 818 tests passed; 1 timing-sensitive
+# pre-existing chat-container test failed under parallel host load.
+# Isolated rerun:
+cd apps/web && pnpm exec vitest run src/components/chat/__tests__/chat-container.test.tsx
+# 1 file passed, 25 tests passed
 ```
 
 Web production build:
 
 ```bash
 pnpm --filter @graphmind/shared build && cd apps/web && pnpm build
-# next build completed successfully (all routes generated/compiled)
+# next build (15.1.7) compiled successfully and generated all routes
 ```
 
 Backend Alembic head check:
 
 ```bash
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd119_test" \
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd119_r2_test" \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m alembic heads
-# 20261215_0012 (head)
+# 20261215_0014 (head)
 ```
 
-Backend targeted suites after final stage merge, fresh isolated database:
+Backend targeted suites on a fresh isolated `graphmind_bd119_r2_test` database:
 
 ```bash
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd119_test" \
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd119_r2_test" \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest \
   apps/api/tests/test_canvas_layout.py \
   apps/api/tests/test_canvas_view_state_migration.py \
   apps/api/tests/test_flashcard_endpoints.py \
   apps/api/tests/test_challenge_migration.py \
-  apps/api/tests/test_teach_back_migration.py -q
-# 16 passed, 2 warnings in 50.02s
+  apps/api/tests/test_teach_back_migration.py \
+  apps/api/tests/test_study_planner_migration.py -q
+# 18 passed, 3 warnings in 8.91s
 ```
 
-Backend full suite (run on a fresh isolated `graphmind_bd119_test` before the
-`origin/stage` merges; post-merge targeted suites above cover the merged surface,
-linear migration chain, and both stage migrations):
+Backend full suite on a fresh isolated `graphmind_bd119_r2_test` database:
 
 ```bash
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd119_test" \
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd119_r2_test" \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest -q
-# 726 passed, 8 warnings in 560.66s
+# 790 passed, 13 warnings in 281.27s (0:04:41)
 ```
 
 Backend lint and typecheck:
@@ -207,11 +185,14 @@ Backend lint and typecheck:
 /Users/balveerd/Projects/AI/GraphMind/.venv/bin/ruff check \
   apps/api/src apps/api/tests/test_canvas_layout.py \
   apps/api/tests/test_canvas_view_state_migration.py \
-  apps/api/tests/test_flashcard_endpoints.py
-# All checks passed
+  apps/api/tests/test_flashcard_endpoints.py \
+  apps/api/tests/test_challenge_migration.py \
+  apps/api/tests/test_teach_back_migration.py \
+  apps/api/tests/test_study_planner_migration.py
+# All checks passed!
 
 /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m mypy apps/api/src
-# 43 pre-existing errors in 15 untouched files; no errors in touched files
+# 48 pre-existing errors in 19 untouched files; no errors in touched files
 # (models/canvas.py, schemas/canvas.py, services/canvas_service.py,
 # routers/flashcards.py, services/flashcard_service.py, main.py).
 ```
