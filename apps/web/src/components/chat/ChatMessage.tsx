@@ -19,11 +19,14 @@ import {
   FileText,
   FileSpreadsheet,
   BookOpen,
+  Brain,
   ExternalLink,
   MapPlus,
 } from "lucide-react";
 import { FlashcardModal } from "@/components/flashcards/FlashcardModal";
+import { QuickQuizSurface } from "@/components/quiz/QuickQuizSurface";
 import type { FlashcardGenerationConfig } from "@/lib/flashcardApi";
+import type { QuizGenerationConfig } from "@/lib/quizApi";
 
 import {
   TreeNode,
@@ -74,6 +77,7 @@ interface ChatMessageProps {
   onPromoteToRoadmap?: (nodeId: string) => void;
   workspaceId?: string;
   flashcardGenerationConfig?: FlashcardGenerationConfig;
+  quizGenerationConfig?: QuizGenerationConfig;
   canEdit?: boolean;
 }
 
@@ -335,6 +339,7 @@ export function ChatMessage({
   onPromoteToRoadmap,
   workspaceId,
   flashcardGenerationConfig,
+  quizGenerationConfig,
   canEdit = true,
 }: ChatMessageProps) {
 
@@ -343,6 +348,7 @@ export function ChatMessage({
   const [isEditing, setIsEditing] = useState(false);
   const [editContent, setEditContent] = useState(message.content);
   const [isFlashcardModalOpen, setIsFlashcardModalOpen] = useState(false);
+  const [isQuickQuizOpen, setIsQuickQuizOpen] = useState(false);
   const [lightboxImage, setLightboxImage] = useState<{ src: string; name: string } | null>(null);
 
   const effectiveWorkspaceId =
@@ -351,6 +357,11 @@ export function ChatMessage({
     (message as unknown as { workspaceId?: string })?.workspaceId;
 
   const canHaveFlashcards =
+    !isUser &&
+    Boolean(effectiveWorkspaceId) &&
+    Boolean(message.content?.trim()) &&
+    !message.isStreaming;
+  const canTakeQuickQuiz =
     !isUser &&
     Boolean(effectiveWorkspaceId) &&
     Boolean(message.content?.trim()) &&
@@ -908,7 +919,12 @@ export function ChatMessage({
             !message.isStreaming &&
             isLastAssistantMessage &&
             onLearningAction && (
-              <LearningActions onSelect={(action) => onLearningAction(message.id, action)} />
+              <LearningActions
+                onSelect={(action) => onLearningAction(message.id, action)}
+                onQuickQuiz={
+                  canTakeQuickQuiz ? () => setIsQuickQuizOpen(true) : undefined
+                }
+              />
             )}
 
           {/* Action Row */}
@@ -933,6 +949,21 @@ export function ChatMessage({
                     <MapPlus className="mr-1 size-3.5" />
                     Add to roadmap
                   </Button>
+                )}
+
+                {/* Quick quiz grounded in this response */}
+                {canTakeQuickQuiz &&
+                  !(isLastAssistantMessage && Boolean(onLearningAction)) && (
+                  <IconButton
+                    variant="ghost"
+                    label="Quiz me on this"
+                    onClick={() => setIsQuickQuizOpen(true)}
+                    className="opacity-100 sm:opacity-0 text-foreground-subtle hover:text-foreground transition-opacity sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 shadow-none"
+                    title="Quiz me on this"
+                    data-testid={`quick-quiz-trigger-${message.id}`}
+                  >
+                    <Brain aria-hidden="true" className="size-3.5 stroke-[1.75]" />
+                  </IconButton>
                 )}
 
                 {/* Generate or Review Flashcards */}
@@ -1082,6 +1113,18 @@ export function ChatMessage({
               {viewingRagSnippet.snippet || "No snippet content available."}
             </ModalBody>
           </Modal>
+        )}
+
+        {/* Quick Quiz Surface */}
+        {canTakeQuickQuiz && effectiveWorkspaceId && isQuickQuizOpen && (
+          <QuickQuizSurface
+            isOpen
+            onClose={() => setIsQuickQuizOpen(false)}
+            workspaceId={effectiveWorkspaceId}
+            nodeId={message.id}
+            nodePreview={message.content}
+            generationConfig={quizGenerationConfig ?? flashcardGenerationConfig}
+          />
         )}
 
         {/* Flashcard Modal */}

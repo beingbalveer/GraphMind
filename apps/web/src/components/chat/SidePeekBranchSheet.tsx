@@ -34,6 +34,7 @@ import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { ChatMessage } from "./ChatMessage";
 import type { FlashcardGenerationConfig } from "@/lib/flashcardApi";
+import type { QuizGenerationConfig } from "@/lib/quizApi";
 
 export interface SidePeekEntry {
   nodeId: string;
@@ -79,6 +80,7 @@ interface SidePeekBranchSheetProps {
   isPromotableNode?: (nodeId: string) => boolean;
   workspaceId?: string;
   flashcardGenerationConfig?: FlashcardGenerationConfig;
+  quizGenerationConfig?: QuizGenerationConfig;
 }
 
 /**
@@ -190,6 +192,7 @@ export function SidePeekBranchSheet({
   isPromotableNode,
   workspaceId,
   flashcardGenerationConfig,
+  quizGenerationConfig,
 }: SidePeekBranchSheetProps) {
   const [inputPrompt, setInputPrompt] = useState("");
   const [isDraftingNewTab, setIsDraftingNewTab] = useState(false);
@@ -784,6 +787,7 @@ export function SidePeekBranchSheet({
                       key={msg.id}
                       workspaceId={workspaceId}
                       flashcardGenerationConfig={flashcardGenerationConfig}
+                      quizGenerationConfig={quizGenerationConfig}
                       message={{
                         ...msg,
                         isStreaming: isLastAssistant,

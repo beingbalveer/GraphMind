@@ -2547,6 +2547,7 @@ export function ChatContainer({
                             flashcardGenerationConfig={
                               flashcardGenerationConfig
                             }
+                            quizGenerationConfig={flashcardGenerationConfig}
                             message={{
                               ...node,
                               isStreaming: isLastAssistant,
@@ -2641,6 +2642,7 @@ export function ChatContainer({
           tree={tree}
           workspaceId={currentWorkspace?.id}
           flashcardGenerationConfig={flashcardGenerationConfig}
+          quizGenerationConfig={flashcardGenerationConfig}
           historyStack={sidePeekStack}
           historyIndex={sidePeekIndex}
           isStreaming={isStreaming}
