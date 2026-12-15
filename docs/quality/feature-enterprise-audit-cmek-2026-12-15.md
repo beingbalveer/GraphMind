@@ -1,6 +1,6 @@
 # Enterprise 3.2 — Immutable Audit Logging & CMEK — 2026-12-15
 
-Issue: BD-127. Branch: `agent/coder/bd-127` (base `95a6b22`, targets `stage`).
+Issue: BD-127. Branch: `agent/coder/bd-127` (base `95a6b22`, merged current `origin/stage` `372eef2`, targets `stage`).
 Merge target: `stage` (never `main`).
 
 ## What changed
@@ -15,9 +15,10 @@ Merge target: `stage` (never `main`).
   `WorkspaceCmekKey` (retained wrapped-DEK versions, provider, key id, status,
   retired timestamp).
 - `apps/api/src/models/__init__.py` — exports the new models.
-- `apps/api/alembic/versions/20261215_0010_add_audit_and_cmek.py` — additive,
-  inspector-guarded idempotent migration revising `20261016_0009`; clean
-  downgrade drops only the four new tables.
+- `apps/api/alembic/versions/20261215_0014_add_audit_and_cmek.py` — additive,
+  inspector-guarded idempotent migration revising `20261215_0013` (re-chained
+  after merging `origin/stage` `372eef2`); clean downgrade drops only the four
+  new tables.
 - `apps/api/src/config.py` and `.env.example` — `AUDIT_LOG_ENABLED`,
   `CMEK_ENABLED`, `CMEK_PROVIDER`, `CMEK_LOCAL_MASTER_KEY`,
   `CMEK_AWS_KMS_KEY_ID`, `CMEK_AWS_REGION`, `CMEK_GCP_KMS_KEY_NAME`.
@@ -54,6 +55,10 @@ Merge target: `stage` (never `main`).
   return a safe 500 rather than ciphertext.
 - `apps/api/src/dependencies.py` — `require_workspace_owner` (404 non-member,
   403 member without owner rights).
+- `apps/api/src/services/roadmap/tutor.py` — passes the authenticated `owner_id`
+  as `actor_id` when opening/finishing roadmap lessons so lesson node audit
+  entries attribute the acting editor rather than falling back to the workspace
+  owner.
 - `apps/api/src/schemas/security.py`, `apps/api/src/routers/security.py`,
   `apps/api/src/main.py` — owner-gated `GET /audit-log`,
   `POST /audit-log/verify`, `GET/PUT /security/cmek`,
@@ -67,6 +72,14 @@ Merge target: `stage` (never `main`).
   - `apps/api/tests/test_cmek.py`
   - `apps/api/tests/test_security_api.py`
   - `apps/api/tests/test_audit_cmek_migration.py`
+- Merge follow-up: merged `origin/stage` (`372eef2`) into the task branch,
+  resolved conflicts in `apps/api/src/main.py` (kept the security router plus
+  stage's `study_planner`/`teach_back` routers) and
+  `apps/api/src/models/__init__.py` (kept audit/CMEK model exports plus stage's
+  challenge/learning-modes/study-planner/teach-back exports), and updated the
+  single-head assertions in `test_teach_back_migration.py`,
+  `test_challenge_migration.py`, and `test_study_planner_migration.py` to the
+  new head `20261215_0014`.
 
 ### Frontend
 
@@ -115,13 +128,13 @@ ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/grap
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest \
   apps/api/tests/test_audit_log.py apps/api/tests/test_cmek.py \
   apps/api/tests/test_security_api.py apps/api/tests/test_audit_cmek_migration.py -q
-# 20 passed, 1 warning (Starlette HTTP_422 deprecation warning)
+# 26 passed, 3 warnings (focused audit/CMEK/security + all migration head tests)
 ```
 
 ```bash
 ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd127_test" \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest -q
-# 741 passed, 9 warnings (0:05:04)
+# 805 passed, 14 warnings (0:02:28)
 ```
 
 ```bash
@@ -148,13 +161,13 @@ Alembic verification against isolated `graphmind_bd127_migration_test`:
 ```bash
 ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd127_migration_test" \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m alembic heads
-# 20261215_0010 (head)
+# 20261215_0014 (head)
 
 # Base schema created/stamped at 20261016_0009, then:
-alembic upgrade head        # Running upgrade 20261016_0009 -> 20261215_0010
-alembic downgrade 20261016_0009  # Running downgrade 20261215_0010 -> 20261016_0009
-alembic upgrade head        # Running upgrade 20261016_0009 -> 20261215_0010
-alembic current             # 20261215_0010 (head)
+alembic upgrade head        # 0009 -> 0010 -> 0011 -> 0012 -> 0013 -> 0014
+alembic downgrade 20261215_0013  # Running downgrade 20261215_0014 -> 20261215_0013
+alembic upgrade head        # Running upgrade 20261215_0013 -> 20261215_0014
+alembic current             # 20261215_0014 (head)
 ```
 
 Frontend verification:
@@ -165,7 +178,7 @@ pnpm --filter @graphmind/web exec vitest run \
 # 6 passed
 
 pnpm --filter @graphmind/web test
-# 132 test files passed, 728 tests passed
+# 145 test files passed, 790 tests passed
 
 pnpm --filter @graphmind/web typecheck
 # tsc --noEmit passed (no output)
