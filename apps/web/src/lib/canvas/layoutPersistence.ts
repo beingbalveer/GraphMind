@@ -9,6 +9,10 @@ interface Draft {
 }
 const empty: Draft = { layout: null, revision: 0, ready: false, dirty: false,
   saving: false, conflict: false, loadError: null, saveState: "saved" };
+export interface CanvasCollabTransport {
+  isConnected: () => boolean;
+  publishLayout: (layout: CanvasLayout) => void;
+}
 const queues = new Map<string, CanvasSaveQueue>();
 const signature = (layout: CanvasLayout | null) => layout && JSON.stringify({
   version: layout.version, topologyKey: layout.topologyKey,
@@ -40,6 +44,9 @@ class CanvasSaveQueue {
   private pending: Promise<void> | null = null;
   private loaded = false;
   private readGeneration = 0;
+  private transport: CanvasCollabTransport | null = null;
+  private transportActive = false;
+  private pendingRemote: CanvasLayout | null = null;
   private readonly cacheKey: string;
   constructor(private readonly key: string, private readonly workspaceId: string | undefined,
     private readonly chatId: string | undefined, private readonly kind: CanvasKind) {
@@ -88,6 +95,13 @@ class CanvasSaveQueue {
     try {
       const stored = await readCanvasLayout(this.workspaceId, this.chatId, this.kind);
       if (id !== this.readGeneration) return;
+      if (this.pendingRemote) {
+        const remote = this.pendingRemote;
+        this.pendingRemote = null;
+        this.publish({ ...empty, ready: true, revision: stored.revision, layout: remote });
+        this.release();
+        return;
+      }
       const cached = discard ? null : cachedDraft(this.cacheKey);
       const different = cached && signature(cached.layout) !== signature(stored.layout);
       const conflict = Boolean(different && cached.revision !== stored.revision);
@@ -105,12 +119,59 @@ class CanvasSaveQueue {
     if (!this.state.ready) return;
     const next = typeof layout === "function" ? layout(this.state.layout) : layout;
     if (signature(next) === signature(this.state.layout)) return;
+    if (this.transport?.isConnected()) {
+      this.publish({ ...this.state, layout: next, dirty: false, saveState: "saved", conflict: false });
+      this.transport.publishLayout(next);
+      return;
+    }
     this.publish({ ...this.state, layout: next, dirty: true,
       saveState: this.state.conflict || this.state.saveState === "error" ? "error" : "saving" });
     this.schedule();
   };
+  attachTransport = (transport: CanvasCollabTransport | null) => {
+    const wasActive = this.transportActive || Boolean(this.transport?.isConnected());
+    if (this.transport === transport) {
+      if (!transport) this.transportActive = false;
+      return;
+    }
+    this.transport = transport;
+    if (transport?.isConnected()) {
+      this.transportActive = true;
+      this.cancelTimer();
+    } else {
+      this.transportActive = false;
+      if (wasActive) this.fallbackToServer();
+    }
+  };
+  applyRemoteLayout = (layout: CanvasLayout) => {
+    if (layout.version !== "spine-v1") return;
+    if (!this.state.ready) { this.pendingRemote = layout; return; }
+    if (signature(layout) === signature(this.state.layout)) {
+      if (this.state.dirty || this.state.conflict) {
+        this.publish({ ...this.state, dirty: false, saveState: "saved", conflict: false });
+      }
+      return;
+    }
+    this.publish({ ...this.state, layout, dirty: false, saveState: "saved", conflict: false });
+  };
+  private fallbackToServer() {
+    if (!this.workspaceId || !this.chatId || !this.state.ready || !this.state.layout || this.state.conflict) return;
+    const workspaceId = this.workspaceId;
+    const chatId = this.chatId;
+    void (async () => {
+      try {
+        const stored = await readCanvasLayout(workspaceId, chatId, this.kind);
+        if (this.transport?.isConnected()) return;
+        if (!this.state.ready || !this.state.layout || this.state.conflict) return;
+        this.publish({ ...this.state, revision: Math.max(this.state.revision, stored.revision),
+          dirty: true, saveState: "saving", conflict: false });
+        await this.save();
+      } catch { /* Keep the current canvas usable; the next edit retries the REST path. */ }
+    })();
+  }
   private schedule() {
     this.cancelTimer();
+    if (this.transport?.isConnected()) return;
     if (!this.state.dirty || this.pending || this.state.conflict || this.state.saveState === "error") return;
     if (!this.listeners.size) { void this.save(); return; }
     this.timer = setTimeout(() => { void this.save(); }, 500);
@@ -154,4 +215,19 @@ export function canvasSaveQueue(workspaceId: string | undefined, chatId: string 
     if (typeof window !== "undefined") queues.set(key, queue);
   }
   return queue;
+}
+
+export function attachCanvasCollabTransport(
+  workspaceId: string | undefined, chatId: string | undefined, kind: CanvasKind,
+  transport: CanvasCollabTransport | null,
+) {
+  if (!workspaceId || !chatId) return;
+  canvasSaveQueue(workspaceId, chatId, kind).attachTransport(transport);
+}
+
+export function applyRemoteCanvasLayout(
+  workspaceId: string | undefined, chatId: string | undefined, kind: CanvasKind, layout: CanvasLayout,
+) {
+  if (!workspaceId || !chatId) return;
+  canvasSaveQueue(workspaceId, chatId, kind).applyRemoteLayout(layout);
 }

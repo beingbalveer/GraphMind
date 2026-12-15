@@ -40,6 +40,7 @@ interface ChatInputProps {
   workspaceId?: string;
   activeBranch?: BranchContext | null;
   onClearBranch?: () => void;
+  onTypingChange?: (typing: boolean) => void;
 }
 
 const CODE_EXTENSIONS = new Set([
@@ -100,6 +101,7 @@ export function ChatInput({
   workspaceId,
   activeBranch,
   onClearBranch,
+  onTypingChange,
 }: ChatInputProps) {
   const [prompt, setPrompt] = useState("");
   const [attachments, setAttachments] = useState<FileAttachment[]>([]);
@@ -164,6 +166,17 @@ export function ChatInput({
       )}px`;
     }
   }, [prompt]);
+
+  // Optional collaborative typing presence; a no-op when collaboration is off.
+  useEffect(() => {
+    onTypingChange?.(prompt.trim().length > 0);
+  }, [prompt, onTypingChange]);
+  useEffect(
+    () => () => {
+      onTypingChange?.(false);
+    },
+    [onTypingChange]
+  );
 
   // Process incoming files from file picker, drag & drop, or paste
   const processFiles = useCallback(

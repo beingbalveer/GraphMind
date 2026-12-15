@@ -19,6 +19,9 @@ import {
 } from "@xyflow/react";
 import { CanvasControls } from "./CanvasControls";
 import { MindMapEdge } from "./MindMapEdge";
+import { PresenceLayer } from "./PresenceLayer";
+import { Badge } from "@/components/ui/badge";
+import type { CollaborationPeer } from "@/lib/collaboration/collabApi";
 import type { DropdownMenuItemProps } from "@/components/ui/dropdown-menu";
 import type {
   CanvasGraph,
@@ -36,7 +39,35 @@ import {
 interface ItemData extends Record<string, unknown> {
   rendered: React.ReactNode;
   item: CanvasItem;
+  focusedPeers?: CollaborationPeer[];
 }
+
+function peerInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return "?";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+}
+
+export function CanvasNodeAvatars({ peers }: { peers?: CollaborationPeer[] }) {
+  if (!peers?.length) return null;
+  return (
+    <div className="pointer-events-none absolute -right-2 -top-2 z-20 flex items-center gap-1">
+      {peers.slice(0, 3).map((peer) => (
+        <Badge
+          key={peer.connectionId}
+          variant="info"
+          aria-label={`${peer.displayName} is focused on this node`}
+          title={peer.displayName}
+          className="h-5 min-w-5 justify-center px-1 py-0 text-2xs"
+        >
+          {peerInitials(peer.displayName)}
+        </Badge>
+      ))}
+    </div>
+  );
+}
+
 const ItemNode = ({ data }: NodeProps<Node<ItemData>>) => (
   <div className="relative">
     <Handle
@@ -52,6 +83,7 @@ const ItemNode = ({ data }: NodeProps<Node<ItemData>>) => (
       className="!size-1 !border-0 !bg-canvas-connector"
     />
     {data.rendered}
+    <CanvasNodeAvatars peers={data.focusedPeers} />
     <Handle
       type="source"
       id="sequence"
@@ -103,7 +135,13 @@ export interface CanvasSurfaceProps {
   layoutMode?: "spine" | "roadmap";
   showDependencies?: boolean;
   initialFitIds?: string[];
+  presence?: {
+    peers: CollaborationPeer[];
+    onCursorMove?: (cursor: { x: number; y: number } | null) => void;
+  };
 }
+
+const EMPTY_PEERS: CollaborationPeer[] = [];
 
 function Surface({
   graph,
@@ -127,11 +165,14 @@ function Surface({
   layoutMode = "spine",
   showDependencies = true,
   initialFitIds,
+  presence,
 }: CanvasSurfaceProps) {
   const makeLayout = layoutMode === "roadmap" ? layoutRoadmap : layoutSpine;
   const flow = useReactFlow<Node<ItemData>>();
   const initialized = useNodesInitialized();
-  const { zoom } = useViewport();
+  const flowViewport = useViewport();
+  const { zoom } = flowViewport;
+  const presencePeers = presence?.peers ?? EMPTY_PEERS;
   const [nodes, setNodes, onNodesChange] = useNodesState<Node<ItemData>>([]);
   const translateExtent = useMemo<CoordinateExtent>(() => {
     if (nodes.length === 0) return [[-1000, -1000], [1000, 1000]];
@@ -169,6 +210,11 @@ function Surface({
       const existing = new Map(previous.map((node) => [node.id, node]));
       return graph.items.map((item) => {
         const old = existing.get(item.id);
+        const focusedPeers = presencePeers.filter(
+          (peer) =>
+            Boolean(peer.focusNodeId) &&
+            (peer.focusNodeId === item.id || item.itemIds.includes(peer.focusNodeId as string)),
+        );
         return {
           ...old,
           id: item.id,
@@ -187,11 +233,11 @@ function Surface({
                   ? 260
                   : 300,
           },
-          data: { item, rendered: renderItem(item) },
+          data: { item, rendered: renderItem(item), focusedPeers },
         };
       });
     });
-  }, [graph, renderItem, layout.positions, setNodes, layoutMode]);
+  }, [graph, renderItem, layout.positions, setNodes, layoutMode, presencePeers]);
 
   const fit = useCallback(() => {
     const panelRatio = sidePanelWidth / Math.max(1, window.innerWidth);
@@ -341,9 +387,17 @@ function Surface({
         },
       };
     });
+  const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!presence?.onCursorMove || !ready || readOnly) return;
+    if (typeof flow.screenToFlowPosition !== "function") return;
+    const point = flow.screenToFlowPosition({ x: event.clientX, y: event.clientY });
+    presence.onCursorMove(point);
+  };
   return (
     <div
       className={`relative h-full w-full bg-canvas-background ${zoom < 0.6 ? "canvas-compact" : ""}`}
+      onPointerMove={presence?.onCursorMove ? handlePointerMove : undefined}
+      onPointerLeave={presence?.onCursorMove ? () => presence.onCursorMove?.(null) : undefined}
     >
       <ReactFlow
         nodes={nodes}
@@ -389,6 +443,7 @@ function Surface({
           />
         )}
       </ReactFlow>
+      {presence && <PresenceLayer peers={presencePeers} viewport={flowViewport} />}
       <div className="absolute left-4 top-4 z-20 flex items-center gap-2">
         <CanvasControls
           onFit={fit}

@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCanvasLayout } from "@/hooks/useCanvasLayout";
+import { useCollaboration } from "@/hooks/useCollaboration";
 
 export interface GraphCanvasProps {
   tree: ConversationTree | null; workspaceId?: string; chatId?: string; isStreaming?: boolean;
@@ -88,7 +89,20 @@ export function GraphCanvas({ tree, workspaceId, chatId, isStreaming = false, lo
   const graph = useMemo(() => visibleTree ? projectConversation(visibleTree) : { items: [], links: [] }, [visibleTree]);
   const topology = canvasTopologyKey(liveGraph);
   const replayTopology = canvasTopologyKey(graph);
-  const stored = useCanvasLayout(workspaceId, chatId ?? tree?.rootNodeId, "conversation");
+  const effectiveChatId = chatId ?? tree?.rootNodeId;
+  const stored = useCanvasLayout(workspaceId, effectiveChatId, "conversation");
+  const collaboration = useCollaboration({
+    workspaceId,
+    chatId: effectiveChatId,
+    kind: "conversation",
+    layout: stored.layout,
+  });
+  const {
+    enabled: collabEnabled,
+    peers: collabPeers,
+    setCursor: setCollabCursor,
+    setFocusNode: setCollabFocusNode,
+  } = collaboration;
   const generated = useMemo(() => layoutSpine(liveGraph, {}), [topology]);
   const liveLayout = stored.layout ?? generated;
   const graphReady = Boolean(liveGraph.items.length && tree?.rootNodeId === (chatId ?? tree?.rootNodeId));
@@ -96,6 +110,10 @@ export function GraphCanvas({ tree, workspaceId, chatId, isStreaming = false, lo
   useEffect(() => {
     if (stored.ready && graphReady) stored.setLayout(current => current ? reconcilePositions(current, generated) : generated);
   }, [stored.ready, graphReady, generated, stored.setLayout]);
+  useEffect(() => {
+    if (!collabEnabled) return;
+    setCollabFocusNode(tree?.activeNodeId ?? null);
+  }, [collabEnabled, setCollabFocusNode, tree?.activeNodeId]);
   useEffect(() => { if (replay) setReplayLayout(reconcilePositions(liveLayout, layoutSpine(graph, {}))); }, [replay, replayTopology]);
   const layout = replay ? replayLayout : liveLayout;
   const setLayout = replay ? setReplayLayout : stored.setLayout;
@@ -153,6 +171,10 @@ export function GraphCanvas({ tree, workspaceId, chatId, isStreaming = false, lo
       ready={stored.ready && graphReady}
       showMinimap={showMinimap} onToggleMinimap={() => setShowMinimap(value => !value)}
       onFitViewRef={onFitViewRef} onCenterActiveRef={onCenterActiveRef} onAutoLayoutRef={onAutoLayoutRef}
+      presence={collabEnabled ? {
+        peers: collabPeers,
+        onCursorMove: setCollabCursor,
+      } : undefined}
       advancedItems={workspaceId ? [
         { label: showMastery ? "Hide mastery" : "Show mastery", onClick: () => setShowMastery(value => !value) },
         { label: "Knowledge signals", onClick: () => setShowSignals(true) },
