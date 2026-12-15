@@ -1,6 +1,8 @@
 # Smart Discovery (Phase 7 §4.1, §4.2, §4.4) — 2026-12-15
 
-Branch: `agent/coder/bd-112` (targets `stage`). Issue: BD-112.
+Branch: `agent/coder/bd-112` (targets `stage`; merged `origin/stage` through
+`fed8cf7` including BD-109 teach-back and BD-114 code-challenge nodes). Issue:
+BD-112.
 
 ## What changed
 
@@ -32,7 +34,8 @@ Branch: `agent/coder/bd-112` (targets `stage`). Issue: BD-112.
 - `apps/api/tests/test_smart_discovery.py` — deterministic non-live fixtures:
   related suggestions/accept/persistence, unavailable embeddings, membership and
   viewer-role isolation, owner-scoped cross-workspace linking (including shared
-  membership non-leak), fake-backed enrichment success, and honest
+  membership non-leak and whole-token/non-substring phrase matching in both
+  directions), fake-backed enrichment success, and honest
   unavailable/error/empty states that create nothing.
 - `apps/web/src/lib/discoveryApi.ts` — typed frontend client and canonical
   cross-workspace link helper (uses `@/lib/urls`).
@@ -44,15 +47,18 @@ Branch: `agent/coder/bd-112` (targets `stage`). Issue: BD-112.
 - `apps/web/src/components/canvas/EnrichNodeAction.tsx` — accessible
   `Enrich this node` action with loading/success/honest-error states.
 - `apps/web/src/components/canvas/GraphCanvas.tsx` — computes the active
-  assistant node, wires ghost suggestions, cross-workspace notice, and
-  enrichment dock; notifies hosts after a node is created.
+  assistant node, wires ghost suggestions (gated until streaming completes so
+  suggestions never derive from a partial response), cross-workspace notice,
+  and enrichment dock; notifies hosts after a node is created.
 - `apps/web/src/components/canvas/ThreadGraphNode.tsx` — exposes `Enrich this
-  node` in the existing per-node action menu.
+  node` in the existing per-node action menu alongside stage's `Teach it back`
+  and code-challenge card behavior.
 - `apps/web/src/components/chat/ChatContainer.tsx` — refreshes the graph
   snapshot, loads the updated tree, and selects a newly created discovery or
   enrichment node.
 - `apps/web/src/components/canvas/__tests__/smart-discovery.test.tsx` — frontend
-  ghost/notice/enrichment/menu/canvas integration tests.
+  ghost/notice/enrichment/menu/canvas integration tests, including waiting for
+  streaming to finish before fetching ghost suggestions.
 - `apps/web/src/lib/__tests__/discoveryApi.test.ts` — API payload and canonical
   URL helper tests.
 - `apps/web/src/components/canvas/__tests__/knowledge-canvas.test.tsx` — canvas
@@ -64,14 +70,23 @@ No database migration or new table was required. No shared status files
 
 ## Commands and results
 
-Backend tests ran against the isolated `graphmind_codex_roadmap_test` database:
+Backend tests ran against the isolated `graphmind_codex_roadmap_test` database
+(after merging `origin/stage` through `fed8cf7`):
 
 ```bash
 ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_codex_roadmap_test" \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest \
   apps/api/tests/test_smart_discovery.py apps/api/tests/test_search_discovery.py \
-  apps/api/tests/test_semantic_search.py apps/api/tests/test_workspace_rbac.py -q
-# 13 passed
+  apps/api/tests/test_semantic_search.py apps/api/tests/test_workspace_rbac.py \
+  apps/api/tests/test_teach_back.py apps/api/tests/test_teach_back_migration.py \
+  apps/api/tests/test_challenge_endpoints.py apps/api/tests/test_challenge_migration.py -q
+# 27 passed
+
+# Re-ran the discovery suite after adjusting the regression fixture:
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_codex_roadmap_test" \
+  /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest \
+  apps/api/tests/test_smart_discovery.py -q
+# 7 passed
 ```
 
 ```bash
@@ -86,8 +101,7 @@ ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/grap
 # Success: no issues found in 4 source files
 ```
 
-Frontend verification (isolated worktree; `pnpm install --offline --frozen-lockfile`
-populated dependencies from the local store):
+Frontend verification (isolated worktree using the local dependency tree):
 
 ```bash
 pnpm --filter @graphmind/web exec vitest run \
@@ -95,20 +109,41 @@ pnpm --filter @graphmind/web exec vitest run \
   src/lib/__tests__/discoveryApi.test.ts \
   src/components/canvas/__tests__/knowledge-canvas.test.tsx \
   src/components/canvas/__tests__/canvas-interactions.test.tsx \
-  src/components/canvas/__tests__/knowledge-signals-lsi042.test.tsx
-# 5 files, 26 passed
+  src/components/canvas/__tests__/canvas-card.test.tsx \
+  src/components/canvas/__tests__/knowledge-signals-lsi042.test.tsx \
+  src/components/teachback/__tests__/TeachBackModal.test.tsx \
+  src/components/chat/__tests__/learning-actions.test.tsx \
+  src/components/chat/__tests__/code-challenge-node.test.tsx \
+  src/components/chat/__tests__/chat-container.test.tsx
+# 9 files passed, 72 tests passed; 1 timing failure in canvas-interactions under
+# parallel load ("restores manual branch positions after read-only timeline replay")
+# reran standalone and passed 9/9.
 
 pnpm --filter @graphmind/web exec vitest run \
-  src/components/chat/__tests__/chat-container.test.tsx \
-  src/components/__tests__/scope-4-surfaces.test.tsx
-# 2 files, 29 passed
+  src/components/canvas/__tests__/canvas-interactions.test.tsx
+# 9 passed
 
 pnpm --filter @graphmind/web typecheck
 # passed
 ```
 
-The full frontend suite was also run (`pnpm --filter @graphmind/web test`):
-133 files, 731 tests passed.
+A full frontend suite run during review-fix verification (after merging
+`3c4215a` teach-back, before the later `fed8cf7` challenge merge) passed:
+134 files, 744 tests passed.
+
+## Review follow-up (2026-12-15)
+
+- Merged `origin/stage` through `fed8cf7` into the task branch and resolved the
+  `GraphCanvas.tsx` / `ThreadGraphNode.tsx` conflicts so teach-back,
+  code-challenge, and smart-discovery actions coexist (node menu exposes both
+  `Teach it back` and `Enrich this node`).
+- Replaced raw substring matching in `DiscoveryService._term_matches` with
+  whole-token/phrase boundary matching in both directions; added regression
+  coverage for `Data` vs `Metadata` and `React Hooks` vs `React Hooks in Python`.
+- Gated `GhostSuggestions` on `!isStreaming` in `GraphCanvas` and added a test
+  proving suggestions are not fetched against a partial streaming response.
+- Removed the duplicate unreachable `active_domains` branch in
+  `_relatedness_boost`.
 
 ## Limitations
 

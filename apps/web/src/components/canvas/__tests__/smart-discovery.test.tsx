@@ -371,6 +371,43 @@ describe("BD-112 smart discovery UI", () => {
     expect(onEnrich).toHaveBeenCalledWith("a1");
   });
 
+  it("waits for streaming to finish before fetching ghost suggestions", async () => {
+    vi.mocked(getCrossWorkspaceMatches).mockResolvedValue({
+      workspaceId: "ws-1",
+      matches: [],
+    });
+    vi.mocked(getRelatedConcepts).mockResolvedValue({
+      workspaceId: "ws-1",
+      nodeId: "a1",
+      available: true,
+      suggestions: suggestionsFixture(),
+    });
+    const { rerender } = render(
+      <GraphCanvas
+        tree={treeFixture()}
+        workspaceId="ws-1"
+        chatId="c1"
+        isStreaming
+        onSelectNode={vi.fn()}
+      />
+    );
+
+    expect(screen.queryByTestId("ghost-suggestions")).not.toBeInTheDocument();
+    expect(getRelatedConcepts).not.toHaveBeenCalled();
+
+    rerender(
+      <GraphCanvas
+        tree={treeFixture()}
+        workspaceId="ws-1"
+        chatId="c1"
+        isStreaming={false}
+        onSelectNode={vi.fn()}
+      />
+    );
+    expect(await screen.findByTestId("ghost-suggestions")).toBeVisible();
+    expect(getRelatedConcepts).toHaveBeenCalledWith("ws-1", "a1");
+  });
+
   it("wires ghost suggestions, cross-workspace notice, and enrichment into the canvas", async () => {
     vi.mocked(getRelatedConcepts).mockResolvedValue({
       workspaceId: "ws-1",

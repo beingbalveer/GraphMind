@@ -329,8 +329,6 @@ class DiscoveryService:
             if prerequisites := candidate.prerequisites:
                 if any(prereq in active_domain_ids for prereq in prerequisites):
                     return 0.4
-            if candidate.domain and candidate.domain in active_domains:
-                return 0.3
             return 0.0
         # Workspace concepts without a catalog match rely on lexical/domain overlap.
         if candidate.domain and candidate.domain in current_domains:
@@ -744,12 +742,16 @@ class DiscoveryService:
             return False
         if candidate_normalized == term_normalized:
             return True
-        candidate_tokens = _tokens(candidate_normalized)
-        if not candidate_tokens:
-            return False
-        if candidate_tokens.issubset(term_tokens):
+        # Match whole tokens/phrases only, in both directions, so "Data" never matches
+        # "metadata" while "React Hooks" still matches "React Hooks in Python".
+        if _mentions(term_normalized, candidate_normalized):
             return True
-        return len(candidate_normalized) >= 4 and candidate_normalized in term_normalized
+        if _mentions(candidate_normalized, term_normalized):
+            return True
+        candidate_tokens = _tokens(candidate_normalized)
+        if not candidate_tokens or not term_tokens:
+            return False
+        return candidate_tokens.issubset(term_tokens) or term_tokens.issubset(candidate_tokens)
 
     async def get_cross_workspace_matches(
         self,

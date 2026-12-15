@@ -436,6 +436,59 @@ async def test_cross_workspace_linking_is_owner_scoped(
 
 
 @pytest.mark.asyncio
+async def test_cross_workspace_matching_uses_word_boundaries_and_bidirectional_phrases(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("DEFAULT_EMBEDDING_PROVIDER", "mock")
+    async with _client("usr_default_admin") as admin:
+        ws_data = await _create_workspace(admin, "Data workspace")
+        ws_metadata = await _create_workspace(admin, "Metadata workspace")
+        ws_hooks = await _create_workspace(admin, "React hooks workspace")
+        try:
+            await _create_node(
+                admin,
+                ws_metadata,
+                role="assistant",
+                content="Data pipelines and catalog lineage.",
+                highlightedContext="Data",
+            )
+            # Raw substring matching used to match "Data" inside "Metadata".
+            data_response = await admin.get(
+                f"/api/v1/workspaces/{ws_data}/discovery/cross-workspace",
+                params={"query": "Metadata"},
+            )
+            assert data_response.status_code == 200
+            assert [
+                match
+                for match in data_response.json()["matches"]
+                if match["workspaceId"] == ws_metadata
+            ] == []
+
+            await _create_node(
+                admin,
+                ws_hooks,
+                role="assistant",
+                content="Hooks patterns compared across languages.",
+                metadata={"title": "React Hooks in Python"},
+            )
+            # A shorter current term still matches a longer whole-phrase title.
+            hooks_response = await admin.get(
+                f"/api/v1/workspaces/{ws_data}/discovery/cross-workspace",
+                params={"query": "React Hooks"},
+            )
+            assert hooks_response.status_code == 200
+            assert any(
+                match["workspaceId"] == ws_hooks
+                and match["conceptName"] == "React Hooks in Python"
+                for match in hooks_response.json()["matches"]
+            )
+        finally:
+            await admin.delete(f"/api/v1/workspaces/{ws_hooks}")
+            await admin.delete(f"/api/v1/workspaces/{ws_metadata}")
+            await admin.delete(f"/api/v1/workspaces/{ws_data}")
+
+
+@pytest.mark.asyncio
 async def test_web_enrichment_creates_labeled_sub_branch_with_fake_backend(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
