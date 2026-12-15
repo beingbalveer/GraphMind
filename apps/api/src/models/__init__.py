@@ -27,6 +27,7 @@ from models.roadmap import (
     WeeklyAssignment,
 )
 from models.roadmap_job import RoadmapJob, RoadmapJobEvent, RoadmapJobReference, RoadmapToolReceipt
+from models.teach_back import TeachBackEvaluationModel, TeachBackSessionModel
 from models.user import User, UserPreferences, WorkspaceMember
 from models.workspace import (
     ConceptModel,
@@ -78,4 +79,6 @@ __all__ = [
     "node_concepts",
     "FlashcardModel",
     "UserOnboardingProfile",
+    "TeachBackSessionModel",
+    "TeachBackEvaluationModel",
 ]
