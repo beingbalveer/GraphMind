@@ -1,5 +1,7 @@
 # Learning studio prototype verification — 2026-10-14
 
+> Historical record. The standalone prototype under `apps/web/prototype` and its scripts were retired in LSI-050; see [LSI-050 evidence](../integration/evidence/LSI-050.md). Commands and paths below describe the prototype as it existed on this date.
+
 ## Scope
 
 The preview is a standalone local React + Vite 5 app in `apps/web/prototype`. It imports the existing UI primitives and semantic theme from `apps/web/src`, starts without the Next.js auth provider, middleware, or API hooks, and is served at `http://127.0.0.1:3400` by `pnpm dev:prototype`.

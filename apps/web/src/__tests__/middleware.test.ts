@@ -28,8 +28,6 @@ describe("Middleware & Public Route Boundary (LSI-004)", () => {
         "/learn/python-backend",
         "/learn/python-backend/lessons/async-intro",
         "/studio-preview",
-        "/dashboard-preview",
-        "/font-comparison",
       ];
 
       for (const p of paths) {
@@ -65,6 +63,15 @@ describe("Middleware & Public Route Boundary (LSI-004)", () => {
       expect(res.status).toBe(307);
       const location = res.headers.get("location");
       expect(location).toContain("/login?next=%2Flearning");
+    });
+
+    it("does not expose retired preview routes as public", () => {
+      for (const p of ["/dashboard-preview", "/font-comparison"]) {
+        const req = createMockRequest(p);
+        const res = middleware(req);
+        expect(res.status).toBe(307);
+        expect(res.headers.get("location")).toContain("/login?next=");
+      }
     });
   });
 

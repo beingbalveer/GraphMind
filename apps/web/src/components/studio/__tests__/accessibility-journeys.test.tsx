@@ -5,7 +5,7 @@ import { describe, expect, it, vi, afterEach } from "vitest";
 import { expectNoA11yViolations } from "@/test/a11y";
 import { PublicCourseView } from "../PublicCourseView";
 import { StudioGoalForm } from "../StudioGoalForm";
-import { BranchChatPane } from "@/components/chat/BranchChatPane";
+import { SidePeekBranchSheet } from "@/components/chat/SidePeekBranchSheet";
 import { SettingsPage } from "@/components/settings/SettingsPage";
 import { FileLibraryView } from "@/components/library/FileLibraryView";
 import * as workspaceApi from "@/lib/workspaceApi";
@@ -204,58 +204,61 @@ describe("LSI-047 automated accessibility — surface journeys", () => {
   it("branch pane exposes named tabs, menu actions, composer send, and delete confirmation", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     const onClose = vi.fn();
-    const onSelectBranchLeaf = vi.fn();
-    const onSendBranchMessage = vi.fn();
+    const onSendMessage = vi.fn();
     const onSendNewSiblingBranch = vi.fn();
     const onDeleteBranch = vi.fn();
-    const { container } = render(
-      <BranchChatPane
+    render(
+      <SidePeekBranchSheet
         tree={BRANCH_TREE}
-        branchLeafNodeId="node-2"
-        highlightedContext="Attention mechanism"
+        isOpen
+        historyStack={[{ nodeId: "node-2", excerpt: "Attention mechanism" }]}
+        historyIndex={0}
         onClose={onClose}
-        onSelectBranchLeaf={onSelectBranchLeaf}
-        onSendBranchMessage={onSendBranchMessage}
+        onNavigateBack={vi.fn()}
+        onNavigateForward={vi.fn()}
+        onPushBranch={vi.fn()}
+        onPromoteToPrimary={vi.fn()}
+        onSendMessage={onSendMessage}
         onSendNewSiblingBranch={onSendNewSiblingBranch}
         onDeleteBranch={onDeleteBranch}
       />,
     );
 
     expect(
-      screen.getByRole("button", { name: "Branch tab options" }),
+      screen.getByRole("button", { name: "Side branch tab options" }),
     ).toBeVisible();
     expect(
-      screen.getByRole("button", { name: "Close branch view" }),
+      screen.getByRole("button", { name: "Close drawer" }),
     ).toBeVisible();
 
-    const composer = screen.getByRole("textbox", {
-      name: /Ask follow-up in this tab/i,
-    });
+    const composer = screen.getByPlaceholderText(/Reply to "Attention mechanism"/i);
     await user.type(composer, "Compare with transformers");
-    await user.click(screen.getByRole("button", { name: "Send follow-up" }));
-    expect(onSendBranchMessage).toHaveBeenCalledWith(
+    await user.click(
+      screen.getByRole("button", { name: "Send follow-up in this branch" }),
+    );
+    expect(onSendMessage).toHaveBeenCalledWith(
       "Compare with transformers",
       "node-2",
     );
 
     await user.click(
-      screen.getByRole("button", { name: "Branch tab options" }),
+      screen.getByRole("button", { name: "Side branch tab options" }),
     );
     expect(await screen.findByRole("menuitem", { name: "Rename" })).toBeVisible();
     await user.click(screen.getByRole("menuitem", { name: "Delete" }));
-    const dialog = await screen.findByRole("alertdialog", { name: "Delete branch" });
+    const dialog = await screen.findByRole("alertdialog", { name: "Delete Branch" });
     expect(dialog).toBeVisible();
     await user.click(within(dialog).getByRole("button", { name: "Delete" }));
     expect(onDeleteBranch).toHaveBeenCalledWith("node-2");
 
-    await expectNoA11yViolations(container);
+    await expectNoA11yViolations(document.body);
 
     await user.click(
       screen.getByRole("button", {
-        name: "Create new sub-branch query on this topic",
+        name: "Create new sub-branch exploration on this topic",
       }),
     );
-    expect(screen.getByText(/Explorations for/i)).toBeVisible();
+    expect(screen.getByText(/Explore/i)).toBeVisible();
     await user.click(screen.getByRole("button", { name: /Deep Dive/ }));
     expect(onSendNewSiblingBranch).toHaveBeenCalledWith(
       expect.stringContaining("Attention mechanism"),
@@ -263,7 +266,7 @@ describe("LSI-047 automated accessibility — surface journeys", () => {
       "Attention mechanism",
     );
 
-    await user.click(screen.getByRole("button", { name: "Close branch view" }));
+    await user.click(screen.getByRole("button", { name: "Close drawer" }));
     expect(onClose).toHaveBeenCalled();
   });
 

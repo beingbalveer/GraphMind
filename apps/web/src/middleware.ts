@@ -7,8 +7,6 @@ const PUBLIC_PREFIXES = [
   "/login",
   "/learn",
   "/studio-preview",
-  "/dashboard-preview",
-  "/font-comparison",
 ];
 
 function isPublicRoute(pathname: string): boolean {
