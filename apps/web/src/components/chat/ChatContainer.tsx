@@ -98,6 +98,7 @@ import {
 } from "@/lib/workspaceApi";
 import { exportWorkspaceArchive, downloadExportBlob } from "@/lib/exportUtils";
 import type { FlashcardGenerationConfig } from "@/lib/flashcardApi";
+import type { CodeChallenge } from "@/lib/challengeApi";
 
 interface ChatContainerProps {
   initialWorkspaceId?: string;
@@ -1836,6 +1837,19 @@ export function ChatContainer({
     [handleSendBranchStream],
   );
 
+  const handleChallengeCreated = useCallback(
+    async (_challenge: CodeChallenge) => {
+      if (!currentWorkspace || !activeChatId) return;
+      const snapshot = await fetchGraphSnapshot(currentWorkspace.id, activeChatId);
+      if (!snapshot) return;
+      const saved = snapshotToTree(snapshot);
+      if (!saved) return;
+      persistedNodeIdsRef.current = new Set(Object.keys(saved.nodes));
+      loadTree(saved);
+    },
+    [currentWorkspace, activeChatId, loadTree],
+  );
+
   const startInitialLesson = useCallback(async () => {
     if (
       !currentWorkspace ||
@@ -2576,6 +2590,10 @@ export function ChatContainer({
                             flashcardGenerationConfig={
                               flashcardGenerationConfig
                             }
+                            challengeGenerationConfig={
+                              flashcardGenerationConfig
+                            }
+                            onChallengeCreated={handleChallengeCreated}
                             message={{
                               ...node,
                               isStreaming: isLastAssistant,
@@ -2670,6 +2688,8 @@ export function ChatContainer({
           tree={tree}
           workspaceId={currentWorkspace?.id}
           flashcardGenerationConfig={flashcardGenerationConfig}
+          challengeGenerationConfig={flashcardGenerationConfig}
+          onChallengeCreated={handleChallengeCreated}
           historyStack={sidePeekStack}
           historyIndex={sidePeekIndex}
           isStreaming={isStreaming}
