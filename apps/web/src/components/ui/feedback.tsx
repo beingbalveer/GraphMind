@@ -26,7 +26,7 @@ export function InlineFeedback({ tone, title, children, action, className }: Inl
       className={cn("flex items-start gap-3 p-3 text-sm", feedbackToneClasses[tone], className)}
     >
       <div className="min-w-0 flex-1">
-        {title && <h3 className="text-sm font-semibold text-foreground">{title}</h3>}
+        {title && <p className="text-sm font-semibold text-foreground">{title}</p>}
         <div className={cn("text-sm text-foreground-muted", title && "mt-0.5")}>{children}</div>
       </div>
       {action ? <div className="shrink-0">{action}</div> : null}

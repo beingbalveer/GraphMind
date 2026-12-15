@@ -253,10 +253,11 @@ function LoginForm() {
           <form onSubmit={handleSubmit} className="space-y-3.5">
             {mode === "register" && (
               <div className="space-y-1">
-                <label className="block text-xs font-medium text-foreground">
+                <label htmlFor="login-full-name" className="block text-xs font-medium text-foreground">
                   Full Name <span className="text-foreground-muted font-normal">(optional)</span>
                 </label>
                 <Input
+                  id="login-full-name"
                   type="text"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
@@ -268,10 +269,11 @@ function LoginForm() {
             )}
 
             <div className="space-y-1">
-              <label className="block text-xs font-medium text-foreground">
+              <label htmlFor="login-email" className="block text-xs font-medium text-foreground">
                 Email Address
               </label>
               <Input
+                id="login-email"
                 type="email"
                 required
                 value={email}
@@ -284,7 +286,7 @@ function LoginForm() {
 
             <div className="space-y-1">
               <div className="flex items-center justify-between">
-                <label className="block text-xs font-medium text-foreground">
+                <label htmlFor="login-password" className="block text-xs font-medium text-foreground">
                   Password
                 </label>
                 {mode === "register" && (
@@ -294,6 +296,7 @@ function LoginForm() {
                 )}
               </div>
               <Input
+                id="login-password"
                 type={showPassword ? "text" : "password"}
                 required
                 value={password}

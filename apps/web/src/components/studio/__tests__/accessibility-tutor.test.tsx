@@ -1,6 +1,7 @@
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
-import { render, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { expectNoA11yViolations } from "@/test/a11y";
 import { StudioTutorChat } from "../StudioTutorChat";
 
@@ -70,22 +71,38 @@ describe("LSI-047 automated accessibility — tutor surface", () => {
     await waitFor(() =>
       expect(container.textContent).toContain("AI Tutor for Event Loops in Python"),
     );
+    expect(
+      screen.getByRole("textbox", { name: "Message AI Tutor" }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Show a practical code example" }),
+    ).toBeVisible();
     await expectNoA11yViolations(container);
   });
 
-  it("passes on the quoted-passage tutor state", async () => {
+  it("passes on the quoted-passage tutor state and clears the quote", async () => {
+    const user = userEvent.setup();
+    const onClearQuote = vi.fn();
     const { container } = render(
       <StudioTutorChat
         workspaceId="ws-1"
         topicId="t1"
         topicTitle="Event Loops in Python"
         quotedPassage="The event loop schedules coroutines cooperatively."
-        onClearQuote={vi.fn()}
+        onClearQuote={onClearQuote}
       />,
     );
     await waitFor(() =>
       expect(container.textContent).toContain("The event loop schedules coroutines"),
     );
+    expect(
+      screen.getByRole("textbox", { name: "Ask about this quoted passage" }),
+    ).toBeVisible();
     await expectNoA11yViolations(container);
+
+    await user.click(
+      screen.getByRole("button", { name: "Remove quoted passage" }),
+    );
+    expect(onClearQuote).toHaveBeenCalledTimes(1);
   });
 });

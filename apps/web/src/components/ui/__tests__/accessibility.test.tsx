@@ -1,6 +1,7 @@
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
-import { render, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { Plus, Trash2 } from "lucide-react";
 import { expectNoA11yViolations } from "@/test/a11y";
 import { Badge } from "../badge";
@@ -13,6 +14,8 @@ import { Surface } from "../surface";
 import { Switch } from "../switch";
 import { Textarea } from "../textarea";
 import { ConfirmDialog } from "../confirm-dialog";
+import { Drawer } from "../drawer";
+import { DropdownMenu } from "../dropdown-menu";
 import { StudioCatalogView } from "@/components/studio/StudioCatalogView";
 import { PublicLessonReader } from "@/components/studio/PublicLessonReader";
 import { StudioGoalForm } from "@/components/studio/StudioGoalForm";
@@ -224,6 +227,37 @@ describe("LSI-047 automated accessibility (axe-core)", () => {
     // The dialog is portalled to document.body, outside the render container.
     await expectNoA11yViolations(document.body);
   });
+
+  it("passes on an open drawer (portalled)", async () => {
+    render(
+      <Drawer isOpen onClose={vi.fn()} title="Branch details">
+        <p>Drawer content</p>
+      </Drawer>,
+    );
+    const drawer = await screen.findByRole("dialog", { name: "Branch details" });
+    expect(drawer).toBeVisible();
+    await expectNoA11yViolations(document.body);
+  });
+
+  it("passes on an open dropdown menu (portalled)", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    render(
+      <DropdownMenu
+        trigger={<Button aria-label="Item options">Options</Button>}
+        items={[
+          { label: "Rename", onClick: vi.fn() },
+          { label: "Delete", variant: "destructive", onClick: vi.fn() },
+        ]}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Item options" }));
+    const menu = await screen.findByRole("menu");
+    expect(menu).toBeVisible();
+    expect(screen.getByRole("menuitem", { name: "Rename" })).toBeVisible();
+    expect(screen.getByRole("menuitem", { name: "Delete" })).toBeVisible();
+    await expectNoA11yViolations(document.body);
+  }, 15000);
 
   it("passes on the public catalog (/learn)", async () => {
     const { container } = render(

@@ -1,11 +1,13 @@
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { WorkspaceShell } from "../WorkspaceShell";
 import { MainHeader } from "../MainHeader";
 import { ContextRail } from "../ContextRail";
 import { ChatSidebar } from "../../chat/ChatSidebar";
+import { LearningStudioShell } from "../../studio/LearningStudioShell";
 
 // Mock AuthContext for ChatSidebar's UserMenu
 vi.mock("@/context/AuthContext", () => ({
@@ -214,5 +216,96 @@ describe("Responsive Workspace Shell Behavior (Scope 3, Task 5)", () => {
 
     // Drawer is used for context
     expect(screen.getByTestId("context-rail-drawer-content")).toBeInTheDocument();
+  });
+});
+
+describe("LearningStudioShell responsive rail contract (LSI-047)", () => {
+  function mockViewport(isDesktop: boolean) {
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query.includes("1024px") ? isDesktop : false,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+  }
+
+  it("renders course and tutor rails as drawers below 1024px with Escape close and overflow-contained stage", async () => {
+    mockViewport(false);
+    const onToggleLeft = vi.fn();
+    const onToggleRight = vi.fn();
+    const user = userEvent.setup();
+
+    render(
+      <LearningStudioShell
+        header={<header data-testid="responsive-header">Header</header>}
+        showRails
+        isLeftRailOpen
+        onToggleLeftRail={onToggleLeft}
+        isRightRailOpen
+        onToggleRightRail={onToggleRight}
+        courseRail={<div>Course rail content</div>}
+        tutorRail={<div>Tutor rail content</div>}
+      >
+        <div>Stage content</div>
+      </LearningStudioShell>,
+    );
+
+    expect(
+      await screen.findByTestId("studio-mobile-left-drawer-content"),
+    ).toHaveTextContent("Course rail content");
+    expect(
+      screen.getByTestId("studio-mobile-right-drawer-content"),
+    ).toHaveTextContent("Tutor rail content");
+    expect(screen.queryByTestId("studio-desktop-left-rail")).toBeNull();
+    expect(screen.queryByTestId("studio-desktop-right-rail")).toBeNull();
+
+    const stage = screen.getByTestId("studio-main-stage");
+    expect(stage).toHaveClass("min-w-0", "overflow-hidden");
+    expect(screen.getByTestId("learning-studio-shell")).toHaveClass(
+      "overflow-hidden",
+    );
+
+    // Escape closes the topmost open drawer (right); both drawers expose a
+    // labelled close control and the shell's Escape handler covers constrained
+    // viewports even when focus leaves the drawer.
+    await user.keyboard("{Escape}");
+    expect(onToggleRight).toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onToggleLeft).toHaveBeenCalled();
+  });
+
+  it("renders persistent asides on desktop (>= 1024px) without mobile drawers", async () => {
+    mockViewport(true);
+
+    render(
+      <LearningStudioShell
+        header={<header>Header</header>}
+        showRails
+        isLeftRailOpen
+        isRightRailOpen
+        courseRail={<div>Course rail content</div>}
+        tutorRail={<div>Tutor rail content</div>}
+      >
+        <div>Stage content</div>
+      </LearningStudioShell>,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("studio-desktop-left-rail")).toBeVisible(),
+    );
+    expect(screen.getByTestId("studio-desktop-right-rail")).toBeVisible();
+    expect(screen.getByTestId("studio-desktop-left-rail")).toHaveTextContent(
+      "Course rail content",
+    );
+    expect(screen.queryByTestId("studio-mobile-left-drawer-content")).toBeNull();
+    expect(screen.queryByTestId("studio-mobile-right-drawer-content")).toBeNull();
+    expect(screen.getByTestId("studio-main-stage")).toHaveClass(
+      "min-w-0",
+      "overflow-hidden",
+    );
   });
 });
