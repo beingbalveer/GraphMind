@@ -34,6 +34,7 @@ import { TopicBriefDrawer } from "@/components/roadmap/TopicBriefDrawer";
 import { BranchPromotionModal } from "@/components/roadmap/BranchPromotionModal";
 import { openTopicSession } from "@/lib/roadmapApi";
 import { useRoadmap } from "@/hooks/useRoadmap";
+import { useDailyPlan } from "@/hooks/useDailyPlan";
 import { RoadmapWorkspace } from "@/components/roadmap/RoadmapWorkspace";
 import { RoadmapHeader } from "@/components/roadmap/RoadmapHeader";
 import { roadmapRouteMode } from "@/lib/urls";
@@ -249,6 +250,14 @@ export function ChatContainer({
     (roadmap.loading || Boolean(roadmap.error));
 
   const [selectedTopicId, setSelectedTopicId] = useState<string | null>(null);
+  const dailyPlan = useDailyPlan(
+    roadmap.view?.workspaceId ?? null,
+    roadmap.view?.profile ?? null,
+    roadmap.view?.revisionId ?? null,
+  );
+  const selectedPlanTopic = selectedTopicId
+    ? dailyPlan.plan?.topics.find((topic) => topic.topicId === selectedTopicId)
+    : undefined;
   const [openingTopic, setOpeningTopic] = useState(false);
   const [isNewWorkspaceChatOpen, setIsNewWorkspaceChatOpen] = useState(false);
   const [pendingPreparedChat, setPendingPreparedChat] =
@@ -2349,6 +2358,7 @@ export function ChatContainer({
               actionError={learningError}
               onSaved={roadmap.view.canWrite ? roadmap.updateView : undefined}
               onReload={roadmap.refresh}
+              dailyPlan={dailyPlan}
             />
             <TopicBriefDrawer
               view={roadmap.view}
@@ -2357,6 +2367,12 @@ export function ChatContainer({
               onProgress={roadmap.updateProgress}
               onSaved={roadmap.view.canWrite ? roadmap.updateView : undefined}
               onReload={roadmap.refresh}
+              locked={Boolean(selectedPlanTopic && !selectedPlanTopic.unlocked)}
+              unlockDate={
+                selectedPlanTopic && !selectedPlanTopic.unlocked
+                  ? selectedPlanTopic.date
+                  : undefined
+              }
             />
           </>
         ) : viewMode === "settings" ? (

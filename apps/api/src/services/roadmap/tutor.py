@@ -58,6 +58,11 @@ class TutorService:
             raise HTTPException(404, "Topic not found") from None
         if brief.item.participation != "active":
             raise HTTPException(409, "This topic is archived. Continue an existing lesson instead.")
+        from services.roadmap.daily_plan import locked_topic_info, topic_locked_error
+
+        locked, unlock_date = await locked_topic_info(self.session, roadmap, topic_id)
+        if locked:
+            raise topic_locked_error(unlock_date)
         common = [
             TopicChat.roadmap_id == roadmap.id,
             TopicChat.topic_id == topic_id,

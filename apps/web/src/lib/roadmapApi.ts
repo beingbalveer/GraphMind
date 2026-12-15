@@ -30,6 +30,7 @@ import type {
   JobSnapshot,
   JobReferenceData,
   CurriculumView,
+  DailyPlanData,
   TopicBrief,
   TopicSessionSummary,
 } from "./roadmapTypes";
@@ -79,6 +80,12 @@ export const removeRoadmapJob = (jobId: string) =>
   apiFetch<JobSnapshot>(`${jobPath(jobId)}`, { method: "DELETE" });
 export const readRoadmap = (workspaceId: string, signal?: AbortSignal) =>
   apiFetch<CurriculumView>(curriculumPath(workspaceId), { signal });
+export const readDailyPlan = (workspaceId: string, signal?: AbortSignal) =>
+  apiFetch<DailyPlanData>(`${curriculumPath(workspaceId)}/daily-plan`, { signal });
+export const catchUpDailyPlan = (workspaceId: string) =>
+  apiFetch<DailyPlanData>(`${curriculumPath(workspaceId)}/daily-plan/catch-up`, {
+    method: "POST",
+  });
 export const readTopicBrief = (
   workspaceId: string,
   topicId: string,

@@ -10,6 +10,7 @@ from models.public_snapshot import (
 )
 from models.public_snapshot_copy import PublicSnapshotCopy, PublicSnapshotCopyTopic
 from models.roadmap import (
+    AutoCurriculumPlan,
     ChoiceSelection,
     CurriculumItem,
     CurriculumRelation,
@@ -44,6 +45,7 @@ __all__ = [
     "RoadmapToolReceipt",
     "RoadmapJobReference",
     "Roadmap",
+    "AutoCurriculumPlan",
     "CurriculumRevision",
     "CurriculumItem",
     "RevisionItem",

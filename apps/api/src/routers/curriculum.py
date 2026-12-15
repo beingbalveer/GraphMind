@@ -13,6 +13,7 @@ from schemas.curriculum import (
     CheckRequest,
     CurriculumSchema,
     CurriculumView,
+    DailyPlanData,
     KnowledgeCheckData,
     PracticeDraftData,
     PracticeDraftRequest,
@@ -36,6 +37,7 @@ from schemas.roadmap_edit import (
 )
 from schemas.roadmap_job import JobError, PublicJobSnapshot
 from services.roadmap.curriculum_repository import CurriculumRepository
+from services.roadmap.daily_plan import DailyPlanService
 from services.roadmap.job_repository import JobStateError
 from services.roadmap.practice import PracticeService
 from services.roadmap.progress import ProgressService
@@ -76,6 +78,22 @@ async def read_curriculum(workspace_id: str, db: DB, user: Actor, access: Access
     if view is None:
         raise not_found("ROADMAP_NOT_FOUND")
     return view
+
+
+@router.get("/daily-plan", response_model=DailyPlanData)
+async def read_daily_plan(
+    workspace_id: str, db: DB, user: Actor, access: Access
+) -> DailyPlanData:
+    return await DailyPlanService(db).read(workspace_id, user.id)
+
+
+@router.post("/daily-plan/catch-up", response_model=DailyPlanData)
+async def catch_up_daily_plan(
+    workspace_id: str, db: DB, user: Actor, access: WriteAccess
+) -> DailyPlanData:
+    result = await DailyPlanService(db).catch_up(workspace_id, user.id)
+    await db.commit()
+    return result
 
 
 @router.get("/topics/{topic_id}", response_model=TopicBrief)

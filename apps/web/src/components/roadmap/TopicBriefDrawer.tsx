@@ -23,6 +23,8 @@ export function TopicBriefDrawer({
   onProgress,
   onSaved,
   onReload,
+  locked = false,
+  unlockDate,
 }: {
   view: CurriculumView;
   topicId: string | null;
@@ -30,6 +32,8 @@ export function TopicBriefDrawer({
   onProgress: (progress: TopicProgressData) => void;
   onSaved?: (view: CurriculumView) => void;
   onReload?: () => Promise<void>;
+  locked?: boolean;
+  unlockDate?: string | null;
 }) {
   const [editing, setEditing] = useState(false);
   const canWrite = view.canWrite !== false;
@@ -106,7 +110,14 @@ export function TopicBriefDrawer({
       return next;
     });
   async function start(fresh = false) {
-    if (!brief || !canWrite || busy.current || (fresh && brief.item.participation === "archived")) return;
+    if (
+      !brief ||
+      !canWrite ||
+      busy.current ||
+      locked ||
+      (fresh && brief.item.participation === "archived")
+    )
+      return;
     const scope = requestScope.current;
     busy.current = true;
     setPending(true);
@@ -199,6 +210,16 @@ export function TopicBriefDrawer({
                     ? `${brief.item.estimateMinutes} min`
                     : "Self paced"}
                 </p>
+                {locked && (
+                  <p
+                    role="status"
+                    className="rounded-xl border border-border-subtle bg-background-secondary px-3 py-2 text-xs text-foreground-muted"
+                  >
+                    {unlockDate
+                      ? `This topic is locked until ${unlockDate}. Use catch-up or wait for its day to unlock it.`
+                      : "This topic is locked. Use catch-up or wait for its day to unlock it."}
+                  </p>
+                )}
                 <p className="reading-text text-reading-foreground">
                   {brief.item.brief}
                 </p>
@@ -369,7 +390,7 @@ export function TopicBriefDrawer({
                     <Button
                       variant="ghost"
                       size="sm"
-                      disabled={pending || brief.item.participation === "archived"}
+                      disabled={pending || locked || brief.item.participation === "archived"}
                       aria-label="Start a new lesson conversation"
                       onClick={() => void start(true)}
                     >
@@ -392,8 +413,12 @@ export function TopicBriefDrawer({
               workspaceId={view.workspaceId}
               progress={brief.progress}
               onChange={change}
+              disabled={locked}
             />
-            <Button disabled={pending || brief.item.participation === "archived"} onClick={() => void start()}>
+            <Button
+              disabled={pending || locked || brief.item.participation === "archived"}
+              onClick={() => void start()}
+            >
               {pending
                 ? "Opening…"
                 : brief.defaultChatId

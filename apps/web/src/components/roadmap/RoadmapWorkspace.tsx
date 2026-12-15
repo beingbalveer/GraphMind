@@ -1,7 +1,11 @@
 "use client";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import type { CurriculumView, CurriculumItemData } from "@/lib/roadmapTypes";
+import type {
+  CurriculumView,
+  CurriculumItemData,
+  DailyPlanData,
+} from "@/lib/roadmapTypes";
 import {
   curriculumChildren,
   selectedCoreTopics,
@@ -14,6 +18,16 @@ import { TopicRow } from "./TopicRow";
 import { MilestoneCard } from "./MilestoneCard";
 import { CurriculumGroup } from "./CurriculumGroup";
 import { SourcesList } from "./SourcesList";
+import { DailyPlanPanel } from "./DailyPlanPanel";
+export interface DailyPlanWorkspaceState {
+  plan: DailyPlanData | null;
+  loading: boolean;
+  error: string | null;
+  catchUpError: string | null;
+  catchingUp: boolean;
+  retry: () => void;
+  catchUp: () => void;
+}
 export function RoadmapWorkspace({
   view,
   mode,
@@ -23,6 +37,7 @@ export function RoadmapWorkspace({
   actionError,
   onSaved,
   onReload,
+  dailyPlan,
 }: {
   view: CurriculumView;
   mode: "page" | "canvas";
@@ -32,10 +47,25 @@ export function RoadmapWorkspace({
   actionError?: string | null;
   onSaved?: (view: CurriculumView) => void;
   onReload?: () => Promise<void>;
+  dailyPlan?: DailyPlanWorkspaceState;
 }) {
   const topics = selectedCoreTopics(view);
   const onSave = view.canWrite !== false ? onSaved : undefined;
-  const next = topics.find((i) => view.progress[i.id]?.status !== "completed");
+  const hasDeadline = Boolean(view.profile.targetDate && view.profile.dailyMinutes);
+  const planTopics = new Map(
+    (dailyPlan?.plan?.topics ?? []).map((topic) => [topic.topicId, topic]),
+  );
+  const unlockedTopics = planTopics.size
+    ? topics.filter(
+        (item) => !planTopics.has(item.id) || planTopics.get(item.id)!.unlocked,
+      )
+    : topics;
+  const next = unlockedTopics.find(
+    (i) => view.progress[i.id]?.status !== "completed",
+  );
+  const nextLocked = [...planTopics.values()]
+    .filter((topic) => !topic.unlocked)
+    .sort((a, b) => a.day - b.day)[0];
   const [refineOpen, setRefineOpen] = useState(false);
   const [expanded, setExpanded] = useState(() => {
     const ids = new Set<string>();
@@ -61,15 +91,19 @@ export function RoadmapWorkspace({
     item: CurriculumItemData,
     includeFurther = false,
   ): React.ReactNode => {
-    if (item.kind === "topic")
+    if (item.kind === "topic") {
+      const lock = planTopics.get(item.id);
       return (
         <TopicRow
           key={item.id}
           topic={item}
           progress={view.progress[item.id]}
           onOpen={onOpenTopic}
+          locked={Boolean(lock && !lock.unlocked)}
+          unlockDate={lock && !lock.unlocked ? lock.date : undefined}
         />
       );
+    }
     const children = curriculumChildren(view, item.id).filter(
       (child) => includeFurther || child.path === "core",
     );
@@ -138,6 +172,16 @@ export function RoadmapWorkspace({
                       onOpen={onOpenTopic}
                       effortMinutes={session.minutes}
                       sessionSequence={split ? session.sequence : undefined}
+                      locked={Boolean(
+                        planTopics.get(topic.id) &&
+                          !planTopics.get(topic.id)!.unlocked,
+                      )}
+                      unlockDate={
+                        planTopics.get(topic.id) &&
+                        !planTopics.get(topic.id)!.unlocked
+                          ? planTopics.get(topic.id)!.date
+                          : undefined
+                      }
                     />
                   );
                 })}
@@ -265,7 +309,13 @@ export function RoadmapWorkspace({
                   : "Start learning"}
             </Button>
           )}
-          {!next && (
+          {!next && nextLocked && (
+            <p className="text-sm text-foreground-muted">
+              Today’s unlocks are complete. The next lesson unlocks on{" "}
+              {nextLocked.date}.
+            </p>
+          )}
+          {!next && !nextLocked && (
             <p className="text-sm text-foreground-muted">
               Core path completed. Explore further learning when you’re ready.
             </p>
@@ -280,6 +330,22 @@ export function RoadmapWorkspace({
               : undefined
           }
         />
+        {dailyPlan && hasDeadline && (
+          <DailyPlanPanel
+            workspaceId={view.workspaceId}
+            profile={view.profile}
+            plan={dailyPlan.plan}
+            loading={dailyPlan.loading}
+            error={dailyPlan.error}
+            catchUpError={dailyPlan.catchUpError}
+            catchingUp={dailyPlan.catchingUp}
+            canWrite={view.canWrite !== false}
+            progress={view.progress}
+            onOpenTopic={onOpenTopic}
+            onRetry={dailyPlan.retry}
+            onCatchUp={dailyPlan.catchUp}
+          />
+        )}
         {actionError && (
           <p role="alert" className="text-xs text-destructive">
             {actionError}
