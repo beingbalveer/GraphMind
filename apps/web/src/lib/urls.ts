@@ -38,6 +38,10 @@ export const buildLibraryUrl = (
 export const buildSettingsUrl = (workspaceId: string): string =>
   `/w/${workspaceId}/settings`;
 
+/** /w/{workspaceId}/planner — Persisted study session planner */
+export const buildPlannerUrl = (workspaceId: string): string =>
+  `/w/${workspaceId}/planner`;
+
 /** /w/{workspaceId}/chat/{chatId} — Chat / thread view */
 export const buildChatUrl = (
   workspaceId: string,
