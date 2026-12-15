@@ -1,4 +1,5 @@
 from models.canvas import CanvasLayoutModel
+from models.challenge import ChallengeSubmissionModel, CodeChallengeModel
 from models.flashcard import FlashcardModel
 from models.public_snapshot import (
     PublicSnapshot,
@@ -77,6 +78,8 @@ __all__ = [
     "ConceptModel",
     "node_concepts",
     "FlashcardModel",
+    "CodeChallengeModel",
+    "ChallengeSubmissionModel",
     "TeachBackSessionModel",
     "TeachBackEvaluationModel",
 ]
