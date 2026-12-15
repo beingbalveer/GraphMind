@@ -1,6 +1,8 @@
 # Study Session Planner & Daily Revision Digest — 2026-12-15
 
-Branch: `agent/coder/bd-116` (targets `stage`). Issue: BD-116.
+Branch: `agent/coder/bd-116` (targets `stage`; merged `origin/stage` at
+`fed8cf7` — includes BD-109 teach-back and BD-114 code-challenge nodes).
+Issue: BD-116.
 
 ## What changed
 
@@ -11,10 +13,14 @@ Branch: `agent/coder/bd-116` (targets `stage`). Issue: BD-116.
   `user_id + workspace_id + digest_date`), and `digest_outbox_messages`
   (unique `digest_id`, queued mock email payload).
 - `apps/api/src/models/__init__.py` — registers the new models for metadata and
-  Alembic.
-- `apps/api/alembic/versions/20261215_0010_add_study_planner_and_digest.py` —
-  additive migration from `20261016_0009` with idempotent guards, constraints,
+  Alembic alongside stage models (`challenge`, `teach_back`).
+- `apps/api/alembic/versions/20261215_0012_add_study_planner_and_digest.py` —
+  additive migration from `20261215_0011` (after teach-back `0010` and
+  code-challenge `0011` on `stage`) with idempotent guards, constraints,
   indexes, and reversible downgrade.
+- `apps/api/tests/test_teach_back_migration.py` and
+  `apps/api/tests/test_challenge_migration.py` — head assertion advanced to the
+  new single linear head `20261215_0012`.
 - `apps/api/src/schemas/study_planner.py` — camelCase Pydantic request/response
   contracts for plans, plan items, digest payloads (concepts, quiz, insight),
   and digest responses.
@@ -42,7 +48,8 @@ Branch: `agent/coder/bd-116` (targets `stage`). Issue: BD-116.
   - `GET /digest/today`, `POST /digest/today/dismiss`;
   - uses existing read/write workspace guards plus explicit `user_id` ownership
     filters on every plan/digest query.
-- `apps/api/src/main.py` — includes the new router.
+- `apps/api/src/main.py` — includes the new router (merged `stage` keeps both
+  `study_planner` and `teach_back`/`challenges` registrations).
 
 ### Frontend
 
@@ -98,18 +105,21 @@ the workspace fixtures mid-run). No live provider or network calls were made.
 ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd116_test" \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest \
   apps/api/tests/test_study_planner.py apps/api/tests/test_daily_digest.py \
-  apps/api/tests/test_study_planner_migration.py apps/api/tests/test_test_database_guard.py \
+  apps/api/tests/test_study_planner_migration.py apps/api/tests/test_teach_back_migration.py \
+  apps/api/tests/test_challenge_migration.py apps/api/tests/test_test_database_guard.py \
   apps/api/tests/test_user_preferences.py -q
-# 21 passed
+# 25 passed (post-merge)
 ```
 
 ```bash
 /Users/balveerd/Projects/AI/GraphMind/.venv/bin/ruff check \
   apps/api/src/models/study_planner.py apps/api/src/schemas/study_planner.py \
   apps/api/src/services/study_planner_service.py apps/api/src/services/digest_service.py \
-  apps/api/src/routers/study_planner.py apps/api/tests/test_study_planner.py \
-  apps/api/tests/test_daily_digest.py apps/api/tests/test_study_planner_migration.py \
-  apps/api/alembic/versions/20261215_0010_add_study_planner_and_digest.py
+  apps/api/src/routers/study_planner.py apps/api/src/models/__init__.py apps/api/src/main.py \
+  apps/api/tests/test_study_planner.py apps/api/tests/test_daily_digest.py \
+  apps/api/tests/test_study_planner_migration.py apps/api/tests/test_teach_back_migration.py \
+  apps/api/tests/test_challenge_migration.py \
+  apps/api/alembic/versions/20261215_0012_add_study_planner_and_digest.py
 # All checks passed
 ```
 
@@ -121,26 +131,42 @@ ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/grap
 # Success: no issues found in 5 source files
 ```
 
-Migration roundtrip on isolated `graphmind_bd116_migration_test` (prior schema
-metadata bootstrapped and stamped at `20261016_0009`; ran via `python -m alembic`
-because the shared virtualenv's console-script shebang points at a stale path):
+Migration roundtrip on isolated `graphmind_bd116_migration_test` (post-merge
+prior schema metadata bootstrapped with the four owned tables removed and
+stamped at `20261215_0011`; ran via `python -m alembic` because the shared
+virtualenv's console-script shebang points at a stale path):
 
 ```text
-alembic upgrade head    -> upgrade 20261016_0009 -> 20261215_0010
+alembic upgrade head    -> upgrade 20261215_0011 -> 20261215_0012
                            study_plans, study_plan_items, daily_revision_digests, digest_outbox_messages exist
-alembic downgrade -1    -> downgrade 20261215_0010 -> 20261016_0009
+alembic downgrade -1    -> downgrade 20261215_0012 -> 20261215_0011
                            0 owned tables remain
-alembic upgrade head    -> upgrade 20261016_0009 -> 20261215_0010 (recreated)
-alembic heads           -> 20261215_0010 (head)   # single linear head
+alembic upgrade head    -> upgrade 20261215_0011 -> 20261215_0012 (recreated)
+alembic heads           -> 20261215_0012 (head)   # single linear head after 0010 teach-back and 0011 code-challenges
 ```
 
 ```bash
 cd apps/web && ./node_modules/.bin/vitest run \
-  src/components/chat/__tests__/study-planner.test.tsx src/lib/__tests__/urls.test.ts
-# 2 files, 7 tests passed
+  src/components/chat/__tests__/study-planner.test.tsx src/lib/__tests__/urls.test.ts \
+  src/components/chat/__tests__/chat-container.test.tsx
+# post-merge targeted: study-planner 5 + urls 2 passed; chat-container 24 passed
+# (one study-planner test hit the 30s default timeout while the shared host load
+# average was >300 from parallel agent test runs; rerunning targeted with
+# --testTimeout=120000 passed 7/7 and the full suite below passed it in 739ms)
+
+cd apps/web && ./node_modules/.bin/vitest run \
+  src/components/chat/__tests__/chat-sidebar.test.tsx \
+  src/components/layout/__tests__/main-header.test.tsx \
+  src/components/layout/__tests__/responsive-shell.test.tsx \
+  src/components/layout/__tests__/shell-verification.test.tsx
+# 4 files, 28 tests passed
 
 cd apps/web && ./node_modules/.bin/vitest run
-# 133 files, 729 tests passed
+# post-merge full suite: 136 files, 750 passed / 1 failed
+# failed test: chat-container.test.tsx > "excludes the protected anchor and
+# returns to roadmap landing after deleting the last visible chat" (timing
+# flake under full-suite load; it passed standalone immediately afterward and
+# chat-container.test.tsx passed all 24 standalone)
 
 cd apps/web && ./node_modules/.bin/tsc --noEmit
 # passed (no output)
@@ -166,9 +192,9 @@ the symlinks were removed before committing.)
   default only and never expose another member's private lesson nodes,
   flashcards, plans, or digests.
 - Planner and digest generation are deterministic and do not call an LLM.
-- Migration 0010 expects the existing base schema from the prior linear chain
+- Migration 0012 expects the existing base schema from the prior linear chain
   (the same assumption as the preceding migrations in this repo); it was
-  round-tripped on the isolated migration database.
+  round-tripped on the isolated migration database after merging `stage`.
 - No shared status files (`docs/ROADMAP.md`, `docs/PRD.md`,
   `docs/integration/HANDOFF.md`, `docs/integration/LEARNING_STUDIO_BACKLOG.md`)
   were edited; final reconciliation remains BD-130.

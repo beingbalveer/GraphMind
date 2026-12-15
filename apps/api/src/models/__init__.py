@@ -1,4 +1,5 @@
 from models.canvas import CanvasLayoutModel
+from models.challenge import ChallengeSubmissionModel, CodeChallengeModel
 from models.flashcard import FlashcardModel
 from models.public_snapshot import (
     PublicSnapshot,
@@ -32,6 +33,7 @@ from models.study_planner import (
     StudyPlan,
     StudyPlanItem,
 )
+from models.teach_back import TeachBackEvaluationModel, TeachBackSessionModel
 from models.user import User, UserPreferences, WorkspaceMember
 from models.workspace import (
     ConceptModel,
@@ -86,4 +88,8 @@ __all__ = [
     "StudyPlanItem",
     "DailyRevisionDigest",
     "DigestOutboxMessage",
+    "CodeChallengeModel",
+    "ChallengeSubmissionModel",
+    "TeachBackSessionModel",
+    "TeachBackEvaluationModel",
 ]

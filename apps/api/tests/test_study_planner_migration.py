@@ -17,7 +17,7 @@ MIGRATION_PATH = (
     Path(__file__).parents[1]
     / "alembic"
     / "versions"
-    / "20261215_0010_add_study_planner_and_digest.py"
+    / "20261215_0012_add_study_planner_and_digest.py"
 )
 
 OWNED_TABLES = (
@@ -75,8 +75,15 @@ async def _table_names(connection: AsyncConnection) -> set[str]:
 
 def test_migration_links_to_the_linear_head() -> None:
     migration = _migration()
-    assert migration.revision == "20261215_0010"
-    assert migration.down_revision == "20261016_0009"
+    assert migration.revision == "20261215_0012"
+    assert migration.down_revision == "20261215_0011"
+
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+
+    config = Config(str(Path(__file__).parents[3] / "alembic.ini"))
+    script = ScriptDirectory.from_config(config)
+    assert script.get_heads() == ["20261215_0012"]
 
 
 @pytest.mark.asyncio

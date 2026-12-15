@@ -62,3 +62,32 @@ it("keeps compact roadmap boxes readable and exposes detail without filling the 
   expect(card).toHaveTextContent("Further learning");
   expect(screen.queryByText(item.summary!)).not.toBeInTheDocument();
 });
+
+it("renders challenge cards with a distinct amber label and code icon, not colour alone", () => {
+  const item: CanvasItem = {
+    id: "challenge:c",
+    kind: "challenge",
+    title: "Write a function that adds two numbers.",
+    summary: "Write a function that adds two numbers.",
+    metaLabel: "python",
+    itemIds: ["c"],
+    selectionId: "c",
+    lane: "side",
+    parentId: "segment:r",
+    originId: "b",
+    order: 1,
+    threadId: "c",
+  };
+  const onSelect = vi.fn();
+  const { container } = render(
+    <CanvasCard item={item} selected={false} streaming={false} onSelect={onSelect} />,
+  );
+  const card = screen.getByRole("button", {
+    name: "Code challenge: Write a function that adds two numbers.",
+  });
+  expect(card).toHaveClass("bg-challenge-bg", "border-challenge-border");
+  expect(card).toHaveTextContent("Code challenge · python");
+  expect(container.querySelector("svg")).toBeInTheDocument();
+  card.click();
+  expect(onSelect).toHaveBeenCalledWith("c");
+});
