@@ -4,13 +4,17 @@ Date: 2026-12-15
 Issue: BD-119
 Branch: `agent/coder/bd-119` (targets `stage`; never targets `main`)
 Starting commit: `8d61ad5aec5272c0e3ec5bcb90ae606b286d241e`
-Stage merge: `origin/stage` was fetched before handoff, had advanced to BD-109
-(`3c4215a`), and was merged into this branch. Conflict resolutions preserved both
-sides in `apps/api/src/main.py`, `apps/web/src/components/canvas/GraphCanvas.tsx`
-and `apps/web/src/components/canvas/ThreadGraphNode.tsx`. The additive canvas
-view-state migration was re-chained after the stage head as revision
-`20261215_0011` (down_revision `20261215_0010`), and the existing single-head
-assertion in `test_teach_back_migration.py` was updated to the new linear head.
+Stage merge: `origin/stage` was fetched before handoff and had advanced twice;
+both updates were merged into this branch: BD-109 (`3c4215a`) and BD-114
+(`fed8cf7`). Conflict resolutions preserved both sides in
+`apps/api/src/main.py`, `apps/web/src/components/canvas/GraphCanvas.tsx`,
+`apps/web/src/components/canvas/ThreadGraphNode.tsx`,
+`apps/web/src/components/canvas/CanvasCard.tsx` and
+`apps/web/src/components/chat/ChatContainer.tsx`. The additive canvas view-state
+migration was re-chained after the stage head (`20261215_0011` code challenges)
+as revision `20261215_0012` (down_revision `20261215_0011`); the existing
+single-head assertions in `test_teach_back_migration.py` and
+`test_challenge_migration.py` were updated to the new linear head.
 
 ## What changed
 
@@ -88,7 +92,7 @@ assertion in `test_teach_back_migration.py` was updated to the new linear head.
 - `apps/api/src/models/canvas.py`, `schemas/canvas.py`,
   `services/canvas_service.py` — additive columns/validation/read-write for view
   state.
-- `apps/api/alembic/versions/20261215_0011_add_canvas_view_state.py` — additive
+- `apps/api/alembic/versions/20261215_0012_add_canvas_view_state.py` — additive
   idempotent/reversible migration chained after `20261215_0010`.
 - Tests: `apps/web/src/lib/canvas/__tests__/graphViewState.test.ts`,
   `apps/web/src/lib/canvas/__tests__/layoutState.test.ts`,
@@ -133,8 +137,17 @@ cd apps/web && pnpm exec vitest run \
   src/hooks/__tests__/useKeyboardShortcuts.test.tsx \
   src/lib/__tests__/flashcard-api.test.ts \
   src/lib/__tests__/promptSuggestions.test.ts \
-  src/lib/canvas/__tests__
-# 21 test files passed; 104 tests passed
+  src/lib/canvas/__tests__ \
+  src/components/challenges/__tests__ \
+  src/components/chat/__tests__/code-challenge-node.test.tsx
+# 23 test files passed; 114 tests passed
+```
+
+Existing chat-container suite (isolated after final stage merge):
+
+```bash
+cd apps/web && pnpm exec vitest run src/components/chat/__tests__/chat-container.test.tsx
+# 24 tests passed
 ```
 
 Web full suite:
@@ -144,7 +157,7 @@ cd apps/web && pnpm test
 # Pre-merge run: 138 files passed, 756 tests passed.
 # Post-merge runs: 138 files passed / 1 existing timing-sensitive test failed
 # under host load (768 passed, 1 failed; failures differed between runs:
-# PreferencesContext.test.tsx once, chat-container.test.tsx twice).
+# PreferencesContext.test.tsx once, chat-container.test.tsx on later runs).
 # Each failed file passed in isolation:
 #   PreferencesContext.test.tsx: 3 passed
 #   chat-container.test.tsx: 24 passed
@@ -162,10 +175,10 @@ Backend Alembic head check:
 ```bash
 ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd119_test" \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m alembic heads
-# 20261215_0011 (head)
+# 20261215_0012 (head)
 ```
 
-Backend targeted suites after stage merge, fresh isolated database:
+Backend targeted suites after final stage merge, fresh isolated database:
 
 ```bash
 ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd119_test" \
@@ -173,14 +186,14 @@ ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/grap
   apps/api/tests/test_canvas_layout.py \
   apps/api/tests/test_canvas_view_state_migration.py \
   apps/api/tests/test_flashcard_endpoints.py \
-  apps/api/tests/test_teach_back.py \
+  apps/api/tests/test_challenge_migration.py \
   apps/api/tests/test_teach_back_migration.py -q
-# 20 passed, 2 warnings in 181.19s
+# 16 passed, 2 warnings in 50.02s
 ```
 
 Backend full suite (run on a fresh isolated `graphmind_bd119_test` before the
-`origin/stage` BD-109 merge; post-merge targeted suites above cover the merged
-surface and re-chained migration):
+`origin/stage` merges; post-merge targeted suites above cover the merged surface,
+linear migration chain, and both stage migrations):
 
 ```bash
 ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd119_test" \
