@@ -6,6 +6,7 @@ import asyncio
 import json
 import math
 import time
+from collections import deque
 from typing import Any
 
 import anyio
@@ -132,14 +133,13 @@ def _valid_cursor(cursor: CollaborationPresenceCursor | None) -> dict[str, float
     return {"x": float(cursor.x), "y": float(cursor.y)}
 
 
-def _rate_limited(connection: PeerConnection, now: float) -> bool:
-    settings = get_settings()
+def _rate_limited(times: deque[float], now: float, limit: int) -> bool:
     window = 60.0
-    while connection.message_times and connection.message_times[0] < now - window:
-        connection.message_times.popleft()
-    if len(connection.message_times) >= settings.COLLAB_RATE_LIMIT_PER_MINUTE:
+    while times and times[0] < now - window:
+        times.popleft()
+    if len(times) >= limit:
         return True
-    connection.message_times.append(now)
+    times.append(now)
     return False
 
 
@@ -216,18 +216,27 @@ async def _connection_loop(connection: PeerConnection) -> None:
         now = time.monotonic()
         connection.last_seen = now
         await collab_hub.sweep(room, now=now)
-        if _rate_limited(connection, now):
-            await _send_error(connection, "rate_limited", "Too many messages")
-            continue
 
         message_type = message.get("type")
         if message_type == "ping":
             await collab_hub.send(connection, {"type": "pong"})
             continue
         if message_type == "presence":
+            if _rate_limited(
+                connection.presence_times,
+                now,
+                settings.COLLAB_PRESENCE_RATE_LIMIT_PER_MINUTE,
+            ):
+                await _send_error(
+                    connection, "presence_rate_limited", "Too many presence updates"
+                )
+                continue
             await _handle_presence(connection, message)
             continue
         if message_type in ("op", "ops"):
+            if _rate_limited(connection.message_times, now, settings.COLLAB_RATE_LIMIT_PER_MINUTE):
+                await _send_error(connection, "rate_limited", "Too many operation frames")
+                continue
             if connection.role not in ("owner", "editor"):
                 await _send_error(
                     connection, "forbidden", "Viewer role cannot modify collaborative state"
@@ -287,6 +296,9 @@ async def _connection_loop(connection: PeerConnection) -> None:
                     "revision": last_revision,
                 },
             )
+            continue
+        if _rate_limited(connection.message_times, now, settings.COLLAB_RATE_LIMIT_PER_MINUTE):
+            await _send_error(connection, "rate_limited", "Too many messages")
             continue
         await _send_error(connection, "unknown_type", "Unknown collaboration message type")
 

@@ -125,6 +125,10 @@ describe("useCollaboration", () => {
       "positions.segment:r", "topologyKey", "viewport",
     ]);
     expect(opsFrame.ops[0].clock).toBeGreaterThan(3);
+    expect(
+      opsFrame.ops.every((op: { actorId: string }) => op.actorId === "usr_self"),
+    ).toBe(true);
+    expect(result.current.actorId).toBe("usr_self");
 
     // Presence updates/join/leave update peers and cleanup stale entries.
     act(() => {
@@ -203,6 +207,131 @@ describe("useCollaboration", () => {
       vi.advanceTimersByTime(1000);
     });
     expect(ThrowingWebSocket).toHaveBeenCalledTimes(3);
+    unmount();
+  });
+
+  it("uses the authenticated actor id and converges with a server-normalized same-clock echo", () => {
+    vi.stubEnv("NEXT_PUBLIC_COLLABORATION_ENABLED", "true");
+    const { result, unmount } = renderHook(() =>
+      useCollaboration({ workspaceId: "w", chatId: "c", layout: null }),
+    );
+    const socket = FakeWebSocket.instances[0];
+    act(() => {
+      socket.message({
+        type: "snapshot",
+        state: emptyCollabState(),
+        revision: 0,
+        ops: [],
+        peers: [],
+        self: {
+          connectionId: "cn_self",
+          userId: "usr_self",
+          displayName: "Alice",
+          role: "owner",
+        },
+        role: "owner",
+      });
+    });
+    expect(result.current.actorId).toBe("usr_self");
+    const attachedCalls = persistence.attachCanvasCollabTransport.mock.calls;
+    const transport = attachedCalls[attachedCalls.length - 1][3];
+    const localLayout = {
+      version: "spine-v1" as const,
+      positions: { "segment:r": { x: 1, y: 2 } },
+      viewport: null,
+      topologyKey: "",
+    };
+    act(() => transport.publishLayout(localLayout));
+    const opsFrame = JSON.parse(socket.sent[socket.sent.length - 1]);
+    expect(opsFrame.ops).toHaveLength(1);
+    const localOp = opsFrame.ops[0];
+    expect(localOp.actorId).toBe("usr_self");
+    expect(localOp.clock).toBe(1);
+
+    // The server echoes the normalized local op and broadcasts a concurrent
+    // same-clock edit from another user. Both sides must pick the same winner.
+    const remoteOp = {
+      opId: "remote-op",
+      actorId: "usr_other",
+      clock: 1,
+      type: "set",
+      field: "positions.segment:r",
+      value: { x: 9, y: 9 },
+    };
+    persistence.applyRemoteCanvasLayout.mockClear();
+    act(() => {
+      socket.message({ type: "op", op: localOp, revision: 1 });
+      socket.message({ type: "op", op: remoteOp, revision: 2 });
+    });
+    const serverState = applyCollabOp(
+      applyCollabOp(emptyCollabState(), localOp).state,
+      remoteOp,
+    ).state;
+    expect(serverState.fields["positions.segment:r"].value).toEqual({ x: 1, y: 2 });
+    expect(persistence.applyRemoteCanvasLayout).toHaveBeenLastCalledWith(
+      "w",
+      "c",
+      "conversation",
+      expect.objectContaining({ positions: { "segment:r": { x: 1, y: 2 } } }),
+    );
+    expect(persistence.applyRemoteCanvasLayout.mock.calls.at(-1)?.[3]).toEqual(localLayout);
+    unmount();
+  });
+
+  it("falls back to REST transport instead of dropping ops when the server rejects them", () => {
+    vi.stubEnv("NEXT_PUBLIC_COLLABORATION_ENABLED", "true");
+    const { result, unmount } = renderHook(() =>
+      useCollaboration({ workspaceId: "w", chatId: "c", layout: baseLayout }),
+    );
+    const socket = FakeWebSocket.instances[0];
+    act(() => {
+      socket.message({
+        type: "snapshot",
+        state: emptyCollabState(),
+        revision: 0,
+        ops: [],
+        peers: [],
+        self: {
+          connectionId: "cn_self",
+          userId: "usr_self",
+          displayName: "Alice",
+          role: "owner",
+        },
+        role: "owner",
+      });
+    });
+    expect(result.current.canWrite).toBe(true);
+    expect(persistence.attachCanvasCollabTransport).toHaveBeenLastCalledWith(
+      "w",
+      "c",
+      "conversation",
+      expect.objectContaining({ isConnected: expect.any(Function) }),
+    );
+    act(() => {
+      socket.message({
+        type: "error",
+        code: "rate_limited",
+        detail: "Too many operation frames",
+      });
+    });
+    expect(persistence.attachCanvasCollabTransport).toHaveBeenLastCalledWith(
+      "w",
+      "c",
+      "conversation",
+      null,
+    );
+    // Presence-only errors from the server must not detach layout sync.
+    const callsBeforePresenceError = persistence.attachCanvasCollabTransport.mock.calls.length;
+    act(() => {
+      socket.message({
+        type: "error",
+        code: "presence_rate_limited",
+        detail: "Too many presence updates",
+      });
+    });
+    expect(persistence.attachCanvasCollabTransport.mock.calls).toHaveLength(
+      callsBeforePresenceError,
+    );
     unmount();
   });
 

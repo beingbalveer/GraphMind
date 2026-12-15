@@ -183,6 +183,7 @@ export function useCollaboration({
   const [connected, setConnected] = useState(false);
   const [peers, setPeers] = useState<CollaborationPeer[]>([]);
   const [canWrite, setCanWrite] = useState(false);
+  const [actorId, setActorId] = useState("");
 
   const wsRef = useRef<WebSocket | null>(null);
   const connectedRef = useRef(false);
@@ -190,7 +191,9 @@ export function useCollaboration({
   const selfConnectionIdRef = useRef<string | null>(null);
   const stateRef = useRef<CollaborationState>(emptyCollabState());
   const clockRef = useRef(0);
-  const actorIdRef = useRef(`actor_${Math.random().toString(36).slice(2, 12)}`);
+  // Server-normalized identity from the authenticated snapshot. Using the same
+  // actor id locally and on the server is required for deterministic tie-breaks.
+  const actorIdRef = useRef("");
   const peersRef = useRef<Map<string, CollaborationPeer>>(new Map());
   const layoutRef = useRef<CanvasLayout | null>(layout);
   layoutRef.current = layout;
@@ -211,7 +214,7 @@ export function useCollaboration({
         canWriteRef.current &&
         wsRef.current?.readyState === 1,
       publishLayout: (nextLayout) => {
-        if (!connectedRef.current || !canWriteRef.current) return;
+        if (!connectedRef.current || !canWriteRef.current || !actorIdRef.current) return;
         const socket = wsRef.current;
         if (!socket || socket.readyState !== 1) return;
         const ops = buildOpsFromLayouts(
@@ -226,7 +229,12 @@ export function useCollaboration({
         try {
           socket.send(JSON.stringify({ type: "ops", ops }));
         } catch {
-          // The socket close handler falls back to the REST layout queue.
+          // Force the close/fallback path so a failed send still saves via REST.
+          try {
+            socket.close();
+          } catch {
+            // The close handler falls back to the REST layout queue.
+          }
         }
       },
     }),
@@ -302,7 +310,7 @@ export function useCollaboration({
     };
 
     const publishLocalLayoutIfNeeded = (socket: WebSocket, seedFromCurrent: boolean) => {
-      if (!canWriteRef.current) return;
+      if (!canWriteRef.current || !actorIdRef.current) return;
       const currentLayout = layoutRef.current;
       if (!seedFromCurrent || !currentLayout) return;
       const ops = buildOpsFromLayouts(
@@ -351,6 +359,10 @@ export function useCollaboration({
         clockRef.current = maxClock;
         const self = normalizePeer(message.self);
         selfConnectionIdRef.current = self?.connectionId ?? null;
+        if (self?.userId) {
+          actorIdRef.current = self.userId;
+          setActorId(self.userId);
+        }
         const role = String(message.role ?? self?.role ?? "viewer");
         const writable = role === "owner" || role === "editor";
         canWriteRef.current = writable;
@@ -396,6 +408,25 @@ export function useCollaboration({
         if (message.event === "leave") peersRef.current.delete(peer.connectionId);
         else peersRef.current.set(peer.connectionId, peer);
         publishPeers();
+        return;
+      }
+      if (type === "error") {
+        const code = String(message.code ?? "");
+        if (
+          code === "rate_limited" ||
+          code === "persistence_failed" ||
+          code === "invalid_op" ||
+          code === "op_too_large" ||
+          code === "too_many_ops" ||
+          code === "forbidden" ||
+          code === "document_unavailable" ||
+          code === "op_conflict"
+        ) {
+          // A rejected op was optimistically marked clean by the layout queue.
+          // Detaching the transport immediately falls back to the REST PUT path
+          // so the local edit is persisted instead of silently dropped.
+          detachTransport();
+        }
       }
     };
 
@@ -516,7 +547,7 @@ export function useCollaboration({
     enabled,
     connected,
     canWrite,
-    actorId: actorIdRef.current,
+    actorId,
     peers,
     sendPresence,
     setCursor,

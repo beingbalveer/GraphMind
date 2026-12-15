@@ -27,6 +27,7 @@ class PeerConnection:
     last_seen: float = field(default_factory=time.monotonic)
     send_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     message_times: deque[float] = field(default_factory=deque)
+    presence_times: deque[float] = field(default_factory=deque)
 
     def payload(self) -> dict[str, Any]:
         return {

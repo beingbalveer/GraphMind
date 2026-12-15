@@ -345,3 +345,46 @@ async def test_ws_validation_limits(monkeypatch: pytest.MonkeyPatch) -> None:
                 "f", "x" * 600, op_id="too-big"
             )})
             assert ws.receive_json()["code"] == "op_too_large"
+
+
+@pytest.mark.asyncio
+async def test_presence_traffic_does_not_consume_op_rate_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings = collab_service.get_settings()
+    monkeypatch.setattr(settings, "COLLABORATION_ENABLED", True)
+    monkeypatch.setattr(settings, "COLLAB_PRESENCE_TTL_SECONDS", 5.0)
+    monkeypatch.setattr(settings, "COLLAB_HEARTBEAT_SECONDS", 1.0)
+    monkeypatch.setattr(settings, "COLLAB_RATE_LIMIT_PER_MINUTE", 1)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        owner_id, token = await register_with_token(client)
+        wid, cid = await create_chat(client)
+    with TestClient(app) as tc:
+        with tc.websocket_connect(
+            ws_url(wid, cid), headers={"Cookie": f"access_token={token}"}
+        ) as ws:
+            assert ws.receive_json()["type"] == "snapshot"
+            for index in range(10):
+                ws.send_json({
+                    "type": "presence",
+                    "cursor": {"x": float(index), "y": float(index)},
+                })
+            ws.send_json({"type": "op", "op": op(
+                "positions.segment:r", {"x": 1, "y": 2},
+                op_id="after-presence-op", actor="ignored", clock=1,
+            )})
+            applied = ws.receive_json()
+            ack = ws.receive_json()
+            assert applied["type"] == "op"
+            assert applied["op"]["actorId"] == owner_id
+            assert ack["type"] == "ack"
+            assert ack["opIds"] == ["after-presence-op"]
+
+            # Operation frames still have their own cap.
+            ws.send_json({"type": "op", "op": op(
+                "positions.segment:r", {"x": 3, "y": 4},
+                op_id="second-op", actor="ignored", clock=2,
+            )})
+            limited = ws.receive_json()
+            assert limited["type"] == "error"
+            assert limited["code"] == "rate_limited"

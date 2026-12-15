@@ -818,6 +818,7 @@ class WorkspaceService:
         data: NodeCreate,
         *,
         compute_embedding: bool = True,
+        authenticated_actor_id: Optional[str] = None,
     ) -> NodeResponse:
         """
         Add or update a conversation node in a workspace and ensure directed edges and tree integrity.
@@ -845,11 +846,14 @@ class WorkspaceService:
         )
         collab_attr = None
         if collaboration is not None:
+            # Authenticated requests derive attribution from the session user so
+            # a client can never spoof another collaborator's provenance.
+            attributed_actor_id = authenticated_actor_id or collaboration.actor_id
             collab_attr = make_attribution(
-                collaboration.actor_id,
+                attributed_actor_id,
                 collaboration.clock,
                 collaboration.op_id,
-                fallback_actor_id="anonymous",
+                fallback_actor_id=authenticated_actor_id or "anonymous",
                 fallback_op_id=generated_node_id or f"node_{uuid.uuid4().hex[:12]}",
             )
 
@@ -870,6 +874,17 @@ class WorkspaceService:
                 raise HTTPException(
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail=f"Parent node '{effective_parent_id}' not found in workspace '{workspace_id}'",
+                )
+            if collab_attr is not None:
+                # Serialize collaborative sibling creation per parent before the
+                # new node is inserted so the sibling set remains deterministic.
+                await session.execute(
+                    select(NodeModel.id)
+                    .where(
+                        NodeModel.id == effective_parent_id,
+                        NodeModel.workspace_id == workspace_id,
+                    )
+                    .with_for_update()
                 )
 
             # Ancestor chain validation: cycle detection, max depth, same workspace, find root

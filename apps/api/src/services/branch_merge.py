@@ -115,14 +115,15 @@ def merge_existing_attribution(
     }
     if not isinstance(existing_bm, dict):
         # The node existed before collaboration was enabled; keep its content as
-        # a losing variant so collaborative content never destroys user data.
+        # a stable synthetic losing variant so collaborative content never
+        # destroys user data and dedupe retains the legacy provenance.
         old_variant = {
             "actorId": "",
             "clock": 0,
-            "opId": "",
+            "opId": "legacy",
             "content": existing_content,
         }
-        merged = _dedupe_variants([old_variant, incoming_variant])
+        merged = _dedupe_variants([old_variant])
         meta["branchMerge"] = branch_metadata(attr, rank=0, merged_from=merged)
         return meta, True, "winner"
 
@@ -158,7 +159,20 @@ async def finalize_sibling_resolution(
     parent_node_id: str,
     touched_node_id: str,
 ) -> list[str]:
-    """Assign deterministic ranks + persist branch_merge_resolutions rows."""
+    """Assign deterministic ranks + persist branch_merge_resolutions rows.
+
+    The parent node row is locked in the current transaction before reading
+    siblings so concurrent branch creations under the same parent run one after
+    another and each sees the previously committed sibling set.
+    """
+    await session.execute(
+        select(NodeModel.id)
+        .where(
+            NodeModel.id == parent_node_id,
+            NodeModel.workspace_id == workspace_id,
+        )
+        .with_for_update()
+    )
     siblings = list(
         (
             await session.scalars(

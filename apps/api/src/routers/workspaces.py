@@ -337,13 +337,19 @@ async def export_workspace(
 async def add_node_to_workspace(
     workspace_id: str,
     data: NodeCreate,
+    current_user: User = Depends(get_current_user),
     _auth_ws: Workspace = Depends(require_workspace_write),
     db: AsyncSession = Depends(get_db),
 ) -> NodeResponse:
     """
     Add a conversation node to a workspace (write permission required).
     """
-    return await WorkspaceService.add_node_and_edge(db, workspace_id, data)
+    return await WorkspaceService.add_node_and_edge(
+        db,
+        workspace_id,
+        data,
+        authenticated_actor_id=current_user.id,
+    )
 
 
 @router.patch(
