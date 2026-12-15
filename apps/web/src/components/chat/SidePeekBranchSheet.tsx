@@ -34,6 +34,10 @@ import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { ChatMessage } from "./ChatMessage";
 import type { FlashcardGenerationConfig } from "@/lib/flashcardApi";
+import type {
+  ChallengeGenerationConfig,
+  CodeChallenge,
+} from "@/lib/challengeApi";
 
 export interface SidePeekEntry {
   nodeId: string;
@@ -79,6 +83,8 @@ interface SidePeekBranchSheetProps {
   isPromotableNode?: (nodeId: string) => boolean;
   workspaceId?: string;
   flashcardGenerationConfig?: FlashcardGenerationConfig;
+  challengeGenerationConfig?: ChallengeGenerationConfig;
+  onChallengeCreated?: (challenge: CodeChallenge) => void;
 }
 
 /**
@@ -190,6 +196,8 @@ export function SidePeekBranchSheet({
   isPromotableNode,
   workspaceId,
   flashcardGenerationConfig,
+  challengeGenerationConfig,
+  onChallengeCreated,
 }: SidePeekBranchSheetProps) {
   const [inputPrompt, setInputPrompt] = useState("");
   const [isDraftingNewTab, setIsDraftingNewTab] = useState(false);
@@ -784,6 +792,8 @@ export function SidePeekBranchSheet({
                       key={msg.id}
                       workspaceId={workspaceId}
                       flashcardGenerationConfig={flashcardGenerationConfig}
+                      challengeGenerationConfig={challengeGenerationConfig}
+                      onChallengeCreated={onChallengeCreated}
                       message={{
                         ...msg,
                         isStreaming: isLastAssistant,
