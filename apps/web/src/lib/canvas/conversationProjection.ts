@@ -28,9 +28,31 @@ export function filterConversationByTime(tree: ConversationTree, cutoff: string)
   return { ...tree, nodes: Object.fromEntries(Object.entries(tree.nodes).filter(([id]) => visible.has(id))) };
 }
 
+function isChallengeNode(node: TreeNode): boolean {
+  return node.metadata?.nodeType === "challenge";
+}
+
+function withoutChallengeNodes(tree: ConversationTree): ConversationTree {
+  const challengeIds = new Set(
+    Object.values(tree.nodes).filter(isChallengeNode).map((node) => node.id),
+  );
+  if (challengeIds.size === 0) return tree;
+  const nodes: Record<string, TreeNode> = {};
+  for (const [id, node] of Object.entries(tree.nodes)) {
+    if (challengeIds.has(id)) continue;
+    nodes[id] = {
+      ...node,
+      childrenIds: node.childrenIds.filter((childId) => !challengeIds.has(childId)),
+    };
+  }
+  return { ...tree, nodes };
+}
+
 /** Selection/streaming flags never choose the mainline or alter graph topology. */
 export function projectConversation(tree: ConversationTree): CanvasGraph {
-  const { threads } = extractConversationThreads(tree);
+  const challengeNodes = Object.values(tree.nodes).filter(isChallengeNode);
+  const normalTree = withoutChallengeNodes(tree);
+  const { threads } = extractConversationThreads(normalTree);
   const origins = new Set(threads.flatMap(thread => thread.sourceMessageId ? [thread.sourceMessageId] : []));
   const items: CanvasItem[] = [];
   const messageToSegment = new Map<string, string>();
@@ -70,6 +92,51 @@ export function projectConversation(tree: ConversationTree): CanvasGraph {
     if (!parent || parent === item.id) continue;
     item.parentId = parent;
     links.push({ id: `${parent}->${item.id}`, source: parent, target: item.id, kind: "containment" });
+  }
+  if (challengeNodes.length > 0) {
+    const itemById = new Map(items.map((item) => [item.id, item]));
+    const challengeItemByNode = new Map<string, string>();
+    const orderedChallengeNodes = challengeNodes.sort(
+      (a, b) => (a.createdAt || "").localeCompare(b.createdAt || "") || a.id.localeCompare(b.id),
+    );
+    for (const node of orderedChallengeNodes) {
+      const parentSegmentId = node.parentId ? messageToSegment.get(node.parentId) ?? null : null;
+      const parentChallengeItemId = node.parentId
+        ? challengeItemByNode.get(node.parentId) ?? null
+        : null;
+      const parentId = parentSegmentId ?? parentChallengeItemId;
+      const parentItem = parentId ? itemById.get(parentId) : undefined;
+      const language =
+        typeof node.metadata?.language === "string" && node.metadata.language.trim()
+          ? node.metadata.language.trim()
+          : "";
+      const title = excerpt(node.content).slice(0, 80) || "Code challenge";
+      const item: CanvasItem = {
+        id: `challenge:${node.id}`,
+        kind: "challenge",
+        title,
+        summary: excerpt(node.content),
+        metaLabel: language,
+        itemIds: [node.id],
+        selectionId: node.id,
+        lane: "side",
+        parentId,
+        originId: node.parentId ?? null,
+        order: (parentItem?.order ?? 0) + 1,
+        threadId: node.id,
+      };
+      itemById.set(item.id, item);
+      challengeItemByNode.set(node.id, item.id);
+      if (parentId) {
+        links.push({
+          id: `${parentId}->${item.id}`,
+          source: parentId,
+          target: item.id,
+          kind: "containment",
+        });
+      }
+      items.push(item);
+    }
   }
   return {
     items: items.sort((a, b) => (a.lane === b.lane ? a.order - b.order || a.id.localeCompare(b.id) : a.lane === "spine" ? -1 : 1)),

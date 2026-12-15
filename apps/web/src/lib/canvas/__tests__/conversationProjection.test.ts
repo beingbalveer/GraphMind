@@ -71,4 +71,47 @@ describe("conversation canvas projection", () => {
     expect(projectConversation(filtered).items.flatMap(i => i.itemIds).sort()).toEqual(["a", "r", "x"]);
     expect(filterConversationByTime(tree, "invalid")).toBe(tree);
   });
+
+  it("projects challenge nodes as their own labelled item linked to the source segment", () => {
+    const base = conversation();
+    const baseGraph = projectConversation(base);
+    const tree = conversation();
+    const challengeNode: TreeNode = {
+      id: "c",
+      parentId: "b",
+      childrenIds: [],
+      role: "assistant",
+      content: "Write a function that adds two numbers.",
+      createdAt: "2026-10-07T00:00:02Z",
+      metadata: { nodeType: "challenge", challengeId: "chal_1", language: "python" },
+    };
+    tree.nodes.c = challengeNode;
+    tree.nodes.b.childrenIds.push("c");
+    const graph = projectConversation(tree);
+    expect(graph.items.filter((item) => item.kind === "conversation")).toEqual(baseGraph.items);
+    const challengeItem = graph.items.find((item) => item.kind === "challenge");
+    expect(challengeItem).toMatchObject({
+      id: "challenge:c",
+      kind: "challenge",
+      title: "Write a function that adds two numbers.",
+      summary: "Write a function that adds two numbers.",
+      metaLabel: "python",
+      itemIds: ["c"],
+      selectionId: "c",
+      lane: "side",
+      parentId: "segment:b",
+      originId: "b",
+      threadId: "c",
+    });
+    expect(graph.links).toContainEqual({
+      id: "segment:b->challenge:c",
+      source: "segment:b",
+      target: "challenge:c",
+      kind: "containment",
+    });
+    expect(graph.items.flatMap((item) => item.itemIds).sort()).toEqual([
+      "a", "b", "c", "r", "x", "y",
+    ]);
+    expect(challengeItem?.selectionId).toBe("c");
+  });
 });

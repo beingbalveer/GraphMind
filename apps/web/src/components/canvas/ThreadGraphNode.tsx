@@ -49,10 +49,21 @@ export function ConversationCanvasCard({ item, selected, streaming, onSelect, on
 export const ThreadGraphNode = memo(function ThreadGraphNode({ data, targetPosition = Position.Top,
   sourcePosition = Position.Bottom }: NodeProps<Node<ThreadNodeData>>) {
   const { thread } = data;
-  const item: CanvasItem = { id: `segment:${thread.id}`, kind: "conversation", title: thread.title,
-    summary: thread.messages.at(-1)?.content.slice(0, 240), itemIds: thread.messages.map(message => message.id),
+  const singleMessage = thread.messages.length === 1 ? thread.messages[0] : undefined;
+  const isChallenge = singleMessage?.metadata?.nodeType === "challenge";
+  const challengeLanguage = singleMessage?.metadata?.language;
+  const item: CanvasItem = {
+    id: `segment:${thread.id}`,
+    kind: isChallenge ? "challenge" : "conversation",
+    title: isChallenge ? "Code challenge" : thread.title,
+    summary: thread.messages.at(-1)?.content.slice(0, 240),
+    metaLabel: isChallenge && typeof challengeLanguage === "string"
+      ? challengeLanguage
+      : undefined,
+    itemIds: thread.messages.map(message => message.id),
     selectionId: thread.leafNodeId, lane: thread.parentThreadId ? "side" : "spine",
-    parentId: thread.parentThreadId ?? null, originId: thread.sourceMessageId ?? null, order: 0, threadId: thread.id };
+    parentId: thread.parentThreadId ?? null, originId: thread.sourceMessageId ?? null, order: 0, threadId: thread.id,
+  };
   return <div className="w-72">
     <Handle type="target" position={targetPosition} className="!size-1 !bg-canvas-connector" />
     <ConversationCanvasCard item={item} selected={thread.isActive} streaming={Boolean(thread.isStreaming)}
