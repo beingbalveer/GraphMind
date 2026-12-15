@@ -11,7 +11,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { SidebarToggleIcon } from "@/components/ui/sidebar-toggle-icon";
 import { cn } from "@/lib/utils";
 
-export type ViewMode = "chat" | "canvas" | "library" | "settings";
+export type ViewMode = "chat" | "canvas" | "library" | "settings" | "stats";
 
 export interface MainHeaderProps {
   viewMode?: ViewMode;

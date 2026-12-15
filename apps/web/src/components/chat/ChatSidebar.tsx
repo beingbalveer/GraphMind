@@ -11,6 +11,7 @@ import {
   FolderOpen,
   MessageSquare,
   Map,
+  BarChart3,
 } from "lucide-react";
 import { ChatItem } from "@/lib/workspaceApi";
 import { Button } from "@/components/ui/button";
@@ -41,6 +42,8 @@ interface ChatSidebarProps {
   onOpenFileLibrary?: () => void;
   onOpenRoadmap?: () => void;
   isRoadmapActive?: boolean;
+  onOpenLearningStats?: () => void;
+  isStatsActive?: boolean;
 }
 
 const DEFAULT_WIDTH = 300;
@@ -63,6 +66,8 @@ export function ChatSidebar({
   onOpenRoadmap,
   isLibraryActive = false,
   isRoadmapActive = false,
+  onOpenLearningStats,
+  isStatsActive = false,
 }: ChatSidebarProps) {
   const [deletingChatId, setDeletingChatId] = useState<string | null>(null);
   const [renamingChatId, setRenamingChatId] = useState<string | null>(null);
@@ -110,7 +115,7 @@ export function ChatSidebar({
 
   // Shared design-system thread list item
   const renderChatItem = (chat: ChatItem) => {
-    const isActive = !isLibraryActive && chat.id === activeChatId;
+    const isActive = !isLibraryActive && !isStatsActive && chat.id === activeChatId;
     const isRenaming = renamingChatId === chat.id;
     const rawTitle = chat.title?.trim() || "New Chat";
     const formattedTitle = rawTitle.charAt(0).toUpperCase() + rawTitle.slice(1);
@@ -302,6 +307,19 @@ export function ChatSidebar({
               aria-label="Learning Roadmap"
             >
               Learning Roadmap
+            </NavigationItem>
+          )}
+
+          {onOpenLearningStats && (
+            <NavigationItem
+              onClick={onOpenLearningStats}
+              icon={<BarChart3 />}
+              collapsed={!isOpen}
+              active={isStatsActive}
+              title="Learning Stats"
+              aria-label="Learning Stats"
+            >
+              Learning Stats
             </NavigationItem>
           )}
         </div>

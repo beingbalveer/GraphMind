@@ -41,6 +41,7 @@ import { GraphCanvas } from "../canvas/GraphCanvas";
 import { CommandPalette } from "../canvas/CommandPalette";
 import { SettingsPage } from "../settings/SettingsPage";
 import { FileLibraryView } from "../library/FileLibraryView";
+import { LearningStatsView } from "../stats/LearningStatsView";
 import { SidePeekBranchSheet, SidePeekEntry } from "./SidePeekBranchSheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -63,6 +64,7 @@ import {
   ChatHeader,
   LibraryHeader,
   SettingsHeader,
+  StatsHeader,
   ViewMode,
 } from "../layout/Navbar";
 import { WorkspaceShell } from "../layout/WorkspaceShell";
@@ -72,9 +74,11 @@ import {
   buildChatUrl,
   buildCanvasUrl,
   buildSettingsUrl,
+  buildLearningStatsUrl,
   buildNodeUrl,
   buildBranchUrl,
 } from "@/lib/urls";
+import { recordLearningActivity } from "@/lib/learningStatsApi";
 import {
   WorkspaceItem,
   ChatItem,
@@ -213,6 +217,43 @@ export function ChatContainer({
       router.push(buildWorkspaceUrl(currentWorkspace.id));
     }
   }, [currentWorkspace, router]);
+
+  const handleOpenLearningStats = useCallback(() => {
+    if (currentWorkspace) {
+      router.push(buildLearningStatsUrl(currentWorkspace.id));
+    }
+  }, [currentWorkspace, router]);
+
+  const handleBackFromStats = useCallback(() => {
+    if (!currentWorkspace) return;
+    if (activeChatId) {
+      router.push(buildChatUrl(currentWorkspace.id, activeChatId));
+    } else {
+      router.push(buildWorkspaceUrl(currentWorkspace.id));
+    }
+  }, [currentWorkspace, activeChatId, router]);
+
+  const recordedExplorationsRef = useRef<Set<string>>(new Set());
+  const recordNodeExplored = useCallback((workspaceId: string, nodeId: string) => {
+    if (!workspaceId || !nodeId) return;
+    const dateKey = new Date().toISOString().slice(0, 10);
+    const key = `${workspaceId}:${nodeId}:${dateKey}`;
+    if (recordedExplorationsRef.current.has(key)) return;
+    recordedExplorationsRef.current.add(key);
+    try {
+      const pending = recordLearningActivity(workspaceId, {
+        eventType: "node_explored",
+        subjectId: nodeId,
+      });
+      if (pending && typeof pending.catch === "function") {
+        pending.catch(() => {
+          recordedExplorationsRef.current.delete(key);
+        });
+      }
+    } catch {
+      recordedExplorationsRef.current.delete(key);
+    }
+  }, []);
 
   // Notion-Style Side-Peek History Stack State
   const [sidePeekState, setSidePeekState] = useState<{
@@ -418,6 +459,7 @@ export function ChatContainer({
     }
     try {
       const lesson = await openTopicSession(workspaceId, topicId, key, false);
+      recordNodeExplored(workspaceId, lesson.chatId);
       if (routeRef.current === startPath)
         router.push(buildChatUrl(workspaceId, lesson.chatId));
       // Refresh the sidebar list in the background — never block navigation.
@@ -645,7 +687,8 @@ export function ChatContainer({
             typeof window !== "undefined" &&
             !targetChatId &&
             viewMode !== "settings" &&
-            viewMode !== "library"
+            viewMode !== "library" &&
+            viewMode !== "stats"
           ) {
             // Only replace URL when no chatId is in the path yet
             router.replace(buildWorkspaceUrl(ws.id), { scroll: false });
@@ -653,7 +696,8 @@ export function ChatContainer({
             typeof window !== "undefined" &&
             targetChatId &&
             ws &&
-            viewMode !== "settings"
+            viewMode !== "settings" &&
+            viewMode !== "stats"
           ) {
             const url =
               viewMode === "canvas"
@@ -693,7 +737,9 @@ export function ChatContainer({
         ? "library"
         : pathname.endsWith("/settings")
           ? "settings"
-          : "chat";
+          : pathname.endsWith("/stats")
+            ? "stats"
+            : "chat";
     setViewMode((prev) => (prev !== targetViewMode ? targetViewMode : prev));
 
     // 2. Sync chatId from path: /w/{workspaceId}/chat/{chatId}
@@ -1032,6 +1078,7 @@ export function ChatContainer({
       if (!currentWorkspace) return;
       if (activeChatId === chat.id) return;
 
+      recordNodeExplored(currentWorkspace.id, chat.id);
       // Update active state immediately so sidebar reflects selection
       activeChatIdRef.current = chat.id;
       setActiveChatId(chat.id);
@@ -1049,7 +1096,7 @@ export function ChatContainer({
       // tree loads instead of keeping the previous chat's messages visible.
       await loadChatTree(currentWorkspace.id, chat.id);
     },
-    [currentWorkspace, activeChatId, loadChatTree, router],
+    [currentWorkspace, activeChatId, loadChatTree, router, recordNodeExplored],
   );
 
   // Delete a chat from the workspace
@@ -2028,10 +2075,11 @@ export function ChatContainer({
   // Switch to canvas node and open side peek
   const handleSelectTreeNode = useCallback(
     (nodeId: string) => {
+      if (currentWorkspace) recordNodeExplored(currentWorkspace.id, nodeId);
       switchBranch(nodeId);
       handleOpenSidePeek(nodeId);
     },
-    [switchBranch, handleOpenSidePeek],
+    [currentWorkspace, switchBranch, handleOpenSidePeek, recordNodeExplored],
   );
 
   // Transition smoothly from Canvas view to Chat view focusing on a specific node
@@ -2201,6 +2249,8 @@ export function ChatContainer({
             onNewChat={roadmap.view && !roadmap.view.canWrite ? undefined : handleRequestNewChat}
             onOpenRoadmap={roadmap.view ? handleOpenRoadmap : undefined}
             isRoadmapActive={roadmapMode === "page"}
+            onOpenLearningStats={handleOpenLearningStats}
+            isStatsActive={viewMode === "stats"}
             onOpenFileLibrary={() => {
               if (currentWorkspace) {
                 router.push(buildLibraryUrl(currentWorkspace.id));
@@ -2218,6 +2268,13 @@ export function ChatContainer({
             <LibraryHeader
               isSidebarOpen={isSidebarOpen}
               onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
+            />
+          ) : viewMode === "stats" ? (
+            <StatsHeader
+              isSidebarOpen={isSidebarOpen}
+              onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
+              onBack={handleBackFromStats}
+              backLabel={activeChatId ? "Back to chat" : "Back to workspace"}
             />
           ) : viewMode === "settings" ? (
             <SettingsHeader
@@ -2314,7 +2371,8 @@ export function ChatContainer({
           activeTopicSessionId ||
           roadmapMode ||
           waitingForRoadmap ||
-          viewMode === "settings" ? undefined : (
+          viewMode === "settings" ||
+          viewMode === "stats" ? undefined : (
             <RightSidebar
               isOpen={isRightSidebarOpen}
               onToggle={handleToggleRightSidebar}
@@ -2359,6 +2417,8 @@ export function ChatContainer({
               onReload={roadmap.refresh}
             />
           </>
+        ) : viewMode === "stats" ? (
+          <LearningStatsView workspaceId={currentWorkspace?.id || ""} />
         ) : viewMode === "settings" ? (
           <SettingsPage
             config={llmConfig}

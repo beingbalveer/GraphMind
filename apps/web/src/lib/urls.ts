@@ -23,6 +23,10 @@ export const buildLibraryUrl = (
 export const buildSettingsUrl = (workspaceId: string): string =>
   `/w/${workspaceId}/settings`;
 
+/** /w/{workspaceId}/stats — Learning dashboard & streak consistency */
+export const buildLearningStatsUrl = (workspaceId: string): string =>
+  `/w/${workspaceId}/stats`;
+
 /** /w/{workspaceId}/chat/{chatId} — Chat / thread view */
 export const buildChatUrl = (
   workspaceId: string,

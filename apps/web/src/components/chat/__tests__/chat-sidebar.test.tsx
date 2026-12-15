@@ -216,6 +216,51 @@ describe("ChatSidebar & UserMenu Contract (Scope 3, Task 2)", () => {
     expect(roadmapBtn).toHaveAttribute("aria-current", "page");
   });
 
+  it("opens Learning Stats from the sidebar and marks it active without highlighting chats", async () => {
+    const user = userEvent.setup();
+    const handleOpenLearningStats = vi.fn();
+    const { rerender } = render(
+      <ChatSidebar
+        isOpen={true}
+        onToggle={vi.fn()}
+        chats={mockChats}
+        activeChatId="chat-1"
+        onSelectChat={vi.fn()}
+        onDeleteChat={vi.fn()}
+        onRenameChat={vi.fn().mockResolvedValue(undefined)}
+        onOpenLearningStats={handleOpenLearningStats}
+        isStatsActive={false}
+      />
+    );
+
+    const statsBtn = screen.getByRole("button", { name: /learning stats/i });
+    expect(statsBtn).not.toHaveAttribute("aria-current");
+    await user.click(statsBtn);
+    expect(handleOpenLearningStats).toHaveBeenCalledOnce();
+
+    rerender(
+      <ChatSidebar
+        isOpen={true}
+        onToggle={vi.fn()}
+        chats={mockChats}
+        activeChatId="chat-1"
+        onSelectChat={vi.fn()}
+        onDeleteChat={vi.fn()}
+        onRenameChat={vi.fn().mockResolvedValue(undefined)}
+        onOpenLearningStats={handleOpenLearningStats}
+        isStatsActive={true}
+      />
+    );
+    expect(screen.getByRole("button", { name: /learning stats/i })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    const chatEl = screen
+      .getByText("Quantum Computing Exploration")
+      .closest("[role='button']");
+    expect(chatEl).not.toHaveAttribute("aria-current");
+  });
+
   it("renders a flat conversation list with a small serif heading and pinned chat on top", () => {
     render(
       <ChatSidebar
