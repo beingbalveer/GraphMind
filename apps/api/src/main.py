@@ -21,6 +21,7 @@ from routers import (
     auth,
     canvas,
     chat,
+    collaboration,
     curator,
     curriculum,
     files,
@@ -190,6 +191,7 @@ app.include_router(auth.router)
 app.include_router(chat.router)
 app.include_router(workspaces.router, prefix="/api/v1")
 app.include_router(canvas.router, prefix="/api/v1")
+app.include_router(collaboration.router, prefix="/api/v1")
 app.include_router(roadmap.router, prefix="/api/v1")
 app.include_router(roadmap_jobs.router, prefix="/api/v1")
 app.include_router(curriculum.router, prefix="/api/v1")

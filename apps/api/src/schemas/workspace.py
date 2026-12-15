@@ -27,9 +27,21 @@ class NodeBase(BaseSchema):
     metadata: Dict[str, Any] = Field(default_factory=dict, description="Metadata dictionary")
 
 
+class NodeCollaborationAttribution(BaseSchema):
+    """Optional deterministic attribution for collaborative branch writes."""
+
+    actor_id: Optional[str] = Field(default=None, max_length=128)
+    clock: int = Field(default=0, ge=0, le=9_007_199_254_740_991)
+    op_id: Optional[str] = Field(default=None, max_length=128)
+
+
 class NodeCreate(NodeBase):
     id: Optional[str] = Field(default=None, description="Optional custom node ID")
     parent_id: Optional[str] = Field(default=None, description="Parent node ID in tree")
+    collaboration: Optional[NodeCollaborationAttribution] = Field(
+        default=None,
+        description="Deterministic branch-merge attribution used by collaboration clients",
+    )
 
 
 class NodePositionUpdate(BaseSchema):

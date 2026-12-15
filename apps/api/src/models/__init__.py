@@ -1,4 +1,5 @@
 from models.canvas import CanvasLayoutModel
+from models.collaboration import BranchMergeResolution, CollabDocument, CollabOp
 from models.flashcard import FlashcardModel
 from models.public_snapshot import (
     PublicSnapshot,
@@ -57,6 +58,9 @@ __all__ = [
     "KnowledgeCheck",
     "RevisionSource",
     "CanvasLayoutModel",
+    "CollabDocument",
+    "CollabOp",
+    "BranchMergeResolution",
     "PublicSnapshot",
     "PublicSnapshotPhase",
     "PublicSnapshotTopic",
