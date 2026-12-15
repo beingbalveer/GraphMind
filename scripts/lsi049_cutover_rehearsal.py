@@ -928,7 +928,9 @@ async def main() -> None:
                 "saved private copy is unchanged after source edit/restore",
             )
 
-            # Legacy redirects and old prototype UI remain available as rollback.
+            # Rollback contract on merged stage (LSI-050 retired the prototype UI):
+            # legacy URL redirects stay configured and snapshot/copy/revision data
+            # behavior remains unchanged without requiring a data rewrite.
             next_config = (REPO_ROOT / "apps/web/next.config.ts").read_text()
             require(
                 'source: "/graph/:workspaceId"' in next_config
@@ -936,28 +938,8 @@ async def main() -> None:
                 and 'source: "/workspace/:workspaceId"' in next_config,
                 "legacy /graph and /workspace redirects remain configured",
             )
-            require(
-                (REPO_ROOT / "apps/web/prototype/index.html").is_file()
-                and (REPO_ROOT / "apps/web/prototype/vite.config.ts").is_file()
-                and (REPO_ROOT / "apps/web/prototype/src").is_dir(),
-                "old prototype UI remains present for rollback",
-            )
-            web_package = json.loads(
-                (REPO_ROOT / "apps/web/package.json").read_text()
-            )
-            require(
-                all(
-                    script in web_package["scripts"]
-                    for script in (
-                        "prototype:typecheck",
-                        "prototype:test",
-                        "prototype:build",
-                    )
-                ),
-                "prototype rollback scripts remain available",
-            )
             passed(
-                "rollback rehearsal: revision restore, immutable snapshot/copy, redirects/prototype"
+                "rollback rehearsal: revision restore, immutable snapshot/copy, legacy redirects"
             )
 
         print(
