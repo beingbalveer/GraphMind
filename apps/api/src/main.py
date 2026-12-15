@@ -20,17 +20,21 @@ from pydantic import BaseModel
 from routers import (
     auth,
     canvas,
+    challenges,
     chat,
     collaboration,
     curator,
     curriculum,
+    discovery,
     files,
     flashcards,
+    learning_modes,
     mastery,
     public_catalog,
     public_snapshots,
     roadmap,
     roadmap_jobs,
+    study_planner,
     teach_back,
     users,
     workspaces,
@@ -198,12 +202,17 @@ app.include_router(roadmap_jobs.router, prefix="/api/v1")
 app.include_router(curriculum.router, prefix="/api/v1")
 app.include_router(mastery.router, prefix="/api/v1")
 app.include_router(curator.router, prefix="/api/v1")
+app.include_router(discovery.router, prefix="/api/v1")
 app.include_router(flashcards.router, prefix="/api/v1")
+app.include_router(challenges.router, prefix="/api/v1")
 app.include_router(teach_back.router, prefix="/api/v1")
+app.include_router(learning_modes.analogies_router, prefix="/api/v1")
+app.include_router(learning_modes.comparisons_router, prefix="/api/v1")
 app.include_router(files.router)
 app.include_router(public_snapshots.router, prefix="/api/v1")
 app.include_router(public_catalog.router, prefix="/api/v1")
 app.include_router(users.router, prefix="/api/v1")
+app.include_router(study_planner.router, prefix="/api/v1")
 
 
 class HealthCheckResponse(BaseModel):

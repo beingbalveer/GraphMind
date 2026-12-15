@@ -9,6 +9,7 @@ from schemas.mastery import (
     ConceptResponse,
     ConceptUpdate,
     NodeConceptsLinkRequest,
+    WorkspaceMasteryHeatmap,
     WorkspaceMasterySummary,
 )
 from services.mastery_service import MasteryService
@@ -32,6 +33,27 @@ async def get_workspace_mastery(
         workspace_id=workspace_id,
         staleness_days=staleness_days,
     )
+
+
+@router.get("/mastery/heatmap", response_model=WorkspaceMasteryHeatmap)
+async def get_workspace_mastery_heatmap(
+    workspace_id: str,
+    staleness_days: int = Query(default=14, ge=1, le=365),
+    _auth_ws: Workspace = Depends(require_workspace_read),
+    db: AsyncSession = Depends(get_db),
+) -> WorkspaceMasteryHeatmap:
+    """
+    Retrieve per-node mastery heatmap temperatures, exploration depth, and
+    legend thresholds derived from persisted signals (read permission required).
+    """
+    try:
+        return await MasteryService.get_workspace_heatmap(
+            db,
+            workspace_id=workspace_id,
+            staleness_days=staleness_days,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
 
 
 @router.get("/concepts", response_model=List[ConceptResponse])
