@@ -211,9 +211,11 @@ class PrerequisiteValidationRequest(CurriculumSchema):
 
     @field_validator("prompt", mode="before")
     @classmethod
-    def optional_prompt(cls, value: str | None) -> str | None:
+    def optional_prompt(cls, value: object) -> str | None:
         if value is None:
             return None
+        if not isinstance(value, str):
+            raise ValueError("prompt must be a string")
         return value.strip() or None
 
 

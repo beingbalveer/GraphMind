@@ -364,6 +364,9 @@ export function ChatContainer({
   const [isSavingRoadmapContext, setIsSavingRoadmapContext] = useState(false);
   const [prerequisiteGuidance, setPrerequisiteGuidance] =
     useState<PrerequisiteValidationResult | null>(null);
+  const [prerequisiteTopicId, setPrerequisiteTopicId] = useState<string | null>(
+    null,
+  );
   const guidanceRequestRef = useRef(0);
   const [promotionSource, setPromotionSource] = useState<{
     chatId: string;
@@ -2879,7 +2882,7 @@ export function ChatContainer({
                       if (roadmap.view?.canWrite) {
                         void startTopic(topicId);
                       } else if (roadmap.view) {
-                        router.push(buildWorkspaceUrl(roadmap.view.workspaceId));
+                        setPrerequisiteTopicId(topicId);
                       }
                     }}
                   />
@@ -2953,6 +2956,17 @@ export function ChatContainer({
           onPromoteToRoadmap={handleRequestPromotion}
           isPromotableNode={isPromotableBranchNode}
         />
+
+        {!roadmapMode && roadmap.view && (
+          <TopicBriefDrawer
+            view={roadmap.view}
+            topicId={prerequisiteTopicId}
+            onClose={() => setPrerequisiteTopicId(null)}
+            onProgress={roadmap.updateProgress}
+            onReload={roadmap.refresh}
+            onOpenTopic={setPrerequisiteTopicId}
+          />
+        )}
       </WorkspaceShell>
 
       {currentWorkspace && roadmap.view?.canWrite && (

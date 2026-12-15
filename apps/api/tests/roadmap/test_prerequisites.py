@@ -392,6 +392,12 @@ async def test_prerequisite_api_gates_self_assessment_validate_and_auth(
         assert "Line control" in payload["message"]
         assert payload["missingPrerequisites"][0]["topicId"] == "t1"
 
+        for malformed in (123, ["a"], {"a": 1}):
+            bad_prompt = await client.post(
+                f"{base}/prerequisites/validate", json={"prompt": malformed}
+            )
+            assert bad_prompt.status_code == 422
+
         assessed = await client.post(
             f"{base}/topics/t1/self-assessment", json={"status": "ready"}
         )

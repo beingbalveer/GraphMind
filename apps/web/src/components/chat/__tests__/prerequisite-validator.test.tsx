@@ -6,6 +6,8 @@ import type { CurriculumView } from "@/lib/roadmapTypes";
 
 const validateMock = vi.hoisted(() => vi.fn());
 const openTopicSessionMock = vi.hoisted(() => vi.fn());
+const readTopicBriefMock = vi.hoisted(() => vi.fn());
+const listTopicSessionsMock = vi.hoisted(() => vi.fn());
 const push = vi.hoisted(() => vi.fn());
 const replace = vi.hoisted(() => vi.fn());
 
@@ -64,6 +66,8 @@ vi.mock("@/lib/roadmapApi", async (importOriginal) => {
     ...actual,
     validatePrerequisites: validateMock,
     openTopicSession: openTopicSessionMock,
+    readTopicBrief: readTopicBriefMock,
+    listTopicSessions: listTopicSessionsMock,
   };
 });
 const roadmapState = vi.hoisted(() => ({
@@ -210,6 +214,95 @@ describe("concept prerequisite validator in chat", () => {
     expect(
       screen.queryByRole("note", { name: "Prerequisite guidance" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("opens the prerequisite topic brief directly for read-only viewers", async () => {
+    const view = { ...curriculumFixture(), workspaceId: "ws_test", canWrite: false };
+    roadmapState.view = view;
+    validateMock.mockResolvedValue({
+      needsAttention: true,
+      message: "To fully understand Simple forms, explore Line control first.",
+      topicIds: ["topic2"],
+      missingPrerequisites: [{ topicId: "topic1", title: "Line control" }],
+    });
+    const item = {
+      ...view.candidate.items.find((candidate) => candidate.id === "topic1")!,
+      title: "Line control",
+    };
+    readTopicBriefMock.mockResolvedValue({
+      item,
+      resources: [],
+      prerequisites: [],
+      progress: { topicId: "topic1", status: "not_started", completedAt: null },
+      defaultChatId: null,
+      latestCheck: null,
+    });
+    listTopicSessionsMock.mockResolvedValue({ sessions: [] });
+    const sendMessage = vi.fn(async (..._args: unknown[]) => null);
+    mockUseChatStream.mockReturnValue({
+      ...defaultChatStreamState,
+      sendMessage,
+    });
+    render(<ChatContainer initialWorkspaceId="ws_test" initialViewMode="chat" />);
+
+    const starter = await screen.findByRole("button", {
+      name: /Explain LangGraph & State Machines/i,
+    });
+    fireEvent.click(starter);
+    await screen.findByRole("note", {
+      name: "Prerequisite guidance",
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Explore prerequisite Line control" }),
+    );
+    await waitFor(() =>
+      expect(readTopicBriefMock).toHaveBeenCalledWith(
+        "ws_test",
+        "topic1",
+        expect.any(AbortSignal),
+      ),
+    );
+    expect(push).not.toHaveBeenCalled();
+    expect(openTopicSessionMock).not.toHaveBeenCalled();
+    expect(
+      await screen.findByRole("heading", { name: "Line control" }),
+    ).toBeVisible();
+  });
+
+  it("clears stale guidance when a later validation request fails", async () => {
+    const sendMessage = vi.fn(async (..._args: unknown[]) => null);
+    mockUseChatStream.mockReturnValue({
+      ...defaultChatStreamState,
+      sendMessage,
+    });
+    validateMock
+      .mockResolvedValueOnce({
+        needsAttention: true,
+        message: "To fully understand Simple forms, explore Line control first.",
+        topicIds: ["topic2"],
+        missingPrerequisites: [{ topicId: "topic1", title: "Line control" }],
+      })
+      .mockRejectedValueOnce(new Error("Validator unavailable"));
+    render(<ChatContainer initialWorkspaceId="ws_test" initialViewMode="chat" />);
+    const starter = await screen.findByRole("button", {
+      name: /Explain LangGraph & State Machines/i,
+    });
+    fireEvent.click(starter);
+    expect(
+      await screen.findByRole("note", { name: "Prerequisite guidance" }),
+    ).toBeVisible();
+    const input = screen.getByPlaceholderText(
+      "Message GraphMind, attach code or paste images...",
+    );
+    fireEvent.change(input, { target: { value: "Another question" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("note", { name: "Prerequisite guidance" }),
+      ).not.toBeInTheDocument(),
+    );
+    fireEvent.change(input, { target: { value: "Still allowed to ask" } });
+    expect(screen.getByRole("button", { name: "Send message" })).toBeEnabled();
   });
 
   it("clears guidance when a later turn has no missing prerequisites", async () => {

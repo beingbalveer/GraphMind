@@ -78,7 +78,7 @@ def test_migration_links_to_the_linear_head() -> None:
     config = Config(str(Path(__file__).parents[3] / "alembic.ini"))
     script = ScriptDirectory.from_config(config)
     heads = script.get_heads()
-    assert heads == ["20261215_0013"]
+    assert heads == ["20261215_0014"]
 
 
 @pytest.mark.asyncio
