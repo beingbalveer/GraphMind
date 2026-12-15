@@ -2,7 +2,7 @@
 
 import React, { memo, useState } from "react";
 import { Handle, Position, type NodeProps, type Node } from "@xyflow/react";
-import { MoreHorizontal, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, MoreHorizontal, Trash2 } from "lucide-react";
 import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Button } from "@/components/ui/button";
@@ -21,17 +21,35 @@ export interface ThreadNodeData extends Record<string, unknown> {
   masteryInfo?: ThreadMasteryInfo; isHeatmapMode?: boolean;
 }
 
-export function ConversationCanvasCard({ item, selected, streaming, onSelect, onDelete, mastery }: {
+export function ConversationCanvasCard({ item, selected, streaming, onSelect, onDelete, mastery,
+  dimmed = false, collapsed = false, hiddenCount = 0, onToggleCollapse }: {
   item: CanvasItem; selected: boolean; streaming: boolean;
   onSelect: (id: string) => void; onDelete?: (id: string) => void; mastery?: ThreadMasteryInfo;
+  dimmed?: boolean; collapsed?: boolean; hiddenCount?: number;
+  onToggleCollapse?: (itemId: string) => void;
 }) {
   const [confirm, setConfirm] = useState(false);
+  const title = item.title.replace(/\s+/g, " ").trim();
   // Portalled confirmation events still bubble through the React node tree.
-  return <div className="relative" data-canvas-node-wrapper={item.id} onClick={event => event.stopPropagation()}>
-    <CanvasCard item={item} selected={selected} streaming={streaming} onSelect={onSelect} />
+  return <div className="relative" data-canvas-node-wrapper={item.id} data-dimmed={dimmed ? "true" : undefined}
+    data-collapsed={collapsed ? "true" : undefined} onClick={event => event.stopPropagation()}>
+    <CanvasCard item={item} selected={selected} streaming={streaming} onSelect={onSelect} dimmed={dimmed} />
+    {onToggleCollapse && <div className="nodrag absolute left-1 top-1" onClick={event => event.stopPropagation()}>
+      <Button variant="ghost" size="iconSm" aria-expanded={!collapsed}
+        aria-label={collapsed ? `Expand ${title}` : `Collapse ${title}`}
+        title={collapsed ? "Expand branch" : "Collapse branch"}
+        onClick={() => onToggleCollapse(item.id)}>
+        {collapsed ? <ChevronRight aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
+      </Button>
+    </div>}
     {onDelete && item.lane === "side" && <div className="nodrag absolute right-1 top-1" onClick={event => event.stopPropagation()}>
       <DropdownMenu trigger={<Button variant="ghost" size="iconSm" aria-label={`Actions for ${item.title}`}><MoreHorizontal /></Button>}
         items={[{ label: "Delete branch", icon: <Trash2 className="size-3.5" />, variant: "destructive", onClick: () => setConfirm(true) }]} />
+    </div>}
+    {collapsed && hiddenCount > 0 && <div className="pointer-events-none absolute -bottom-2 left-1/2 -translate-x-1/2">
+      <Badge variant="secondary" aria-label={`${hiddenCount} hidden ${hiddenCount === 1 ? "descendant" : "descendants"}`} className="shadow-2xs">
+        +{hiddenCount} hidden
+      </Badge>
     </div>}
     {mastery && <div className="pointer-events-none absolute bottom-3 right-3 max-w-3/5">
       <Badge variant={mastery.level === "mastered" ? "success" : mastery.level === "stale" ? "warning" : "secondary"}>

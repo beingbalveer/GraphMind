@@ -13,6 +13,7 @@ interface CanvasCardProps {
   compact?: boolean;
   expanded?: boolean;
   completed?: boolean;
+  dimmed?: boolean;
 }
 
 /** One accessible selection surface shared by conversation and curriculum nodes. */
@@ -24,6 +25,7 @@ export function CanvasCard({
   compact = false,
   expanded,
   completed,
+  dimmed = false,
 }: CanvasCardProps) {
   return (
     <Button
@@ -34,6 +36,7 @@ export function CanvasCard({
       title={compact ? item.summary : undefined}
       aria-expanded={expanded}
       data-canvas-node-card={item.id}
+      data-dimmed={dimmed ? "true" : undefined}
       onClick={(event) => {
         event.stopPropagation();
         onSelect(item.selectionId);
@@ -45,6 +48,7 @@ export function CanvasCard({
           : "h-32 items-start justify-start gap-2 rounded-xl p-3 text-left shadow-2xs",
         item.lane === "spine" ? "bg-canvas-milestone" : "bg-canvas-topic",
         selected ? "border-foreground" : "border-border",
+        dimmed && "opacity-40",
       )}
     >
       <span className="flex w-full items-center justify-center gap-1">

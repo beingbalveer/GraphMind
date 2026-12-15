@@ -15,7 +15,31 @@ const signature = (layout: CanvasLayout | null) => layout && JSON.stringify({
   positions: Object.entries(layout.positions).sort(([a], [b]) => a.localeCompare(b))
     .map(([id, p]) => [id, p.x, p.y]),
   viewport: layout.viewport && [layout.viewport.x, layout.viewport.y, layout.viewport.zoom],
+  collapsedNodeIds: [...(layout.collapsedNodeIds ?? [])].sort(),
+  focusMode: Boolean(layout.focusMode),
+  focusNodeId: layout.focusNodeId ?? null,
 });
+
+/** Normalize legacy cached/server layouts whose view-state fields are absent. */
+export function normalizeCanvasLayout(layout: CanvasLayout): CanvasLayout {
+  const collapsed = Array.isArray(layout.collapsedNodeIds)
+    ? layout.collapsedNodeIds.filter(
+        (id): id is string => typeof id === "string" && id.length > 0 && id.length <= 64,
+      )
+    : [];
+  const focusNodeId =
+    typeof layout.focusNodeId === "string" &&
+    layout.focusNodeId.trim().length > 0 &&
+    layout.focusNodeId.length <= 64
+      ? layout.focusNodeId.trim()
+      : null;
+  return {
+    ...layout,
+    collapsedNodeIds: Array.from(new Set(collapsed)),
+    focusMode: layout.focusMode === true,
+    focusNodeId,
+  };
+}
 
 function cachedDraft(key: string): { layout: CanvasLayout; revision: number } | null {
   try {
@@ -28,7 +52,14 @@ function cachedDraft(key: string): { layout: CanvasLayout; revision: number } | 
         (layout.viewport !== null && (!layout.viewport || !Number.isFinite(layout.viewport.x) ||
           !Number.isFinite(layout.viewport.y) || !Number.isFinite(layout.viewport.zoom) ||
           layout.viewport.zoom < 0.05 || layout.viewport.zoom > 4))) return null;
-    return { layout, revision: value.revision };
+    if (layout.collapsedNodeIds !== undefined &&
+        (!Array.isArray(layout.collapsedNodeIds) ||
+          layout.collapsedNodeIds.length > 500 ||
+          layout.collapsedNodeIds.some(id => typeof id !== "string" || id.length === 0 || id.length > 64))) return null;
+    if (layout.focusMode !== undefined && typeof layout.focusMode !== "boolean") return null;
+    if (layout.focusNodeId !== undefined && layout.focusNodeId !== null &&
+        (typeof layout.focusNodeId !== "string" || layout.focusNodeId.length > 64)) return null;
+    return { layout: normalizeCanvasLayout(layout), revision: value.revision };
   } catch { return null; }
 }
 
@@ -89,10 +120,11 @@ class CanvasSaveQueue {
       const stored = await readCanvasLayout(this.workspaceId, this.chatId, this.kind);
       if (id !== this.readGeneration) return;
       const cached = discard ? null : cachedDraft(this.cacheKey);
-      const different = cached && signature(cached.layout) !== signature(stored.layout);
+      const storedLayout = stored.layout?.version === "spine-v1" ? normalizeCanvasLayout(stored.layout) : stored.layout;
+      const different = cached && signature(cached.layout) !== signature(storedLayout);
       const conflict = Boolean(different && cached.revision !== stored.revision);
       this.publish({ ...empty, ready: true, revision: different ? cached.revision : stored.revision,
-        layout: different ? cached.layout : stored.layout?.version === "spine-v1" ? stored.layout : null,
+        layout: different ? cached.layout : storedLayout?.version === "spine-v1" ? storedLayout : null,
         dirty: Boolean(different), conflict, saveState: conflict ? "error" : different ? "saving" : "saved" });
       this.schedule();
       this.release();

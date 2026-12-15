@@ -31,10 +31,11 @@ vi.mock("@/hooks/useChatStream", () => ({
 const mockPush = vi.fn();
 const mockReplace = vi.fn();
 const routeState = vi.hoisted(() => ({ path: "/w/ws_test/chat/c1" }));
+const emptySearchParams = new URLSearchParams();
 vi.mock("next/navigation", () => ({
   usePathname: () => routeState.path,
   useRouter: () => ({ push: mockPush, replace: mockReplace }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => emptySearchParams,
 }));
 vi.mock("@/context/AuthContext", () => ({
   useAuth: () => ({ logout: vi.fn(), user: null }),
@@ -226,6 +227,29 @@ describe("ChatContainer keyboard-first navigation wiring", () => {
     expect(
       await within(screen.getByRole("dialog", { name: "Revision queue" })).findByText("What is WAL?"),
     ).toBeVisible();
+  });
+
+
+  it("opens the composer from canvas on the selected node with Space", async () => {
+    routeState.path = "/w/ws_test/chat/c1/canvas";
+    render(
+      <ChatContainer
+        initialWorkspaceId="ws_test"
+        initialChatId="c1"
+        initialViewMode="canvas"
+      />,
+    );
+    await screen.findByText("Test workspace");
+    await screen.findByRole("button", { name: "Answer card" });
+    key(" ");
+    await waitFor(() => expect(switchBranch).toHaveBeenCalledWith("a1"));
+    expect(mockPush).toHaveBeenCalledWith("/w/ws_test/chat/c1?node=a1", {
+      scroll: false,
+    });
+    const input = await screen.findByPlaceholderText(
+      "Message GraphMind, attach code or paste images...",
+    );
+    await waitFor(() => expect(input).toHaveFocus());
   });
 
   it("cycles canvas node focus with Tab and Shift+Tab", async () => {
