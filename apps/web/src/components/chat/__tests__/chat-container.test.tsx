@@ -763,6 +763,16 @@ describe("Unified roadmap workspace verification", () => {
       screen.queryByRole("button", { name: "Roadmap actions" }),
     ).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Topic context" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Start learning" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Continue learning" }),
+    ).not.toBeInTheDocument();
+    expect(apiFetchMock).not.toHaveBeenCalledWith(
+      expect.stringContaining("/topics/"),
+      expect.objectContaining({ method: "POST" }),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Switch to canvas" }));
     expect(mockPush).toHaveBeenCalledWith(buildCanvasUrl("ws_test", "anchor"));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();

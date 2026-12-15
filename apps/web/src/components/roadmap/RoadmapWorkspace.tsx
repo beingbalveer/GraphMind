@@ -256,7 +256,7 @@ export function RoadmapWorkspace({
           <p className="text-xs text-foreground-muted">
             {completed} of {topics.length} topics completed
           </p>
-          {next && onStartTopic && (
+          {next && onStartTopic && view.canWrite !== false && (
             <Button disabled={opening} onClick={() => onStartTopic(next.id)}>
               {opening
                 ? "Opening lesson…"

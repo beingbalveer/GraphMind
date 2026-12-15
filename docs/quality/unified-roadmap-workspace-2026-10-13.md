@@ -128,11 +128,14 @@ the development database was not used or migrated. Frontend tests ran in jsdom.
    (`e.target !== e.currentTarget`), with a keyboard-only menu regression test in
    `apps/web/src/components/chat/__tests__/chat-sidebar.test.tsx`.
 2. **Read-only roadmap viewers still saw write affordances.** A `canWrite: false`
-   view still rendered roadmap editing actions and topic-brief progress/start/edit
-   controls even though the API rejects writes. `RoadmapWorkspace`,
-   `TopicBriefDrawer` and `ChatContainer` now gate these controls on write access.
-   Regression tests cover read-only roadmap landing/topic brief and `RoadmapWorkspace`
-   in `chat-container.test.tsx` and `branch-promotion-backlink.test.tsx`.
+   view still rendered roadmap editing actions, the landing "Start learning" /
+   "Continue learning" CTA, and topic-brief progress/start/edit controls even though
+   the API rejects writes. `RoadmapWorkspace`, `TopicBriefDrawer` and `ChatContainer`
+   now gate these controls on write access (and `startTopic` defensively refuses
+   read-only views). Regression tests cover read-only roadmap landing/topic brief,
+   the hidden landing CTA with no topic-session POST, and `RoadmapWorkspace` CTAs in
+   `chat-container.test.tsx`, `branch-promotion-backlink.test.tsx`, and
+   `roadmap-workspace.test.tsx`.
 
 ### Matrix coverage added
 
@@ -163,7 +166,7 @@ the development database was not used or migrated. Frontend tests ran in jsdom.
     src/components/layout/__tests__/routing-and-state.test.tsx
   ```
 
-- Full web Vitest suite: **130 files passed, 717 tests passed**.
+- Full web Vitest suite after the review follow-up fix: **130 files passed, 718 tests passed**.
 
   ```sh
   pnpm --filter @graphmind/web test
