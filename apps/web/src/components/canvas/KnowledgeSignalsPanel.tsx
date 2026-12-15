@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Brain, Compass, RefreshCw, Target } from "lucide-react";
+import { Brain, Compass, RefreshCw, Sparkles, Target } from "lucide-react";
 import type {
   GapAnalysisResponse,
   KnowledgeGap,
@@ -19,11 +19,19 @@ import {
   getWorkspaceKnowledgeGaps,
   getWorkspaceMastery,
 } from "@/lib/workspaceApi";
+import { DEPTH_LABELS } from "./masteryHeatmap";
 
 export interface KnowledgeSignalsPanelProps {
   workspaceId: string;
   /** Called after an explicit learning signal changes, so hosts can refresh overlays. */
   onSignalsChanged?: () => void;
+  /**
+   * Starts a focused chat prompt for a prioritized gap. Returns false or
+   * throws when navigation/sending is unavailable so the panel can report it.
+   */
+  onStartTopic?: (
+    prompt: string
+  ) => void | boolean | Promise<void | boolean>;
 }
 
 const MASTERY_BADGE: Record<string, BadgeProps["variant"]> = {
@@ -64,12 +72,14 @@ const READINESS_LABEL: Record<TopicRecommendation["readiness"], string> = {
 export function KnowledgeSignalsPanel({
   workspaceId,
   onSignalsChanged,
+  onStartTopic,
 }: KnowledgeSignalsPanelProps) {
   const [mastery, setMastery] = useState<WorkspaceMasterySummary | null>(null);
   const [gaps, setGaps] = useState<GapAnalysisResponse | null>(null);
   const [topics, setTopics] = useState<NextTopicsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [adoptingId, setAdoptingId] = useState<string | null>(null);
+  const [startingId, setStartingId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const request = useRef(0);
 
@@ -121,6 +131,37 @@ export function KnowledgeSignalsPanel({
       );
     },
     [workspaceId, onSignalsChanged]
+  );
+
+  const handleStartTopic = useCallback(
+    async (gap: KnowledgeGap) => {
+      const prompt =
+        `Teach me about ${gap.conceptName} in ${gap.domain}. ` +
+        gap.suggestedAction;
+      if (!onStartTopic) {
+        setActionError(
+          `Could not start “${gap.conceptName}” because workspace chat is unavailable here. Open a chat and try again.`
+        );
+        return;
+      }
+      setStartingId(gap.id);
+      setActionError(null);
+      try {
+        const started = await onStartTopic(prompt);
+        if (started === false) {
+          throw new Error("Could not start this topic in chat.");
+        }
+      } catch (error) {
+        setActionError(
+          error instanceof Error && error.message
+            ? error.message
+            : `Could not start “${gap.conceptName}”. Open a chat and try again.`
+        );
+      } finally {
+        setStartingId(null);
+      }
+    },
+    [onStartTopic]
   );
 
   if (loading) {
@@ -234,6 +275,11 @@ export function KnowledgeSignalsPanel({
             </span>
           )}
         </header>
+        {gapsList.length > 0 && (
+          <p className="text-2xs text-foreground-muted">
+            Prioritized focus areas — shallow and weak prerequisites first.
+          </p>
+        )}
 
         {gapsList.length === 0 ? (
           <p className="rounded-lg border border-border-subtle bg-surface px-3 py-2.5 text-xs text-foreground-muted">
@@ -241,35 +287,57 @@ export function KnowledgeSignalsPanel({
           </p>
         ) : (
           <ul className="flex flex-col gap-2">
-            {gapsList.slice(0, 6).map((gap) => (
-              <li
-                key={gap.id}
-                className="flex flex-col gap-2 rounded-xl border border-border-subtle bg-surface p-3"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="truncate text-xs font-semibold text-foreground">
-                      {gap.conceptName}
-                    </p>
-                    <p className="text-2xs text-foreground-muted">{gap.domain}</p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <Badge variant={SEVERITY_BADGE[gap.severity]}>{gap.severity}</Badge>
-                    <Badge variant="mono">{gap.status}</Badge>
-                  </div>
-                </div>
-                <p className="text-xs text-foreground-muted">{gap.suggestedAction}</p>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="self-start"
-                  loading={adoptingId === gap.id}
-                  onClick={() => void handleAdopt(gap)}
+            {gapsList.slice(0, 6).map((gap, index) => {
+              const depth = gap.explorationDepth ?? "surface";
+              const rank = gap.priorityRank ?? index + 1;
+              return (
+                <li
+                  key={gap.id}
+                  className="flex flex-col gap-2 rounded-xl border border-border-subtle bg-surface p-3"
                 >
-                  Adopt gap
-                </Button>
-              </li>
-            ))}
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                        <span className="shrink-0 text-2xs font-medium text-foreground-muted">
+                          #{rank}
+                        </span>
+                        <span className="truncate">{gap.conceptName}</span>
+                      </p>
+                      <p className="text-2xs text-foreground-muted">{gap.domain}</p>
+                    </div>
+                    <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+                      <Badge variant={SEVERITY_BADGE[gap.severity]}>{gap.severity}</Badge>
+                      <Badge variant="mono">{gap.status}</Badge>
+                      <Badge variant="outline">{DEPTH_LABELS[depth]} depth</Badge>
+                    </div>
+                  </div>
+                  <p className="text-xs text-foreground-muted">{gap.suggestedAction}</p>
+                  {gap.priorityFactors && gap.priorityFactors.length > 0 && (
+                    <p className="text-2xs text-foreground-muted">
+                      {gap.priorityFactors.join(" · ")}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      loading={adoptingId === gap.id}
+                      onClick={() => void handleAdopt(gap)}
+                    >
+                      Adopt gap
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      loading={startingId === gap.id}
+                      onClick={() => void handleStartTopic(gap)}
+                    >
+                      <Sparkles aria-hidden /> Start exploring
+                    </Button>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>

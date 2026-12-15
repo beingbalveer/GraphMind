@@ -74,6 +74,14 @@
   --color-destructive-bg: var(--destructive-bg);
   --color-info: var(--info);
   --color-info-bg: var(--info-bg);
+  --color-heat-cold: var(--heat-cold);
+  --color-heat-cold-bg: var(--heat-cold-bg);
+  --color-heat-cool: var(--heat-cool);
+  --color-heat-cool-bg: var(--heat-cool-bg);
+  --color-heat-warm: var(--heat-warm);
+  --color-heat-warm-bg: var(--heat-warm-bg);
+  --color-heat-hot: var(--heat-hot);
+  --color-heat-hot-bg: var(--heat-hot-bg);
   --shadow-modal: var(--shadow-modal);
   --shadow-2xs: var(--shadow-2xs);
   --shadow-mastery-success: var(--shadow-mastery-success);
@@ -169,6 +177,16 @@
     --destructive-bg: #fff1f2;
     --info: #0369a1;
     --info-bg: #f0f9ff;
+
+    /* Mastery Heatmap (cold unexplored -> hot mastered) */
+    --heat-cold: #1d4ed8;
+    --heat-cold-bg: #eff6ff;
+    --heat-cool: #854d0e;
+    --heat-cool-bg: #fefce8;
+    --heat-warm: #c2410c;
+    --heat-warm-bg: #fff7ed;
+    --heat-hot: #b91c1c;
+    --heat-hot-bg: #fef2f2;
 
     /* Elevation & Shadows */
     --shadow-2xs: 0 1px 2px 0 rgba(0, 0, 0, 0.03);
@@ -276,6 +294,16 @@
     --destructive-bg: rgba(225, 29, 72, 0.15);
     --info: #38bdf8;
     --info-bg: rgba(2, 132, 199, 0.15);
+
+    /* Mastery Heatmap (dark mode) */
+    --heat-cold: #93c5fd;
+    --heat-cold-bg: rgba(59, 130, 246, 0.16);
+    --heat-cool: #fde047;
+    --heat-cool-bg: rgba(234, 179, 8, 0.14);
+    --heat-warm: #fdba74;
+    --heat-warm-bg: rgba(249, 115, 22, 0.16);
+    --heat-hot: #fca5a5;
+    --heat-hot-bg: rgba(239, 68, 68, 0.16);
 
     /* Mastery Glow Shadows */
     --success-glow: rgba(16, 185, 129, 0.14);
