@@ -2,7 +2,7 @@
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { Check, ChevronDown, ChevronRight, Lock } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Code2, Lock } from "lucide-react";
 import type { CanvasItem } from "@/lib/canvas/types";
 
 interface CanvasCardProps {
@@ -30,15 +30,17 @@ export function CanvasCard({
   lockedLabel,
 }: CanvasCardProps) {
   const normalizedTitle = item.title.replace(/\s+/g, " ").trim();
+  const isChallenge = item.kind === "challenge";
+  const baseLabel = isChallenge
+    ? `Code challenge: ${item.summary || item.title}`.replace(/\s+/g, " ").trim()
+    : normalizedTitle;
   const lockDescription = locked
     ? (lockedLabel ?? "Locked. Complete prerequisites first.")
     : undefined;
   return (
     <Button
       variant="ghost"
-      aria-label={
-        locked ? `${normalizedTitle} — ${lockDescription}` : normalizedTitle
-      }
+      aria-label={locked ? `${baseLabel} — ${lockDescription}` : baseLabel}
       aria-pressed={selected}
       aria-description={
         locked && item.summary
@@ -64,12 +66,21 @@ export function CanvasCard({
         compact
           ? "h-16 items-center justify-center gap-1 rounded-lg p-2 text-center"
           : "h-32 items-start justify-start gap-2 rounded-xl p-3 text-left shadow-2xs",
-        item.lane === "spine" ? "bg-canvas-milestone" : "bg-canvas-topic",
-        selected ? "border-foreground" : "border-border",
+        isChallenge
+          ? "bg-challenge-bg"
+          : item.lane === "spine"
+            ? "bg-canvas-milestone"
+            : "bg-canvas-topic",
+        selected
+          ? "border-foreground"
+          : isChallenge
+            ? "border-challenge-border"
+            : "border-border",
         locked && "opacity-60",
       )}
     >
       <span className="flex w-full items-center justify-center gap-1">
+        {isChallenge && <Code2 aria-hidden="true" className="size-3.5 shrink-0 text-challenge" />}
         <span
           className={cn(
             "line-clamp-2 break-words text-sm font-medium text-foreground",
@@ -113,6 +124,8 @@ export function CanvasCard({
                 Locked
                 {item.metaLabel ? ` · ${item.metaLabel}` : ""}
               </>
+            ) : isChallenge ? (
+              `Code challenge${item.metaLabel ? ` · ${item.metaLabel}` : ""}`
             ) : item.kind === "conversation" ? (
               `${item.itemIds.length} ${item.itemIds.length === 1 ? "message" : "messages"}`
             ) : (

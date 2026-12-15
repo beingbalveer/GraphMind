@@ -156,6 +156,13 @@ export const apiClient = {
       body: body instanceof FormData ? body : body ? JSON.stringify(body) : undefined,
     }),
 
+  put: <T = unknown>(endpoint: string, body?: unknown, options?: RequestInit) =>
+    apiFetch<T>(endpoint, {
+      ...options,
+      method: "PUT",
+      body: body instanceof FormData ? body : body ? JSON.stringify(body) : undefined,
+    }),
+
   delete: <T = unknown>(endpoint: string, options?: RequestInit) =>
     apiFetch<T>(endpoint, { ...options, method: "DELETE" }),
 };

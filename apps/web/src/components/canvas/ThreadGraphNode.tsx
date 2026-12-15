@@ -2,12 +2,13 @@
 
 import React, { memo, useState } from "react";
 import { Handle, Position, type NodeProps, type Node } from "@xyflow/react";
-import { MoreHorizontal, Presentation, Trash2 } from "lucide-react";
+import { Globe, MoreHorizontal, Presentation, Trash2 } from "lucide-react";
 import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { CanvasCard } from "./CanvasCard";
+import { isChallengeNode } from "@/lib/canvas/conversationProjection";
 import type { CanvasItem } from "@/lib/canvas/types";
 import type { ConversationThread } from "@/lib/threadUtils";
 import type { ConceptMasteryLevel } from "@graphmind/shared";
@@ -22,15 +23,19 @@ export interface ThreadNodeData extends Record<string, unknown> {
   masteryInfo?: ThreadMasteryInfo; isHeatmapMode?: boolean;
 }
 
-export function ConversationCanvasCard({ item, selected, streaming, onSelect, onDelete, onTeachBack, mastery }: {
+export function ConversationCanvasCard({ item, selected, streaming, onSelect, onDelete, onTeachBack, onEnrich, mastery }: {
   item: CanvasItem; selected: boolean; streaming: boolean;
   onSelect: (id: string) => void; onDelete?: (id: string) => void;
-  onTeachBack?: (nodeId: string) => void; mastery?: ThreadMasteryInfo;
+  onTeachBack?: (nodeId: string) => void;
+  onEnrich?: (id: string) => void; mastery?: ThreadMasteryInfo;
 }) {
   const [confirm, setConfirm] = useState(false);
   const hasDelete = Boolean(onDelete && item.lane === "side");
   const menuItems = [
     ...(onTeachBack ? [{ label: "Teach it back", icon: <Presentation className="size-3.5" />, onClick: () => onTeachBack(item.selectionId) }] : []),
+    ...(onEnrich
+      ? [{ label: "Enrich this node", icon: <Globe className="size-3.5" />, onClick: () => onEnrich(item.selectionId) }]
+      : []),
     ...(hasDelete ? [{ label: "Delete branch", icon: <Trash2 className="size-3.5" />, variant: "destructive" as const, onClick: () => setConfirm(true) }] : []),
   ];
   // Portalled confirmation events still bubble through the React node tree.
@@ -56,10 +61,21 @@ export function ConversationCanvasCard({ item, selected, streaming, onSelect, on
 export const ThreadGraphNode = memo(function ThreadGraphNode({ data, targetPosition = Position.Top,
   sourcePosition = Position.Bottom }: NodeProps<Node<ThreadNodeData>>) {
   const { thread } = data;
-  const item: CanvasItem = { id: `segment:${thread.id}`, kind: "conversation", title: thread.title,
-    summary: thread.messages.at(-1)?.content.slice(0, 240), itemIds: thread.messages.map(message => message.id),
+  const lastMessage = thread.messages.at(-1);
+  const isChallenge = Boolean(lastMessage && isChallengeNode(lastMessage));
+  const challengeLanguage = isChallenge ? lastMessage?.metadata?.language : undefined;
+  const item: CanvasItem = {
+    id: `segment:${thread.id}`,
+    kind: isChallenge ? "challenge" : "conversation",
+    title: isChallenge ? "Code challenge" : thread.title,
+    summary: thread.messages.at(-1)?.content.slice(0, 240),
+    metaLabel: isChallenge && typeof challengeLanguage === "string"
+      ? challengeLanguage
+      : undefined,
+    itemIds: thread.messages.map(message => message.id),
     selectionId: thread.leafNodeId, lane: thread.parentThreadId ? "side" : "spine",
-    parentId: thread.parentThreadId ?? null, originId: thread.sourceMessageId ?? null, order: 0, threadId: thread.id };
+    parentId: thread.parentThreadId ?? null, originId: thread.sourceMessageId ?? null, order: 0, threadId: thread.id,
+  };
   return <div className="w-72">
     <Handle type="target" position={targetPosition} className="!size-1 !bg-canvas-connector" />
     <ConversationCanvasCard item={item} selected={thread.isActive} streaming={Boolean(thread.isStreaming)}

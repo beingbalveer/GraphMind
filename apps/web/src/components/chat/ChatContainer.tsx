@@ -43,6 +43,7 @@ import { GraphCanvas } from "../canvas/GraphCanvas";
 import { CommandPalette } from "../canvas/CommandPalette";
 import { SettingsPage } from "../settings/SettingsPage";
 import { FileLibraryView } from "../library/FileLibraryView";
+import { StudyPlannerView } from "../planner/StudyPlannerView";
 import { SidePeekBranchSheet, SidePeekEntry } from "./SidePeekBranchSheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -64,6 +65,7 @@ import { safeGetItem, safeSetItem } from "@/lib/storage";
 import {
   ChatHeader,
   LibraryHeader,
+  PlannerHeader,
   SettingsHeader,
   ViewMode,
 } from "../layout/Navbar";
@@ -74,6 +76,7 @@ import {
   buildChatUrl,
   buildCanvasUrl,
   buildSettingsUrl,
+  buildPlannerUrl,
   buildNodeUrl,
   buildBranchUrl,
 } from "@/lib/urls";
@@ -98,6 +101,7 @@ import {
 } from "@/lib/workspaceApi";
 import { exportWorkspaceArchive } from "@/lib/exportUtils";
 import type { FlashcardGenerationConfig } from "@/lib/flashcardApi";
+import type { CodeChallenge } from "@/lib/challengeApi";
 
 interface ChatContainerProps {
   initialWorkspaceId?: string;
@@ -204,6 +208,99 @@ export function ChatContainer({
   );
   const [viewMode, setViewMode] = useState<ViewMode>(initialViewMode);
 
+  // Socratic Dialogue Mode: persisted in the conversation root node's metadata,
+  // falling back to the learner's persisted tutorStyle preference.
+  const rootNode =
+    tree && tree.rootNodeId ? tree.nodes[tree.rootNodeId] : null;
+  const persistedSocraticMode =
+    typeof rootNode?.metadata?.socraticMode === "boolean"
+      ? (rootNode.metadata.socraticMode as boolean)
+      : null;
+  const [socraticMode, setSocraticMode] = useState<boolean>(false);
+  const [socraticModeError, setSocraticModeError] = useState<string | null>(
+    null,
+  );
+  // Explicit toggle value for the current chat. Keep it while a brand-new
+  // chat transitions from "no tree" to its first root node so the initial
+  // request cannot be overwritten by the account-level tutorStyle fallback.
+  const socraticExplicitRef = useRef<boolean | null>(null);
+  const socraticToggleVersionRef = useRef(0);
+  const socraticChatRef = useRef<{
+    chatId: string | null;
+    rootId: string | null;
+  }>({
+    chatId: activeChatId,
+    rootId: tree?.rootNodeId ?? null,
+  });
+
+  useEffect(() => {
+    const previous = socraticChatRef.current;
+    const currentRootId = tree?.rootNodeId ?? null;
+    const switchedChat =
+      (previous.chatId !== activeChatId &&
+        (previous.chatId !== null || activeChatId === null)) ||
+      (previous.rootId !== null &&
+        currentRootId !== null &&
+        previous.rootId !== currentRootId);
+    socraticChatRef.current = { chatId: activeChatId, rootId: currentRootId };
+    if (switchedChat) {
+      socraticExplicitRef.current = null;
+      socraticToggleVersionRef.current += 1;
+      setSocraticModeError(null);
+    }
+  }, [activeChatId, tree?.rootNodeId]);
+
+  useEffect(() => {
+    if (persistedSocraticMode !== null) {
+      setSocraticMode(persistedSocraticMode);
+    } else if (socraticExplicitRef.current !== null) {
+      setSocraticMode(socraticExplicitRef.current);
+    } else {
+      setSocraticMode(learnerPreferences.tutorStyle === "socratic");
+    }
+  }, [
+    activeChatId,
+    tree?.rootNodeId,
+    persistedSocraticMode,
+    learnerPreferences.tutorStyle,
+  ]);
+
+  const handleSocraticModeChange = useCallback(
+    (enabled: boolean) => {
+      const workspaceId = currentWorkspace?.id;
+      const rootId = tree?.rootNodeId;
+      const previousMode = socraticMode;
+      const previousExplicit = socraticExplicitRef.current;
+      const toggleVersion = ++socraticToggleVersionRef.current;
+      socraticExplicitRef.current = enabled;
+      setSocraticModeError(null);
+      setSocraticMode(enabled);
+      if (rootId) {
+        updateNodeMetadata(rootId, { socraticMode: enabled });
+      }
+      if (!workspaceId || !rootId) return;
+      void updateWorkspaceNodeMetadata(workspaceId, rootId, {
+        socraticMode: enabled,
+      })
+        .then((saved) => {
+          if (saved) return;
+          if (socraticToggleVersionRef.current !== toggleVersion) return;
+          socraticExplicitRef.current = previousExplicit;
+          setSocraticMode(previousMode);
+          updateNodeMetadata(rootId, { socraticMode: previousMode });
+          setSocraticModeError("Could not save Socratic mode. Try again.");
+        })
+        .catch(() => {
+          if (socraticToggleVersionRef.current !== toggleVersion) return;
+          socraticExplicitRef.current = previousExplicit;
+          setSocraticMode(previousMode);
+          updateNodeMetadata(rootId, { socraticMode: previousMode });
+          setSocraticModeError("Could not save Socratic mode. Try again.");
+        });
+    },
+    [currentWorkspace, tree, socraticMode, updateNodeMetadata],
+  );
+
   const handleOpenSettings = useCallback(() => {
     if (currentWorkspace) {
       router.push(buildSettingsUrl(currentWorkspace.id));
@@ -213,6 +310,12 @@ export function ChatContainer({
   const handleOpenRoadmap = useCallback(() => {
     if (currentWorkspace) {
       router.push(buildWorkspaceUrl(currentWorkspace.id));
+    }
+  }, [currentWorkspace, router]);
+
+  const handleOpenPlanner = useCallback(() => {
+    if (currentWorkspace) {
+      router.push(buildPlannerUrl(currentWorkspace.id));
     }
   }, [currentWorkspace, router]);
 
@@ -365,7 +468,10 @@ export function ChatContainer({
           if (result?.needsAttention) setPrerequisiteGuidance(result);
           else setPrerequisiteGuidance(null);
         })
-        .catch(() => undefined);
+        .catch(() => {
+          if (requestId !== guidanceRequestRef.current) return;
+          setPrerequisiteGuidance(null);
+        });
     },
     [roadmap.view],
   );
@@ -678,7 +784,8 @@ export function ChatContainer({
             typeof window !== "undefined" &&
             !targetChatId &&
             viewMode !== "settings" &&
-            viewMode !== "library"
+            viewMode !== "library" &&
+            viewMode !== "planner"
           ) {
             // Only replace URL when no chatId is in the path yet
             router.replace(buildWorkspaceUrl(ws.id), { scroll: false });
@@ -686,7 +793,8 @@ export function ChatContainer({
             typeof window !== "undefined" &&
             targetChatId &&
             ws &&
-            viewMode !== "settings"
+            viewMode !== "settings" &&
+            viewMode !== "planner"
           ) {
             const url =
               viewMode === "canvas"
@@ -726,7 +834,9 @@ export function ChatContainer({
         ? "library"
         : pathname.endsWith("/settings")
           ? "settings"
-          : "chat";
+          : pathname.endsWith("/planner")
+            ? "planner"
+            : "chat";
     setViewMode((prev) => (prev !== targetViewMode ? targetViewMode : prev));
 
     // 2. Sync chatId from path: /w/{workspaceId}/chat/{chatId}
@@ -965,6 +1075,8 @@ export function ChatContainer({
             workspaceId: prepared.workspaceId,
             preparedUserMessageId: prepared.rootNodeId,
             roadmapTopicIds,
+            socraticMode: persistedSocraticMode ?? socraticMode,
+            tutorStyle: learnerPreferences.tutorStyle,
             apiKey: getEffectiveApiKey(prepared.provider),
             baseUrl: getEffectiveBaseUrl(prepared.provider),
             temperature: llmConfig.temperature,
@@ -1058,6 +1170,9 @@ export function ChatContainer({
     llmConfig.maxTokens,
     llmConfig.systemPrompt,
     refreshChats,
+    persistedSocraticMode,
+    socraticMode,
+    learnerPreferences.tutorStyle,
   ]);
 
   // Select an existing chat inside the current workspace
@@ -1185,8 +1300,11 @@ export function ChatContainer({
       prompt: string,
       attachments?: FileAttachment[],
       activeSkill?: string | null,
+      sendOptions?: { socraticMode?: boolean },
     ) => {
       if (!currentWorkspace) return;
+      const effectiveSocraticMode =
+        sendOptions?.socraticMode ?? socraticMode;
 
       requestPrerequisiteGuidance(
         prompt,
@@ -1232,6 +1350,8 @@ export function ChatContainer({
           attachments && attachments.length > 0 ? attachments : undefined,
         enabledSkills: activeSkill ? [activeSkill] : undefined,
         workspaceId: currentWorkspace.id,
+        socraticMode: effectiveSocraticMode,
+        tutorStyle: learnerPreferences.tutorStyle,
         topicSessionId: activeTopicSessionId ?? undefined,
         roadmapTopicIds:
           roadmap.view && !activeTopicSessionId
@@ -1265,8 +1385,14 @@ export function ChatContainer({
             content: prompt.trim(),
             provider,
             model,
-            metadata:
-              attachments && attachments.length > 0 ? { attachments } : {},
+            metadata: {
+              ...(attachments && attachments.length > 0
+                ? { attachments }
+                : {}),
+              ...(isFirstMessageInNewChat
+                ? { socraticMode: effectiveSocraticMode }
+                : {}),
+            },
           });
           persistedNodeIdsRef.current.add(userNodeId);
           if (
@@ -1364,6 +1490,8 @@ export function ChatContainer({
       persistAssistantResponse,
       setUnsavedAssistant,
       router,
+      socraticMode,
+      learnerPreferences.tutorStyle,
     ],
   );
 
@@ -1384,6 +1512,8 @@ export function ChatContainer({
         workspaceId: currentWorkspace.id,
         preparedUserMessageId: root.id,
         roadmapTopicIds,
+        socraticMode: persistedSocraticMode ?? socraticMode,
+        tutorStyle: learnerPreferences.tutorStyle,
         apiKey: getEffectiveApiKey(llmConfig.provider),
         baseUrl: getEffectiveBaseUrl(llmConfig.provider),
         temperature: llmConfig.temperature,
@@ -1466,6 +1596,9 @@ export function ChatContainer({
     persistAssistantResponse,
     setUnsavedAssistant,
     refreshChats,
+    persistedSocraticMode,
+    socraticMode,
+    learnerPreferences.tutorStyle,
   ]);
 
   const handleRetryAssistantSave = useCallback(async () => {
@@ -1696,6 +1829,8 @@ export function ChatContainer({
             : undefined,
         branchOverride: { parentNodeId, highlightedText },
         preserveActiveNodeId: true,
+        socraticMode: persistedSocraticMode ?? socraticMode,
+        tutorStyle: learnerPreferences.tutorStyle,
         apiKey: effectiveApiKey,
         baseUrl: effectiveBaseUrl,
         temperature: llmConfig.temperature,
@@ -1820,6 +1955,9 @@ export function ChatContainer({
       setUnsavedAssistant,
       sendMessage,
       refreshChats,
+      persistedSocraticMode,
+      socraticMode,
+      learnerPreferences.tutorStyle,
     ],
   );
 
@@ -1854,6 +1992,19 @@ export function ChatContainer({
     [handleSendBranchStream],
   );
 
+  const handleChallengeCreated = useCallback(
+    async (_challenge: CodeChallenge) => {
+      if (!currentWorkspace || !activeChatId) return;
+      const snapshot = await fetchGraphSnapshot(currentWorkspace.id, activeChatId);
+      if (!snapshot) return;
+      const saved = snapshotToTree(snapshot);
+      if (!saved) return;
+      persistedNodeIdsRef.current = new Set(Object.keys(saved.nodes));
+      loadTree(saved);
+    },
+    [currentWorkspace, activeChatId, loadTree],
+  );
+
   const startInitialLesson = useCallback(async () => {
     if (
       !currentWorkspace ||
@@ -1873,6 +2024,8 @@ export function ChatContainer({
         workspaceId: currentWorkspace.id,
         topicSessionId: activeTopicSessionId,
         lessonStart: true,
+        socraticMode: persistedSocraticMode ?? socraticMode,
+        tutorStyle: learnerPreferences.tutorStyle,
         apiKey: getEffectiveApiKey(llmConfig.provider),
         baseUrl: getEffectiveBaseUrl(llmConfig.provider),
         temperature: llmConfig.temperature,
@@ -1907,6 +2060,9 @@ export function ChatContainer({
     getEffectiveBaseUrl,
     refreshTopicSession,
     loadTree,
+    persistedSocraticMode,
+    socraticMode,
+    learnerPreferences.tutorStyle,
   ]);
   useEffect(() => {
     if (
@@ -2078,6 +2234,35 @@ export function ChatContainer({
     [switchBranch, handleOpenSidePeek],
   );
 
+  // Refresh the tree and select a node created by smart discovery/enrichment
+  const handleDiscoveryNodeCreated = useCallback(
+    async (nodeId: string) => {
+      const workspaceId = currentWorkspace?.id;
+      if (!workspaceId) {
+        switchBranch(nodeId);
+        return;
+      }
+      const rootId = tree?.rootNodeId ?? activeChatId ?? undefined;
+      const snapshot = await fetchGraphSnapshot(workspaceId, rootId);
+      if (snapshot) {
+        const loaded = snapshotToTree(snapshot);
+        if (loaded) {
+          persistedNodeIdsRef.current = new Set(Object.keys(loaded.nodes));
+          loadTree(loaded);
+        }
+      }
+      handleSelectTreeNode(nodeId);
+    },
+    [
+      currentWorkspace,
+      tree?.rootNodeId,
+      activeChatId,
+      loadTree,
+      handleSelectTreeNode,
+      switchBranch,
+    ]
+  );
+
   // Transition smoothly from Canvas view to Chat view focusing on a specific node
   const handleSwitchToChat = useCallback(
     (nodeId: string) => {
@@ -2231,6 +2416,7 @@ export function ChatContainer({
           <ChatSidebar
             isOpen={isSidebarOpen}
             onToggle={() => setIsSidebarOpen((prev) => !prev)}
+            workspaceId={currentWorkspace?.id}
             workspaceName={currentWorkspace?.name || "Main Workspace"}
             chats={chats.filter(
               (chat) => chat.id !== roadmap.view?.canvasAnchorChatId,
@@ -2245,6 +2431,8 @@ export function ChatContainer({
             onNewChat={roadmap.view && !roadmap.view.canWrite ? undefined : handleRequestNewChat}
             onOpenRoadmap={roadmap.view ? handleOpenRoadmap : undefined}
             isRoadmapActive={roadmapMode === "page"}
+            onOpenPlanner={handleOpenPlanner}
+            isPlannerActive={viewMode === "planner"}
             onOpenFileLibrary={() => {
               if (currentWorkspace) {
                 router.push(buildLibraryUrl(currentWorkspace.id));
@@ -2265,6 +2453,11 @@ export function ChatContainer({
             />
           ) : viewMode === "settings" ? (
             <SettingsHeader
+              isSidebarOpen={isSidebarOpen}
+              onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
+            />
+          ) : viewMode === "planner" ? (
+            <PlannerHeader
               isSidebarOpen={isSidebarOpen}
               onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
             />
@@ -2358,7 +2551,8 @@ export function ChatContainer({
           activeTopicSessionId ||
           roadmapMode ||
           waitingForRoadmap ||
-          viewMode === "settings" ? undefined : (
+          viewMode === "settings" ||
+          viewMode === "planner" ? undefined : (
             <RightSidebar
               isOpen={isRightSidebarOpen}
               onToggle={handleToggleRightSidebar}
@@ -2434,6 +2628,8 @@ export function ChatContainer({
               }
             }}
           />
+        ) : viewMode === "planner" ? (
+          <StudyPlannerView workspaceId={currentWorkspace?.id || ""} />
         ) : viewMode === "canvas" ? (
           /* 2D Spatial Mind Map & Knowledge Graph Canvas View */
           <div className="w-full h-full relative">
@@ -2445,6 +2641,7 @@ export function ChatContainer({
               loading={isLoadingChat}
               isStreaming={isStreaming}
               onSelectNode={handleSelectTreeNode}
+              onDiscoveryNodeCreated={handleDiscoveryNodeCreated}
               onDeleteBranch={(nodeId) =>
                 currentWorkspace && deleteBranch(nodeId, currentWorkspace.id)
               }
@@ -2593,6 +2790,10 @@ export function ChatContainer({
                             flashcardGenerationConfig={
                               flashcardGenerationConfig
                             }
+                            challengeGenerationConfig={
+                              flashcardGenerationConfig
+                            }
+                            onChallengeCreated={handleChallengeCreated}
                             message={{
                               ...node,
                               isStreaming: isLastAssistant,
@@ -2685,6 +2886,15 @@ export function ChatContainer({
                 </div>
               )}
 
+              {socraticModeError && (
+                <p
+                  role="alert"
+                  className="mx-auto w-full max-w-3xl px-4 pb-1 text-xs text-destructive"
+                >
+                  {socraticModeError}
+                </p>
+              )}
+
               <ChatInput
                 workspaceId={currentWorkspace?.id}
                 onSendMessage={handleSendMessage}
@@ -2692,6 +2902,8 @@ export function ChatContainer({
                 isStreaming={isStreaming}
                 activeBranch={activeBranch}
                 onClearBranch={clearBranchContext}
+                socraticMode={socraticMode}
+                onSocraticModeChange={handleSocraticModeChange}
               />
             </div>
           </div>
@@ -2704,6 +2916,8 @@ export function ChatContainer({
           tree={tree}
           workspaceId={currentWorkspace?.id}
           flashcardGenerationConfig={flashcardGenerationConfig}
+          challengeGenerationConfig={flashcardGenerationConfig}
+          onChallengeCreated={handleChallengeCreated}
           historyStack={sidePeekStack}
           historyIndex={sidePeekIndex}
           isStreaming={isStreaming}

@@ -17,6 +17,9 @@ describe("Knowledge Canvas - Primitives & Semantic Tokens Compliance", () => {
     "TimelineReplayBar.tsx",
     "CommandPalette.tsx",
     "MindMapEdge.tsx",
+    "GhostSuggestions.tsx",
+    "CrossWorkspaceNotice.tsx",
+    "EnrichNodeAction.tsx",
   ];
 
   it("ensures zero raw <button elements in all canvas components", () => {
