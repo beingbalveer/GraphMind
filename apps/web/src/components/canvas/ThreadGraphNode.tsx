@@ -27,7 +27,7 @@ export function ConversationCanvasCard({ item, selected, streaming, onSelect, on
 }) {
   const [confirm, setConfirm] = useState(false);
   // Portalled confirmation events still bubble through the React node tree.
-  return <div className="relative" onClick={event => event.stopPropagation()}>
+  return <div className="relative" data-canvas-node-wrapper={item.id} onClick={event => event.stopPropagation()}>
     <CanvasCard item={item} selected={selected} streaming={streaming} onSelect={onSelect} />
     {onDelete && item.lane === "side" && <div className="nodrag absolute right-1 top-1" onClick={event => event.stopPropagation()}>
       <DropdownMenu trigger={<Button variant="ghost" size="iconSm" aria-label={`Actions for ${item.title}`}><MoreHorizontal /></Button>}

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef, useEffect, useCallback } from "react";
+import React, { forwardRef, useImperativeHandle, useState, useRef, useEffect, useCallback } from "react";
 import {
   ArrowUp,
   Square,
@@ -29,7 +29,11 @@ import { uploadWorkspaceFile } from "@/lib/workspaceApi";
 import { formatBytes } from "@/lib/utils";
 import { FileLibraryModal } from "../library/FileLibraryModal";
 
-interface ChatInputProps {
+export interface ChatInputHandle {
+  focus: () => void;
+}
+
+export interface ChatInputProps {
   onSendMessage: (
     prompt: string,
     attachments?: FileAttachment[],
@@ -93,14 +97,14 @@ const SLASH_COMMANDS: SlashCommand[] = [
   },
 ];
 
-export function ChatInput({
+export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput({
   onSendMessage,
   onStopStreaming,
   isStreaming,
   workspaceId,
   activeBranch,
   onClearBranch,
-}: ChatInputProps) {
+}: ChatInputProps, ref) {
   const [prompt, setPrompt] = useState("");
   const [attachments, setAttachments] = useState<FileAttachment[]>([]);
   const [isUploading, setIsUploading] = useState(false);
@@ -113,6 +117,10 @@ export function ChatInput({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const attachMenuRef = useRef<HTMLDivElement>(null);
+
+  useImperativeHandle(ref, () => ({
+    focus: () => textareaRef.current?.focus(),
+  }), []);
 
   // Slash commands trigger when input begins with "/" and hasn't started a space
   const isSlashMode = prompt.startsWith("/") && !prompt.includes(" ");
@@ -676,4 +684,4 @@ export function ChatInput({
       )}
     </div>
   );
-}
+});

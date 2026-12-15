@@ -33,6 +33,7 @@ export function CanvasCard({
       aria-description={item.summary}
       title={compact ? item.summary : undefined}
       aria-expanded={expanded}
+      data-canvas-node-card={item.id}
       onClick={(event) => {
         event.stopPropagation();
         onSelect(item.selectionId);
