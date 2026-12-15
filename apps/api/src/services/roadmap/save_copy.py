@@ -43,6 +43,7 @@ from schemas.curriculum import (
     CurriculumCandidate,
     CurriculumItemData,
     CurriculumRelationData,
+    ForkedFrom,
     LearningProfile,
     ResourceData,
     SourceData,
@@ -67,6 +68,16 @@ class SaveCopyError(ValueError):
         self.status = status
         self.detail = detail or []
         super().__init__(message)
+
+
+def _forked_from(copy: PublicSnapshotCopy, fallback_title: str) -> ForkedFrom:
+    """Durable provenance survives unpublishing; never leaks private identity."""
+    return ForkedFrom(
+        template_id=copy.template_id,
+        slug=copy.source_slug or copy.template_id,
+        title=copy.source_title or fallback_title,
+        snapshot_version=copy.snapshot_version,
+    )
 
 
 @dataclass(frozen=True)
@@ -188,6 +199,8 @@ class SaveCopyService:
             roadmap_id=view.roadmap_id,
             revision_id=view.revision_id,
             idempotency_key=idempotency_key,
+            source_slug=snapshot.slug,
+            source_title=snapshot.title,
         )
         self.session.add(copy)
         await self.session.flush()
@@ -217,6 +230,7 @@ class SaveCopyService:
                     EnrollmentTopicMap(public_topic_id=public, private_topic_id=private)
                     for public, private in topic_pairs
                 ],
+                forked_from=_forked_from(copy, candidate.title),
             ),
             True,
         )
@@ -252,6 +266,7 @@ class SaveCopyService:
                 )
                 for row in maps
             ],
+            forked_from=_forked_from(copy, view.candidate.title),
         )
 
     async def _load_rows(self, snapshot_id: str) -> _SnapshotRows:

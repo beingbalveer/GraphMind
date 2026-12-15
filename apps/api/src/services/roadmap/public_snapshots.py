@@ -363,6 +363,7 @@ def _content_hash(snapshot: SanitizedSnapshot) -> str:
         "outcomes": snapshot.outcomes,
         "prerequisites": snapshot.prerequisites,
         "tags": snapshot.tags,
+        "authorLabel": snapshot.author_label,
         "phases": [
             {
                 "id": phase.phase_id,
@@ -437,6 +438,7 @@ class PublicSnapshotService:
         publication: PublicSnapshotPublication,
         workspace_id: str,
         revision_id: str,
+        author_label: str | None = None,
     ) -> PublicSnapshotRecord:
         workspace = await self.session.get(Workspace, workspace_id)
         if workspace is None or workspace.owner_id != actor_id:
@@ -523,6 +525,7 @@ class PublicSnapshotService:
             outcomes=sanitized.outcomes,
             prerequisites=sanitized.prerequisites,
             tags=sanitized.tags,
+            author_label=author_label,
             content_hash=content_hash,
             status="published",
             published_at=now,
@@ -819,6 +822,7 @@ class PublicSnapshotService:
             topic_count=snapshot.topic_count,
             snapshot_version=snapshot.snapshot_version,
             tags=list(snapshot.tags),
+            author_label=snapshot.author_label,
             updated_at=snapshot.updated_at,
         )
 
@@ -873,6 +877,7 @@ class PublicSnapshotService:
                 for phase in phases
             ],
             sources=sources,
+            author_label=snapshot.author_label,
         )
 
     async def _snapshot_sources(self, snapshot_id: str) -> list[PublicSourceReference]:

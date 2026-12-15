@@ -27,6 +27,13 @@ from models.roadmap import (
     WeeklyAssignment,
 )
 from models.roadmap_job import RoadmapJob, RoadmapJobEvent, RoadmapJobReference, RoadmapToolReceipt
+from models.social_learning import (
+    ChallengeParticipant,
+    StudyBuddyNote,
+    StudyBuddyPair,
+    UserBadge,
+    WeeklyChallenge,
+)
 from models.teach_back import TeachBackEvaluationModel, TeachBackSessionModel
 from models.user import User, UserPreferences, WorkspaceMember
 from models.workspace import (
@@ -82,4 +89,9 @@ __all__ = [
     "ChallengeSubmissionModel",
     "TeachBackSessionModel",
     "TeachBackEvaluationModel",
+    "StudyBuddyPair",
+    "StudyBuddyNote",
+    "WeeklyChallenge",
+    "ChallengeParticipant",
+    "UserBadge",
 ]
