@@ -1,6 +1,5 @@
 """Contracts for first-run onboarding and curated career path templates."""
 
-from datetime import datetime
 from typing import Literal
 
 from pydantic import Field, field_validator, model_validator
@@ -96,7 +95,3 @@ class OnboardingState(CurriculumSchema):
     workspace_id: str | None = None
     job: PublicJobSnapshot | None = None
 
-
-class OnboardingSkipResponse(CurriculumSchema):
-    status: OnboardingStatus
-    updated_at: datetime

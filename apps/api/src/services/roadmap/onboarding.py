@@ -9,7 +9,6 @@ from dataclasses import dataclass
 
 from models.onboarding import UserOnboardingProfile
 from models.roadmap import Roadmap
-from schemas.curriculum import RoadmapRequest
 from schemas.onboarding import MinutesPerDay, OnboardingLevel
 from schemas.roadmap_job import JobSnapshot
 from services.roadmap.career_templates import (
@@ -94,7 +93,6 @@ class OnboardingService:
         self,
         user_id: str,
         *,
-        request: RoadmapRequest,
         job: JobSnapshot,
         goal: str,
         level: OnboardingLevel,
@@ -151,7 +149,6 @@ class OnboardingService:
         effective_goal = goal.strip() or request.prompt
         row = await self._link_profile(
             user_id,
-            request=request,
             job=snapshot,
             goal=effective_goal,
             level=level,
@@ -182,7 +179,6 @@ class OnboardingService:
         snapshot = await self.jobs.start(created.id, user_id)
         await self._link_profile(
             user_id,
-            request=request,
             job=snapshot,
             goal=request.prompt,
             level=level,

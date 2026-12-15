@@ -7,7 +7,6 @@ Selecting a template records its provenance on the generation request
 """
 
 from decimal import Decimal
-from typing import cast
 
 from schemas.curriculum import RoadmapRequest
 from schemas.onboarding import (
@@ -849,14 +848,3 @@ def build_request_from_onboarding(
         outcome=cleaned_goal[:2000],
     )
 
-
-def template_effective_goal(template_id: str, goal: str | None) -> str:
-    template = resolve_career_template(template_id)
-    cleaned = (goal or "").strip()
-    if cleaned:
-        if len(cleaned) < 10:
-            raise CareerTemplateError(
-                "GOAL_INVALID", "Describe your learning goal in at least ten characters"
-            )
-        return cleaned
-    return cast(str, f"Become a {template.title} with a structured learning path")

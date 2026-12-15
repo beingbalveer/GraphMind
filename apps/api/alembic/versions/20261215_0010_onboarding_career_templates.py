@@ -1,7 +1,7 @@
 """add user onboarding profiles for goal-setting and career templates
 
 Revision ID: 20261215_0010_onboarding
-Revises: 20261016_0009
+Revises: 20261215_0010
 Create Date: 2026-12-15
 
 The stored revision id stays within Alembic's default 32-character
@@ -16,7 +16,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "20261215_0010_onboarding"
-down_revision: Union[str, None] = "20261016_0009"
+down_revision: Union[str, None] = "20261215_0010"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
