@@ -2,7 +2,7 @@
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { Check, ChevronDown, ChevronRight } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Lock } from "lucide-react";
 import type { CanvasItem } from "@/lib/canvas/types";
 
 interface CanvasCardProps {
@@ -13,6 +13,8 @@ interface CanvasCardProps {
   compact?: boolean;
   expanded?: boolean;
   completed?: boolean;
+  locked?: boolean;
+  lockedLabel?: string;
 }
 
 /** One accessible selection surface shared by conversation and curriculum nodes. */
@@ -24,26 +26,47 @@ export function CanvasCard({
   compact = false,
   expanded,
   completed,
+  locked = false,
+  lockedLabel,
 }: CanvasCardProps) {
+  const normalizedTitle = item.title.replace(/\s+/g, " ").trim();
+  const lockDescription = locked
+    ? (lockedLabel ?? "Locked. Complete prerequisites first.")
+    : undefined;
   return (
     <Button
       variant="ghost"
-      aria-label={item.title.replace(/\s+/g, " ").trim()}
+      aria-label={
+        locked ? `${normalizedTitle} — ${lockDescription}` : normalizedTitle
+      }
       aria-pressed={selected}
-      aria-description={item.summary}
-      title={compact ? item.summary : undefined}
+      aria-description={
+        locked && item.summary
+          ? `${item.summary} ${lockDescription}`
+          : (lockDescription ?? item.summary)
+      }
+      title={
+        compact
+          ? locked && item.summary
+            ? `${item.summary} — ${lockDescription}`
+            : (item.summary ?? lockDescription)
+          : undefined
+      }
       aria-expanded={expanded}
+      data-locked={locked ? "true" : undefined}
       onClick={(event) => {
         event.stopPropagation();
         onSelect(item.selectionId);
       }}
       className={cn(
         "w-full min-w-0 flex-col whitespace-normal border",
+        "transition-[opacity,background-color] duration-300 ease-out motion-reduce:transition-none",
         compact
           ? "h-16 items-center justify-center gap-1 rounded-lg p-2 text-center"
           : "h-32 items-start justify-start gap-2 rounded-xl p-3 text-left shadow-2xs",
         item.lane === "spine" ? "bg-canvas-milestone" : "bg-canvas-topic",
         selected ? "border-foreground" : "border-border",
+        locked && "opacity-60",
       )}
     >
       <span className="flex w-full items-center justify-center gap-1">
@@ -55,6 +78,12 @@ export function CanvasCard({
         >
           {item.title}
         </span>
+        {locked && (
+          <Lock
+            aria-hidden="true"
+            className="size-3 shrink-0 text-foreground-muted"
+          />
+        )}
         {completed && (
           <Check aria-hidden className="size-3 shrink-0 text-success" />
         )}
@@ -71,7 +100,7 @@ export function CanvasCard({
           {item.summary}
         </span>
       )}
-      {(!compact || item.metaLabel) && (
+      {(!compact || item.metaLabel || locked) && (
         <span
           className={cn(
             "canvas-card-meta flex w-full items-center text-2xs font-normal text-foreground-muted",
@@ -79,9 +108,16 @@ export function CanvasCard({
           )}
         >
           <span>
-            {item.kind === "conversation"
-              ? `${item.itemIds.length} ${item.itemIds.length === 1 ? "message" : "messages"}`
-              : (item.metaLabel ?? item.kind)}
+            {locked ? (
+              <>
+                Locked
+                {item.metaLabel ? ` · ${item.metaLabel}` : ""}
+              </>
+            ) : item.kind === "conversation" ? (
+              `${item.itemIds.length} ${item.itemIds.length === 1 ? "message" : "messages"}`
+            ) : (
+              (item.metaLabel ?? item.kind)
+            )}
           </span>
           {streaming && <span role="status">Writing…</span>}
         </span>

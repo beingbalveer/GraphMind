@@ -15,6 +15,7 @@ from models.roadmap import (
     TopicChat,
     TopicProgress,
     TopicResource,
+    TopicSelfAssessment,
     WeeklyAssignment,
     new_id,
 )
@@ -34,10 +35,12 @@ from schemas.curriculum import (
     TopicBrief,
     TopicProgressData,
     TopicResourceView,
+    TopicSelfAssessmentData,
     ValidationReport,
     WeeklySession,
 )
 from services.roadmap.practice_catalog import get_topic_activity
+from services.roadmap.prerequisites import PrerequisiteService
 from services.roadmap.validation import validate_curriculum
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -433,6 +436,10 @@ class CurriculumRepository:
             )
             for origin in origins
         ]
+        owner_id = self.reader_id or roadmap.owner_id
+        gates = await PrerequisiteService(self.session).evaluate_gates(
+            roadmap.id, roadmap.workspace_id, owner_id, candidate
+        )
         can_write = False
         if self.reader_id is not None:
             workspace = await self.session.get(Workspace, roadmap.workspace_id)
@@ -459,6 +466,7 @@ class CurriculumRepository:
             progress=progress_map,
             validation=ValidationReport.model_validate(revision.validation),
             origins=origin_data,
+            gates=gates,
         )
 
     async def read_brief(self, workspace_id: str, topic_id: str) -> TopicBrief:
@@ -502,6 +510,10 @@ class CurriculumRepository:
             lesson_node = await self.session.get(NodeModel, f"{default_chat}_lesson")
             if lesson_node and lesson_node.content:
                 saved_lesson_content = lesson_node.content
+        assessment = await self.session.get(
+            TopicSelfAssessment, (view.roadmap_id, topic_id, owner_id)
+        )
+        gate = view.gates.get(topic_id)
         return TopicBrief(
             item=item,
             resources=[
@@ -517,4 +529,17 @@ class CurriculumRepository:
             latest_check=KnowledgeCheckData.model_validate(latest) if latest else None,
             saved_lesson_content=saved_lesson_content,
             practice_activity=get_topic_activity(topic_id, item.title, item.exercise),
+            gate=gate,
+            missing_prerequisites=gate.missing_prerequisites if gate else [],
+            self_assessment=(
+                TopicSelfAssessmentData.model_validate(
+                    {
+                        "topic_id": assessment.topic_id,
+                        "status": assessment.status,
+                        "updated_at": assessment.updated_at,
+                    }
+                )
+                if assessment
+                else None
+            ),
         )
