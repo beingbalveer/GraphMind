@@ -15,22 +15,15 @@ describe("Scope 4 Product Surfaces - Master Verification Gate", () => {
     "canvas/CanvasCard.tsx",
     "canvas/CanvasSurface.tsx",
     "canvas/CanvasControls.tsx",
-    "canvas/FocusDrawer.tsx",
     "canvas/TimelineReplayBar.tsx",
     "canvas/CommandPalette.tsx",
-    "canvas/CustomBranchEdge.tsx",
     "canvas/MindMapEdge.tsx",
     // Task 3: File Library & Viewers
     "library/FileLibraryModal.tsx",
     "library/FileLibraryView.tsx",
-    // Task 4: Settings & Workspace Modals
-    "settings/SettingsModal.tsx",
-    "workspace/WorkspaceModal.tsx",
     // Task 5 & 6: Auxiliary Panels & Learning Signals
-    "chat/BranchChatPane.tsx",
     "chat/QuizCard.tsx",
     "chat/SidePeekBranchSheet.tsx",
-    "tree/TreeSidebar.tsx",
   ];
 
   it("ensures 100% of Scope 4 surface components exist and can be read", () => {
@@ -100,9 +93,6 @@ describe("Scope 4 Product Surfaces - Master Verification Gate", () => {
     const surfacesWithDestructiveActions = [
       "canvas/ThreadGraphNode.tsx",
       "library/FileLibraryModal.tsx",
-      "settings/SettingsModal.tsx",
-      "workspace/WorkspaceModal.tsx",
-      "chat/BranchChatPane.tsx",
       "chat/SidePeekBranchSheet.tsx",
     ];
 

@@ -1,8 +1,10 @@
 # Learning studio guest-to-learner prototype
 
+> Historical record. The standalone prototype under `apps/web/prototype` and its scripts were retired in LSI-050; see [LSI-050 evidence](../integration/evidence/LSI-050.md).
+
 **Scope:** local React + Vite experience under `apps/web/prototype`. The prototype now starts in a public catalog, supports guest roadmap/lesson reading, uses a simulated sign-in gate for private actions, models an in-memory learner collection, and offers a form/review/demo-copy generator with an explicit fixed sample selection. Tutor replies remain scripted and all state resets on refresh. It makes no backend requests and does not modify production routes, middleware, auth, theme, or APIs.
 
-The detailed state ownership, public/private access boundary, existing API mapping, and clearly labeled proposed backend contracts are in [`apps/web/prototype/BACKEND_HANDOFF.md`](../../apps/web/prototype/BACKEND_HANDOFF.md).
+The detailed state ownership, public/private access boundary, existing API mapping, and clearly labeled proposed backend contracts were recorded in the prototype backend handoff (retired in LSI-050; see [LSI-050 evidence](../integration/evidence/LSI-050.md)).
 
 ## Local checks completed
 

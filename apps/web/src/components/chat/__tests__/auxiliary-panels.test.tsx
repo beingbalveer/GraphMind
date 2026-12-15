@@ -3,9 +3,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import { BranchChatPane } from "../BranchChatPane";
 import { QuizCard } from "../QuizCard";
-import { TreeSidebar } from "../../tree/TreeSidebar";
 import { SidePeekBranchSheet } from "../SidePeekBranchSheet";
 import { ConversationTree } from "@graphmind/shared";
 
@@ -45,40 +43,6 @@ describe("Auxiliary Panels & Repeated Patterns", () => {
     },
   };
 
-  it("renders BranchChatPane with semantic tokens and handles tab interactions", async () => {
-    const user = userEvent.setup();
-    const handleClose = vi.fn();
-    const handleSelectBranchLeaf = vi.fn();
-    const handleSendBranchMessage = vi.fn();
-    const handleSendNewSiblingBranch = vi.fn();
-
-    render(
-      <BranchChatPane
-        tree={mockTree}
-        branchLeafNodeId="node-2"
-        highlightedContext="Attention mechanism"
-        onClose={handleClose}
-        onSelectBranchLeaf={handleSelectBranchLeaf}
-        onSendBranchMessage={handleSendBranchMessage}
-        onSendNewSiblingBranch={handleSendNewSiblingBranch}
-      />
-    );
-
-    // Context identifier badge is rendered
-    expect(screen.getByText("Attention mechanism")).toBeInTheDocument();
-
-    // Close button triggers onClose
-    const closeBtn = screen.getByRole("button", { name: "Close branch view" });
-    await user.click(closeBtn);
-    expect(handleClose).toHaveBeenCalledTimes(1);
-
-    // New sibling branch trigger opens starter templates
-    const newTabBtn = screen.getByRole("button", { name: "Create new sub-branch query on this topic" });
-    await user.click(newTabBtn);
-    expect(screen.getByText(/Explorations for/i)).toBeInTheDocument();
-    expect(screen.getByText("Deep Dive")).toBeInTheDocument();
-  });
-
   it("renders QuizCard with interactive options and semantic badges", async () => {
     const user = userEvent.setup();
     const quizJson = JSON.stringify({
@@ -105,34 +69,6 @@ describe("Auxiliary Panels & Repeated Patterns", () => {
     // Displays success explanation
     expect(screen.getByText("Correct! Great retention.")).toBeInTheDocument();
     expect(screen.getByText("Self-attention computes dot products between queries and keys.")).toBeInTheDocument();
-  });
-
-  it("renders TreeSidebar and handles node navigation with shared Button primitive", async () => {
-    const user = userEvent.setup();
-    const handleSelectNode = vi.fn();
-    const handleClose = vi.fn();
-
-    render(
-      <TreeSidebar
-        tree={mockTree}
-        isOpen={true}
-        onClose={handleClose}
-        onSelectNode={handleSelectNode}
-      />
-    );
-
-    expect(screen.getByText("Conversation Tree")).toBeInTheDocument();
-    expect(screen.getByText("3 nodes")).toBeInTheDocument();
-
-    // Select a node
-    const nodeButton = screen.getByText("What is attention mechanism?");
-    await user.click(nodeButton);
-    expect(handleSelectNode).toHaveBeenCalledWith("root-1");
-
-    // Close button
-    const closeBtn = screen.getByRole("button", { name: "Close Tree Sidebar" });
-    await user.click(closeBtn);
-    expect(handleClose).toHaveBeenCalledTimes(1);
   });
 
   it("renders SidePeekBranchSheet using Drawer primitive and semantic tokens", async () => {

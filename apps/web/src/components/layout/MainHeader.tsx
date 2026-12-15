@@ -17,7 +17,6 @@ export interface MainHeaderProps {
   viewMode?: ViewMode;
   onViewModeChange?: (mode: ViewMode) => void;
   workspaceName?: string;
-  onOpenWorkspaceModal?: () => void;
   breadcrumbs?: React.ReactNode;
   isSidebarOpen?: boolean;
   onToggleSidebar?: () => void;
@@ -44,7 +43,6 @@ export function MainHeader({
   viewMode = "chat",
   onViewModeChange,
   workspaceName: _workspaceName,
-  onOpenWorkspaceModal: _onOpenWorkspaceModal,
   breadcrumbs,
   isSidebarOpen = true,
   onToggleSidebar,

@@ -1,6 +1,6 @@
 # Learning Studio Integration Backlog
 
-This folder is the working queue for connecting the Learning Studio prototype to GraphMind's production backend and replacing the older learner-facing UI after feature parity. The authoritative ticket board and acceptance criteria are in [LEARNING_STUDIO_BACKLOG.md](./LEARNING_STUDIO_BACKLOG.md); current session state is in [HANDOFF.md](./HANDOFF.md). The prototype's current mapping and boundary notes remain in [BACKEND_HANDOFF.md](../../apps/web/prototype/BACKEND_HANDOFF.md).
+This folder is the working queue for connecting the Learning Studio work to GraphMind's production backend and retiring the older learner-facing UI after feature parity. The authoritative ticket board and acceptance criteria are in [LEARNING_STUDIO_BACKLOG.md](./LEARNING_STUDIO_BACKLOG.md); current session state is in [HANDOFF.md](./HANDOFF.md). The standalone prototype and its `BACKEND_HANDOFF.md` were retired in LSI-050; see [the retirement evidence](./evidence/LSI-050.md).
 
 ## Working protocol
 
@@ -17,5 +17,5 @@ This folder is the working queue for connecting the Learning Studio prototype to
 ## Resume prompt
 
 ```text
-Resume the Learning Studio backend integration from docs/integration/HANDOFF.md. Read AGENTS.md, docs/URL_DESIGN.md, docs/integration/README.md, the backlog, and the prototype handoff. Check git status and the current commit before relying on the handoff. Continue the active IN_PROGRESS or VERIFYING ticket first, preserving any recorded user approval for its scope and approach. If no ticket is active, discuss the next READY ticket and wait for explicit user approval before runtime edits. Preserve ticket dependencies and acceptance evidence; do not repeat completed work.
+Resume the Learning Studio backend integration from docs/integration/HANDOFF.md. Read AGENTS.md, docs/URL_DESIGN.md, docs/integration/README.md, the backlog, and the LSI-050 retirement evidence. Check git status and the current commit before relying on the handoff. Continue the active IN_PROGRESS or VERIFYING ticket first, preserving any recorded user approval for its scope and approach. If no ticket is active, discuss the next READY ticket and wait for explicit user approval before runtime edits. Preserve ticket dependencies and acceptance evidence; do not repeat completed work.
 ```

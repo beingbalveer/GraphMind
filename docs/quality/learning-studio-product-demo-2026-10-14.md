@@ -1,5 +1,7 @@
 # Learning studio product demo — 2026-10-14
 
+> Historical record. The standalone prototype under `apps/web/prototype` and its scripts were retired in LSI-050; see [LSI-050 evidence](../integration/evidence/LSI-050.md).
+
 ## Scope
 
 The standalone Vite preview demonstrates the learner journey across a public catalog, roadmap, lesson outline, lesson practice, tutor, personal collection, library, generator, and settings. It uses seeded local curriculum and scripted responses; it does not call the production API or claim arbitrary AI curriculum generation.
@@ -27,4 +29,4 @@ The builds report non-blocking bundle/sourcemap and client-directive warnings. T
 
 Existing owned roadmap job routes support job creation with an idempotency key, event/status reads, answer submission, cancellation, and retry. Existing curriculum topic routes support progress and tutor sessions; existing chat streaming supports tutor responses. The production generator must use those real job/session states and enforce owner authorization, cancellation safety, and idempotency. The current `RoadmapRequest` does not represent all demo fields, including desired outcome, reference URL, and explicit sample identity; those extensions remain proposed and must be verified before implementation.
 
-Public catalog endpoints, signed-in learning-collection endpoints, persisted user preferences, and a server-side export/reset contract remain proposed work. Existing versus proposed endpoints and privacy boundaries are detailed in [BACKEND_HANDOFF.md](../../apps/web/prototype/BACKEND_HANDOFF.md). This demo adds no production routes, authentication behavior, or API implementation.
+Public catalog endpoints, signed-in learning-collection endpoints, persisted user preferences, and a server-side export/reset contract remain proposed work. Existing versus proposed endpoints and privacy boundaries were detailed in the prototype backend handoff (retired in LSI-050; see [LSI-050 evidence](../integration/evidence/LSI-050.md)). This demo adds no production routes, authentication behavior, or API implementation.
