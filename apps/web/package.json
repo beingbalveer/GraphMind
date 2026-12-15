@@ -13,7 +13,7 @@
     "prototype:dev": "vite --config prototype/vite.config.ts --host 127.0.0.1 --port 3400",
     "prototype:build": "vite build --config prototype/vite.config.ts",
     "prototype:typecheck": "tsc --noEmit -p prototype/tsconfig.json",
-    "prototype:test": "vitest run --config vitest.config.ts prototype/src"
+    "prototype:test": "vitest run --config vitest.prototype.config.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.8.0",
