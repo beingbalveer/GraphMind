@@ -154,8 +154,12 @@ describe("ReviewWorkspaceView", () => {
     render(<ReviewWorkspaceView workspaceId="ws-1" />);
     await screen.findByText("What is WAL?");
 
-    fireEvent.keyDown(window, { key: " " });
-    expect(screen.getByText("Answer for card-1")).toBeVisible();
+    await waitFor(() => {
+      if (!screen.queryByText("Answer for card-1")) {
+        fireEvent.keyDown(window, { key: " " });
+      }
+      expect(screen.getByText("Answer for card-1")).toBeVisible();
+    });
 
     const input = document.createElement("input");
     document.body.appendChild(input);

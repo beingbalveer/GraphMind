@@ -112,6 +112,7 @@ export function ReviewWorkspaceView({ workspaceId }: ReviewWorkspaceViewProps) {
     try {
       const response = await getReviewQueue(target, { limit: 100, offset: 0 });
       if (requestId !== requestIdRef.current || scopeRef.current !== target) return;
+      setRevealed(false);
       setCards(Array.isArray(response?.items) ? response.items : []);
       setQueueMeta({
         total: response?.total ?? 0,
@@ -146,10 +147,6 @@ export function ReviewWorkspaceView({ workspaceId }: ReviewWorkspaceViewProps) {
   }, [workspaceId, loadQueue]);
 
   const current = cards[0] ?? null;
-
-  useEffect(() => {
-    setRevealed(false);
-  }, [current?.id]);
 
   const handleGrade = useCallback(
     async (rating: ReviewRating) => {

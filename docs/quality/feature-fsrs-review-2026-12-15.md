@@ -107,9 +107,9 @@ deterministic fixtures/mocks.
 
 ## Commands and results
 
-Backend focused tests (isolated `graphmind_bd107_test`; the shared
-`graphmind_codex_roadmap_test` was concurrently reset by other agents during
-verification):
+Backend focused tests after merging `origin/stage` (isolated
+`graphmind_bd107_test`; the shared `graphmind_codex_roadmap_test` was
+concurrently reset by other agents during verification):
 
 ```bash
 ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd107_test" \
@@ -117,11 +117,14 @@ ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/grap
   apps/api/tests/test_fsrs_scheduler.py apps/api/tests/test_review_model.py \
   apps/api/tests/test_review_endpoints.py apps/api/tests/test_review_migration.py \
   apps/api/tests/test_flashcard_model.py apps/api/tests/test_flashcard_endpoints.py \
-  apps/api/tests/test_flashcard_cascade.py -q
-# 40 passed, 2 warnings in 24.51s
+  apps/api/tests/test_flashcard_cascade.py apps/api/tests/test_teach_back.py \
+  apps/api/tests/test_teach_back_migration.py -q
+# 48 passed, 3 warnings in 86.59s
 ```
 
-Backend full suite (isolated `graphmind_bd107_test`):
+Backend full suite (isolated `graphmind_bd107_test`, run before merging the
+already-green `stage` branch; post-merge focused suite above includes the
+merged teach-back tests):
 
 ```bash
 ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd107_test" \
@@ -148,8 +151,8 @@ git diff --check
 Frontend tests and production build:
 
 ```bash
-pnpm --filter @graphmind/web test
-# Test Files 138 passed (138); Tests 750 passed (750)
+pnpm --filter @graphmind/web exec vitest run
+# Test Files 139 passed (139); Tests 762 passed (762)
 
 pnpm build
 # Next.js production build passed; route /w/[workspaceId]/review generated
