@@ -1,9 +1,11 @@
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 
 import pytest
 from httpx import ASGITransport, AsyncClient
 from main import app
 from services.mastery_service import (
+    build_workspace_heatmap_entries,
     compute_exploration_depth,
     compute_heat_score,
     recency_factor,
@@ -328,3 +330,25 @@ def test_depth_and_recency_pure_helpers() -> None:
         {"spaced_repetition": {"lastRating": 4, "reviewedAt": "2026-12-01T00:00:00Z"}}
     )
     assert present is True and passed is True
+
+
+def test_build_workspace_heatmap_handles_deep_thread_chain() -> None:
+    now = datetime(2026, 12, 15, tzinfo=timezone.utc)
+    nodes = [
+        SimpleNamespace(
+            id=f"node_{index}",
+            parent_id=f"node_{index - 1}" if index > 0 else None,
+            role="user" if index % 2 == 0 else "assistant",
+            created_at=now,
+            updated_at=now,
+        )
+        for index in range(1200)
+    ]
+
+    entries = build_workspace_heatmap_entries(nodes, [], now=now, staleness_days=14)
+
+    assert len(entries) == 1200
+    assert entries["node_0"].questions_asked == 1
+    assert entries["node_1199"].questions_asked == 600
+    assert entries["node_1199"].branch_count == 0
+    assert entries["node_1199"].depth == "deep"

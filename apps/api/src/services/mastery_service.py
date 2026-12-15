@@ -325,22 +325,37 @@ def _subtree_branch_counts(
 ) -> Dict[str, int]:
     """Count distinct child branch edges inside each node's descendant subtree."""
     memo: Dict[str, int] = {}
-
-    def visit(node_id: str) -> int:
-        if node_id in memo:
-            return memo[node_id]
-        children = children_by_parent.get(node_id, [])
-        total = sum(visit(child_id) for child_id in children)
-        if len(children) >= 2:
-            total += len(children)
-        memo[node_id] = total
-        return total
-
+    visiting: set[str] = set()
+    roots: List[str] = []
     for child_ids in children_by_parent.values():
-        for child_id in child_ids:
-            visit(child_id)
-    for root_children in children_by_parent.get(None, []):
-        visit(root_children)
+        roots.extend(child_ids)
+    roots.extend(children_by_parent.get(None, []))
+
+    for root in roots:
+        if root in memo:
+            continue
+        stack: List[tuple[str, bool]] = [(root, False)]
+        while stack:
+            node_id, expanded = stack.pop()
+            if node_id in memo:
+                continue
+            children = children_by_parent.get(node_id, [])
+            if expanded:
+                total = 0
+                for child_id in children:
+                    total += memo.get(child_id, 0)
+                if len(children) >= 2:
+                    total += len(children)
+                memo[node_id] = total
+                visiting.discard(node_id)
+                continue
+            if node_id in visiting:
+                continue
+            visiting.add(node_id)
+            stack.append((node_id, True))
+            for child_id in children:
+                if child_id not in memo and child_id not in visiting:
+                    stack.append((child_id, False))
     return memo
 
 

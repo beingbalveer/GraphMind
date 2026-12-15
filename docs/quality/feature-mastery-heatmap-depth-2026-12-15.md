@@ -2,6 +2,24 @@
 
 Branch: `agent/coder/bd-110` (targets `stage`). Issue: BD-110.
 
+## Review follow-up (merged `stage` + deep-thread fix)
+
+- Merged current `origin/stage` (`c483350`, including BD-109/BD-114/BD-116)
+  into `agent/coder/bd-110` and resolved content conflicts in
+  `CanvasCard.tsx`, `GraphCanvas.tsx`, and `ThreadGraphNode.tsx` by keeping
+  both feature sets: challenge-card styling/labels, teach-back actions/modal,
+  and the mastery heatmap + depth indicators. `globals.css`,
+  `ChatContainer.tsx`, and `packages/shared/src/index.ts` auto-merged cleanly.
+- Replaced the recursive `_subtree_branch_counts` traversal with an iterative
+  post-order stack plus a visited/cycle guard, preserving branch-edge counting
+  semantics. Added `test_build_workspace_heatmap_handles_deep_thread_chain`
+  covering a 1,200-node chain through `build_workspace_heatmap_entries`.
+- Stabilized a full-suite timing race in the merged `code-challenge-node` test
+  by waiting for loaded challenge content instead of only the loading card.
+- Merged-base verification: full backend suite **698 passed**; full web suite
+  **137 files / 758 tests passed**; typecheck, shared build, lint (pre-existing
+  warnings only), and ruff passed.
+
 ## Implemented
 
 ### Persisted heatmap + depth aggregation
@@ -100,6 +118,7 @@ Branch: `agent/coder/bd-110` (targets `stage`). Issue: BD-110.
 - `apps/web/src/components/canvas/KnowledgeSignalsPanel.tsx`
 - `apps/web/src/components/chat/ChatContainer.tsx`
 - `apps/web/src/components/canvas/__tests__/mastery-heatmap-depth.test.tsx` (new)
+- `apps/web/src/components/chat/__tests__/code-challenge-node.test.tsx` (merged timing-race stabilization)
 - `docs/quality/feature-mastery-heatmap-depth-2026-12-15.md` (new)
 
 No shared status files (`docs/ROADMAP.md`, `docs/PRD.md`,
@@ -110,8 +129,9 @@ were edited. No database migration was added.
 
 - `apps/api/tests/test_mastery_heatmap.py` — cold/surface defaults and legend
   metadata, all four temperatures and depth thresholds (cold/cool/warm/hot;
-  surface/moderate/deep/mastered), optional SR metadata upgrade without SR, and
-  missing-workspace 404, plus pure depth/recency/SR helper assertions.
+  surface/moderate/deep/mastered), optional SR metadata upgrade without SR,
+  missing-workspace 404, pure depth/recency/SR helper assertions, and a
+  1,200-node deep-thread chain aggregation regression (no recursion error).
 - `apps/api/tests/test_curator_service.py` — shallow/weak gap ranks ahead of a
   merely missing gap with comparable impact; shared node depth aggregation
   labels a multi-question prerequisite as moderate.
@@ -132,7 +152,7 @@ ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/grap
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest \
   apps/api/tests/test_mastery_heatmap.py apps/api/tests/test_mastery_service.py \
   apps/api/tests/test_curator_service.py apps/api/tests/test_next_topics.py -q
-# 16 passed
+# 17 passed (includes deep-thread chain regression)
 ```
 
 ```bash
@@ -141,13 +161,19 @@ ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/grap
   apps/api/tests/test_mastery_heatmap.py apps/api/tests/test_mastery_service.py \
   apps/api/tests/test_curator_service.py apps/api/tests/test_next_topics.py \
   apps/api/tests/test_timeline_replay.py apps/api/tests/test_workspace_rbac.py -q
-# 24 passed
+# 24 passed (pre-merge base)
+```
+
+```bash
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_heatmap_test" \
+  /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest apps/api/tests -q
+# 698 passed (merged branch c483350, 12 existing warnings)
 ```
 
 ```bash
 /Users/balveerd/Projects/AI/GraphMind/.venv/bin/ruff check apps/api/src \
   apps/api/tests/test_mastery_heatmap.py apps/api/tests/test_curator_service.py
-# All checks passed
+# All checks passed (re-run on merged branch)
 ```
 
 ```bash
@@ -162,8 +188,18 @@ pnpm --filter @graphmind/web exec vitest run \
 ```
 
 ```bash
+pnpm --filter @graphmind/web exec vitest run \
+  src/components/canvas/__tests__/mastery-heatmap-depth.test.tsx \
+  src/components/canvas/__tests__/knowledge-signals-lsi042.test.tsx \
+  src/components/canvas/__tests__/canvas-interactions.test.tsx \
+  src/components/canvas/__tests__/canvas-card.test.tsx \
+  src/components/chat/__tests__/cross-surface-learning.test.tsx
+# 5 files passed, 27 tests passed (merged branch)
+```
+
+```bash
 pnpm --filter @graphmind/web test
-# 132 files passed, 729 tests passed
+# 137 files passed, 758 tests passed (merged branch, incl. BD-114/BD-116 suites)
 ```
 
 ```bash

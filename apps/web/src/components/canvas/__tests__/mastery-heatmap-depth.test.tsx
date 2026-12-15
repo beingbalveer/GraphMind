@@ -327,12 +327,14 @@ describe("Mastery heatmap overlay and exploration depth", () => {
       expect(indicator).toHaveAttribute("data-temperature", temperature);
       expect(indicator).toHaveAttribute("data-depth", depth);
       expect(indicator).toHaveTextContent(label);
-      const card = within(wrapper).getByRole("button");
+      const card = wrapper.querySelector("button[data-heat-temperature]");
       expect(card).toHaveAttribute("data-heat-temperature", temperature);
       expect(card).toHaveAttribute("data-exploration-depth", depth);
     }
 
-    const masteredCard = within(screen.getByTestId("segment:r")).getByRole("button");
+    const masteredCard = screen
+      .getByTestId("segment:r")
+      .querySelector("button[data-heat-temperature]");
     expect(masteredCard).toHaveAccessibleDescription(/Exploration depth: Mastered/);
     expect(masteredCard).toHaveAttribute(
       "title",
