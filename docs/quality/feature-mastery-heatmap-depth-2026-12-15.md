@@ -4,21 +4,22 @@ Branch: `agent/coder/bd-110` (targets `stage`). Issue: BD-110.
 
 ## Review follow-up (merged `stage` + deep-thread fix)
 
-- Merged current `origin/stage` (`c483350`, including BD-109/BD-114/BD-116)
-  into `agent/coder/bd-110` and resolved content conflicts in
-  `CanvasCard.tsx`, `GraphCanvas.tsx`, and `ThreadGraphNode.tsx` by keeping
-  both feature sets: challenge-card styling/labels, teach-back actions/modal,
-  and the mastery heatmap + depth indicators. `globals.css`,
-  `ChatContainer.tsx`, and `packages/shared/src/index.ts` auto-merged cleanly.
+- Merged current `origin/stage` (final merged base `e02ec76`, including
+  BD-109/BD-112/BD-114/BD-116) into `agent/coder/bd-110` and resolved content
+  conflicts in `CanvasCard.tsx`, `GraphCanvas.tsx`, and `ThreadGraphNode.tsx`
+  by keeping all feature sets: challenge-card styling/labels, teach-back
+  actions/modal, smart-discovery ghost suggestions/enrich action, and the
+  mastery heatmap + depth indicators. `globals.css`, `ChatContainer.tsx`, and
+  `packages/shared/src/index.ts` auto-merged cleanly.
 - Replaced the recursive `_subtree_branch_counts` traversal with an iterative
   post-order stack plus a visited/cycle guard, preserving branch-edge counting
   semantics. Added `test_build_workspace_heatmap_handles_deep_thread_chain`
   covering a 1,200-node chain through `build_workspace_heatmap_entries`.
 - Stabilized a full-suite timing race in the merged `code-challenge-node` test
   by waiting for loaded challenge content instead of only the loading card.
-- Merged-base verification: full backend suite **698 passed**; full web suite
-  **137 files / 758 tests passed**; typecheck, shared build, lint (pre-existing
-  warnings only), and ruff passed.
+- Merged-base verification (`e02ec76`): full backend suite **705 passed**; full
+  web suite **139 files / 768 tests passed**; typecheck, shared build, lint
+  (pre-existing warnings only), and ruff passed.
 
 ## Implemented
 
@@ -167,7 +168,7 @@ ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/grap
 ```bash
 ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_heatmap_test" \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest apps/api/tests -q
-# 698 passed (merged branch c483350, 12 existing warnings)
+# 705 passed (merged branch e02ec76, 12 existing warnings)
 ```
 
 ```bash
@@ -190,16 +191,17 @@ pnpm --filter @graphmind/web exec vitest run \
 ```bash
 pnpm --filter @graphmind/web exec vitest run \
   src/components/canvas/__tests__/mastery-heatmap-depth.test.tsx \
+  src/components/canvas/__tests__/smart-discovery.test.tsx \
   src/components/canvas/__tests__/knowledge-signals-lsi042.test.tsx \
   src/components/canvas/__tests__/canvas-interactions.test.tsx \
   src/components/canvas/__tests__/canvas-card.test.tsx \
   src/components/chat/__tests__/cross-surface-learning.test.tsx
-# 5 files passed, 27 tests passed (merged branch)
+# 6 files passed, 35 tests passed (merged branch)
 ```
 
 ```bash
 pnpm --filter @graphmind/web test
-# 137 files passed, 758 tests passed (merged branch, incl. BD-114/BD-116 suites)
+# 139 files passed, 768 tests passed (merged branch, incl. BD-112/BD-114/BD-116)
 ```
 
 ```bash
