@@ -31,6 +31,7 @@ from schemas.workspace import (
     WorkspaceSearchResponse,
     WorkspaceUpdate,
 )
+from services.audit_service import AuditService
 from services.roadmap.save_copy import SaveCopyError, SaveCopyService
 from services.search_service import SearchService
 from services.semantic_service import SemanticService
@@ -174,12 +175,15 @@ async def update_workspace(
     workspace_id: str,
     data: WorkspaceUpdate,
     _auth_ws: Workspace = Depends(require_workspace_write),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> WorkspaceResponse:
     """
     Update workspace metadata or viewport position (write permission required).
     """
-    ws = await WorkspaceService.update_workspace(db, workspace_id, data)
+    ws = await WorkspaceService.update_workspace(
+        db, workspace_id, data, actor_id=current_user.id
+    )
     if not ws:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -192,12 +196,15 @@ async def update_workspace(
 async def delete_workspace(
     workspace_id: str,
     _auth_ws: Workspace = Depends(require_workspace_write),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> None:
     """
     Delete a workspace and all of its associated nodes and edges (write permission required).
     """
-    deleted = await WorkspaceService.delete_workspace(db, workspace_id)
+    deleted = await WorkspaceService.delete_workspace(
+        db, workspace_id, actor_id=current_user.id
+    )
     if not deleted:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -230,12 +237,15 @@ async def delete_chat_tree(
     workspace_id: str,
     chat_root_id: str,
     _auth_ws: Workspace = Depends(require_workspace_write),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> None:
     """
     Delete a conversation tree (chat) and all its branched responses from a workspace (write permission required).
     """
-    deleted = await WorkspaceService.delete_chat(db, workspace_id, chat_root_id)
+    deleted = await WorkspaceService.delete_chat(
+        db, workspace_id, chat_root_id, actor_id=current_user.id
+    )
     if not deleted:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -249,6 +259,7 @@ async def update_chat_tree(
     chat_root_id: str,
     body: Dict[str, Any],
     _auth_ws: Workspace = Depends(require_workspace_write),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> Dict[str, Any]:
     """
@@ -268,7 +279,12 @@ async def update_chat_tree(
     pinned_val = bool(pinned) if pinned is not None else None
 
     updated = await WorkspaceService.update_chat_metadata(
-        db, workspace_id, chat_root_id, title=title_val, pinned=pinned_val
+        db,
+        workspace_id,
+        chat_root_id,
+        title=title_val,
+        pinned=pinned_val,
+        actor_id=current_user.id,
     )
     if not updated:
         raise HTTPException(
@@ -283,12 +299,15 @@ async def delete_branch(
     workspace_id: str,
     node_id: str,
     _auth_ws: Workspace = Depends(require_workspace_write),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> None:
     """
     Delete a specific node and all its recursive descendants (write permission required).
     """
-    deleted = await WorkspaceService.delete_branch(db, workspace_id, node_id)
+    deleted = await WorkspaceService.delete_branch(
+        db, workspace_id, node_id, actor_id=current_user.id
+    )
     if not deleted:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -321,6 +340,7 @@ async def get_graph_snapshot(
 async def export_workspace(
     workspace_id: str,
     _auth_ws: Workspace = Depends(require_workspace_read),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> WorkspaceExportResponse:
     """
@@ -328,7 +348,18 @@ async def export_workspace(
     archive (read permission required). The archive never contains provider
     credentials, embeddings, storage paths, or server metadata.
     """
-    return await WorkspaceExportService.build_export(db, _auth_ws)
+    archive = await WorkspaceExportService.build_export(db, _auth_ws)
+    await AuditService.append_workspace_event(
+        db,
+        workspace_id,
+        "workspace.exported",
+        actor_id=current_user.id,
+        target_type="workspace",
+        target_id=workspace_id,
+        summary="Exported workspace archive",
+        metadata=archive.counts.model_dump(),
+    )
+    return archive
 
 
 @router.post(
@@ -338,12 +369,15 @@ async def add_node_to_workspace(
     workspace_id: str,
     data: NodeCreate,
     _auth_ws: Workspace = Depends(require_workspace_write),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> NodeResponse:
     """
     Add a conversation node to a workspace (write permission required).
     """
-    return await WorkspaceService.add_node_and_edge(db, workspace_id, data)
+    return await WorkspaceService.add_node_and_edge(
+        db, workspace_id, data, actor_id=current_user.id
+    )
 
 
 @router.patch(
@@ -354,12 +388,15 @@ async def update_node(
     node_id: str,
     body: Dict[str, Any],
     _auth_ws: Workspace = Depends(require_workspace_write),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> NodeResponse:
     """
     Update a conversation node's metadata or content (write permission required).
     """
-    node = await WorkspaceService.update_node(db, workspace_id, node_id, body)
+    node = await WorkspaceService.update_node(
+        db, workspace_id, node_id, body, actor_id=current_user.id
+    )
     if not node:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -373,12 +410,15 @@ async def save_graph_delta(
     workspace_id: str,
     delta: GraphDeltaUpdateRequest,
     _auth_ws: Workspace = Depends(require_workspace_write),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> Dict[str, Any]:
     """
     Apply debounced delta updates (viewport camera changes and moved node coordinates) (write permission required).
     """
-    await WorkspaceService.apply_graph_delta(db, workspace_id, delta)
+    await WorkspaceService.apply_graph_delta(
+        db, workspace_id, delta, actor_id=current_user.id
+    )
     return {"status": "ok", "workspace_id": workspace_id}
 
 

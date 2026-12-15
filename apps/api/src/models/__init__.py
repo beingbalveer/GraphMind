@@ -1,3 +1,4 @@
+from models.audit import AuditChainHead, AuditLogEntry
 from models.canvas import CanvasLayoutModel
 from models.flashcard import FlashcardModel
 from models.public_snapshot import (
@@ -26,6 +27,7 @@ from models.roadmap import (
     WeeklyAssignment,
 )
 from models.roadmap_job import RoadmapJob, RoadmapJobEvent, RoadmapJobReference, RoadmapToolReceipt
+from models.security import WorkspaceCmekConfig, WorkspaceCmekKey
 from models.user import User, UserPreferences, WorkspaceMember
 from models.workspace import (
     ConceptModel,
@@ -38,6 +40,10 @@ from models.workspace import (
 )
 
 __all__ = [
+    "AuditChainHead",
+    "AuditLogEntry",
+    "WorkspaceCmekConfig",
+    "WorkspaceCmekKey",
     "RoadmapJob",
     "RoadmapJobEvent",
     "RoadmapToolReceipt",

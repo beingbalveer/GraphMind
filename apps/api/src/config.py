@@ -87,6 +87,34 @@ class Settings(BaseSettings):
     ROADMAP_LEASE_SECONDS: int = Field(default=60, ge=2)
     ROADMAP_HEARTBEAT_SECONDS: int = Field(default=15, ge=1)
     ROADMAP_WORKER_SLOTS: int = Field(default=2, ge=1)
+    # Compliance: immutable audit log and optional per-workspace CMEK
+    AUDIT_LOG_ENABLED: bool = Field(
+        default=True,
+        description="Append tamper-evident audit log entries for workspace mutations and security events.",
+    )
+    CMEK_ENABLED: bool = Field(
+        default=False,
+        description="Globally allow workspaces to enable customer-managed envelope encryption.",
+    )
+    CMEK_PROVIDER: str = Field(
+        default="local",
+        description="Default CMEK key provider: local, aws_kms, or gcp_kms.",
+    )
+    CMEK_LOCAL_MASTER_KEY: Optional[str] = Field(
+        default=None,
+        description="32-byte local master key encoded as base64 or 64-character hex.",
+    )
+    CMEK_AWS_KMS_KEY_ID: Optional[str] = Field(
+        default=None, description="AWS KMS key id or ARN used to wrap workspace DEKs."
+    )
+    CMEK_AWS_REGION: Optional[str] = Field(
+        default=None, description="AWS region for the AWS KMS key provider."
+    )
+    CMEK_GCP_KMS_KEY_NAME: Optional[str] = Field(
+        default=None,
+        description="GCP Cloud KMS crypto key resource name used to wrap workspace DEKs.",
+    )
+
     ROADMAP_REFERENCE_DIR: str = Field(default="data/storage/roadmap")
     ROADMAP_SEARCH_MODEL: str = Field(default="gemini-2.5-flash")
     ROADMAP_DEV_STEPS: bool = Field(
