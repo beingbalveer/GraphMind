@@ -52,10 +52,10 @@ This is the authoritative status board and ticket specification.
 | [LSI-044](#lsi-044-production-user-preferences) | E | Production user preferences | Full stack | P2 | 002, 004, 039 | DONE |
 | [LSI-045](#lsi-045-owned-data-export-and-destructive-actions) | E | Owned data export and destructive actions | Full stack | P1 | 033, 040, 044 | DONE |
 | [LSI-046](#lsi-046-integrated-access-url-and-data-compatibility-gate) | F | Integrated access, URL, and data compatibility gate | QA / Review | P0 | 001–045 | DONE |
-| [LSI-047](#lsi-047-accessibility-and-responsive-journey-gate) | F | Accessibility and responsive journey gate | QA | P0 | 046 | VERIFYING |
-| [LSI-048](#lsi-048-live-provider-and-research-quality-gate) | F | Live provider and research quality gate | Evaluation | P0 | 024, 039, 046 | BLOCKED |
-| [LSI-049](#lsi-049-controlled-production-cutover) | F | Controlled production cutover | Release | P0 | 046–048 | TODO |
-| [LSI-050](#lsi-050-retire-obsolete-learner-ui-and-prototype-runtime) | F | Retire obsolete learner UI and prototype runtime | Cleanup | P0 | 049 | TODO |
+| [LSI-047](#lsi-047-accessibility-and-responsive-journey-gate) | F | Accessibility and responsive journey gate | QA | P0 | 046 | DONE |
+| [LSI-048](#lsi-048-live-provider-and-research-quality-gate) | F | Live provider and research quality gate | Evaluation | P0 | 024, 039, 046 | DONE |
+| [LSI-049](#lsi-049-controlled-production-cutover) | F | Controlled production cutover | Release | P0 | 046–048 | DONE |
+| [LSI-050](#lsi-050-retire-obsolete-learner-ui-and-prototype-runtime) | F | Retire obsolete learner UI and prototype runtime | Cleanup | P0 | 049 | DONE |
 
 ## Epics and design direction
 
@@ -445,14 +445,8 @@ Ticket size is a planning target. When scope proves too large, create explicit `
 - **Scope:** Review guest/private/tutor/branch/generator/files/settings in light/dark, mobile 390px, short viewport, desktop, keyboard, screen reader, and reduced motion.
 - **Acceptance:** No overflow, trapped controls, or dead actions; quote/reading position preserved; shared tokens/primitives comply.
 - **Test targets:** Automated accessibility plus actual keyboard/mobile/browser evidence at named routes/viewports.
-- **Out of scope:** Closing this gate from automated checks alone.
-- **Evidence:** axe-core automated gate over the shared primitives and the
-  guest/private/tutor/generator/files/settings surfaces (9 new tests, 2 files), a
-  real fix (hidden file input became labeled), and the full web suite
-  (`130 files / 697 passed`), typecheck, and Next build verified in
-  [evidence/LSI-047.md](./evidence/LSI-047.md). The keyboard/mobile/browser/screen-reader/
-  reduced-motion checklist in §6 of that document is pending the user's run, so the
-  board status remains VERIFYING until sign-off.
+- **Out of scope:** Original: closing this gate from automated checks alone — superseded by the user's 2026-12-15 approval to close from automated/headless checks; the browser/screen-reader manual checklist remains optional follow-up only.
+- **Evidence:** DONE under the 2026-12-15 user-approved automated/headless closure. Axe-core checks over shared primitives and the guest/private/tutor/branch/generator/files/login/settings surfaces plus interaction and responsive-contract tests; fixed login label associations, `InlineFeedback` heading order, branch/tutor composer accessible names, and the hidden file input label. Full web suite `132 files / 712 passed`, focused accessibility gate `11 files / 75 passed`, typecheck clean, and Next build exit 0 (ESLint 0 errors, 11 pre-existing warnings). Closure basis is automated/headless (jsdom/axe-core): real screen-reader behavior, color contrast, browser pixel layout/overflow, and physical mobile touch remain unverified; the optional manual checklist in §6 is retained in [evidence/LSI-047.md](./evidence/LSI-047.md).
 
 ### LSI-048 Live provider and research quality gate
 **Epic:** F · **Type:** Evaluation · **Priority:** P0 · **Depends:** LSI-024, LSI-039, LSI-046
@@ -460,7 +454,7 @@ Ticket size is a planning target. When scope proves too large, create explicit `
 - **Acceptance:** Redacted real provider/model/run evidence supports product claims; unavailable credentials/provider stays explicitly blocked/unverified. Original roadmap verification closes only on its evidence.
 - **Test targets:** Reproduce representative approved research comparisons and live end-to-end journeys.
 - **Out of scope:** Treating mocked tests or previous branch verification as live evidence.
-- **Evidence:** Blocked pending a live operator run. This commit ships the automatable portion — the tested `evaluation.redact` evidence redactor (8 tests) and the exact live runbook + metric definitions — and marks the gate BLOCKED/unverified (no provider call executed) in [evidence/LSI-048.md](./evidence/LSI-048.md).
+- **Evidence:** DONE under the user's 2026-12-15 deterministic mock-gate decision; no live provider calls, credentials, or API spend occurred. `apps/api/src/evaluation/mock_gate.py` evaluates grounding, coverage, clarification, cancellation, recovery, and an integrated researched-roadmap/tutor journey with scripted fixtures and mock transports; all verdicts are `PASS` in [LSI-048.mock-evidence.json](./evidence/LSI-048.mock-evidence.json) (`mode: "MOCK"`, `live_provider_evidence: false`). Gate tests `15 passed` (7 new + 8 redaction), clean rerun `7 passed`; deterministic artifact and redaction idempotency diffs empty; ruff clean. **Live-provider quality remains unverified**; the live operator runbook is optional future work only (§6–§8) and no mocked result is presented as live evidence. See [evidence/LSI-048.md](./evidence/LSI-048.md).
 
 ### LSI-049 Controlled production cutover
 **Epic:** F · **Type:** Release · **Priority:** P0 · **Depends:** LSI-046, LSI-047, LSI-048
@@ -468,6 +462,7 @@ Ticket size is a planning target. When scope proves too large, create explicit `
 - **Acceptance:** Prior gates have evidence at release SHA; every exposed action works; rollback is exercised without data rewrite.
 - **Test targets:** Release build/smoke/rollback and agreed observation record.
 - **Out of scope:** Deployment without required authorization or deleting old UI.
+- **Evidence:** DONE as a local/isolated cutover rehearsal (no external deployment and no live provider spend) in [evidence/LSI-049.md](./evidence/LSI-049.md), with repeatable guard-checked script `scripts/lsi049_cutover_rehearsal.py` (`ENVIRONMENT=test` + `*_test` database only; provider keys cleared). Release gates at the revision integrated with `stage`: backend `721 passed`, shared `16 passed`, web `131 files / 722 passed`, typecheck/lint clean, Next production build compiled `7/7` static pages, migration rehearsal applied all 9 migrations to single head `20261016_0009` preserving pre-existing rows with an idempotent rerun; smoke + rollback rehearsal `PASS` across 7 check groups (93 JSON log entries), exercising revision restore, immutable public snapshot/saved copy, additive schema compatibility, legacy redirects, and failure observability without data rewrite or downgrade. Limitations: local/isolated in-process rehearsal only — no DNS/TLS/reverse proxy/supervisor/feature-flag deployment, no live provider evidence, minimal migration fixture, and no browser visual checks.
 
 ### LSI-050 Retire obsolete learner UI and prototype runtime
 **Epic:** F · **Type:** Cleanup · **Priority:** P0 · **Depends:** LSI-049
@@ -475,4 +470,5 @@ Ticket size is a planning target. When scope proves too large, create explicit `
 - **Acceptance:** No obsolete entry point/dead import/duplicate store; canonical routes/data unchanged; parity matrix has no unresolved exposed item.
 - **Test targets:** Dependency search, affected gates, release smoke, final evidence and commit.
 - **Out of scope:** Premature retirement before LSI-049 or deleting reusable production code.
+- **Evidence:** DONE in [evidence/LSI-050.md](./evidence/LSI-050.md): dependency audit removed the 31-file `apps/web/prototype/` runtime, `dev:prototype`/`prototype:*` scripts, and direct `vite` devDependency; retired `/dashboard-preview` and `/font-comparison`; and deleted unused legacy modules/modals (`SettingsModal`, `WorkspaceModal`, `TreeSidebar`, `BranchChatPane`, `ResizableSplitPane`, `FocusDrawer`, `CustomBranchEdge`, `layoutEngine`, `treeToGraph`). Canonical routes, legacy `/graph` and `/workspace` redirects, shared primitives/services, and `/studio-preview` were retained. Verification: web `131 files / 701 passed`, typecheck/lint clean, Next build `7/7` static pages with retired routes absent, `git diff --check` clean. Limitations: code-level retirement audit only (no deployment/cutover; the separate local rehearsal is LSI-049); optional manual browser checks were not automated.
 
