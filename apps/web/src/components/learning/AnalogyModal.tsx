@@ -44,6 +44,9 @@ export function AnalogyModal({
   const [isLoading, setIsLoading] = React.useState(false);
   const [isGenerating, setIsGenerating] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [errorSource, setErrorSource] = React.useState<
+    "load" | "generate" | "vote" | null
+  >(null);
   const [busyVoteId, setBusyVoteId] = React.useState<string | null>(null);
   const [statusMessage, setStatusMessage] = React.useState<string | null>(null);
 
@@ -51,11 +54,13 @@ export function AnalogyModal({
     if (!workspaceId || !nodeId) return;
     setIsLoading(true);
     setError(null);
+    setErrorSource(null);
     try {
       const loaded = await getNodeAnalogies(workspaceId, nodeId);
       setData(loaded);
     } catch (err) {
       setError(errorMessage(err));
+      setErrorSource("load");
     } finally {
       setIsLoading(false);
     }
@@ -65,6 +70,7 @@ export function AnalogyModal({
     if (!isOpen) {
       setData(null);
       setError(null);
+      setErrorSource(null);
       setStatusMessage(null);
       setBusyVoteId(null);
       setIsGenerating(false);
@@ -77,6 +83,7 @@ export function AnalogyModal({
     if (!canEdit || isGenerating) return;
     setIsGenerating(true);
     setError(null);
+    setErrorSource(null);
     setStatusMessage("Generating analogies…");
     try {
       const generated = await generateNodeAnalogies(
@@ -92,6 +99,7 @@ export function AnalogyModal({
       );
     } catch (err) {
       setError(errorMessage(err));
+      setErrorSource("generate");
       setStatusMessage(null);
     } finally {
       setIsGenerating(false);
@@ -102,6 +110,7 @@ export function AnalogyModal({
     if (!canEdit || busyVoteId) return;
     setBusyVoteId(itemId);
     setError(null);
+    setErrorSource(null);
     try {
       if (currentVote === next) {
         await clearAnalogyVote(workspaceId, nodeId, itemId);
@@ -127,8 +136,17 @@ export function AnalogyModal({
       }
     } catch (err) {
       setError(errorMessage(err));
+      setErrorSource("vote");
     } finally {
       setBusyVoteId(null);
+    }
+  };
+
+  const handleRetry = () => {
+    if (errorSource === "load") {
+      void load();
+    } else {
+      void handleGenerate();
     }
   };
 
@@ -148,9 +166,18 @@ export function AnalogyModal({
         {error && (
           <InlineFeedback
             tone="destructive"
-            title="Could not load analogies"
+            title={
+              errorSource === "load"
+                ? "Could not load analogies"
+                : "Could not update analogies"
+            }
             action={
-              <Button variant="outline" size="sm" onClick={handleGenerate} disabled={!canEdit}>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleRetry}
+                disabled={errorSource === "load" ? isLoading : !canEdit || isGenerating}
+              >
                 Retry
               </Button>
             }

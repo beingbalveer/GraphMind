@@ -467,15 +467,20 @@ export function useChatStream() {
           }).tree;
       } else if (!currentTree) {
         // 1. Initial Root Prompt
+        const rootMetadata: Record<string, unknown> = {};
+        if (explicitOptions?.attachments) {
+          rootMetadata.attachments = explicitOptions.attachments;
+        }
+        if (typeof explicitOptions?.socraticMode === "boolean") {
+          rootMetadata.socraticMode = explicitOptions.socraticMode;
+        }
         currentTree = createConversationTree({
           role: "user",
           content: prompt.trim(),
           provider,
           model,
           attachments: explicitOptions?.attachments,
-          metadata: explicitOptions?.attachments
-            ? { attachments: explicitOptions.attachments }
-            : {},
+          metadata: rootMetadata,
         });
         userNodeId = currentTree.rootNodeId;
 

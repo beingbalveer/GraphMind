@@ -212,10 +212,44 @@ export function ChatContainer({
       ? (rootNode.metadata.socraticMode as boolean)
       : null;
   const [socraticMode, setSocraticMode] = useState<boolean>(false);
+  const [socraticModeError, setSocraticModeError] = useState<string | null>(
+    null,
+  );
+  // Explicit toggle value for the current chat. Keep it while a brand-new
+  // chat transitions from "no tree" to its first root node so the initial
+  // request cannot be overwritten by the account-level tutorStyle fallback.
+  const socraticExplicitRef = useRef<boolean | null>(null);
+  const socraticToggleVersionRef = useRef(0);
+  const socraticChatRef = useRef<{
+    chatId: string | null;
+    rootId: string | null;
+  }>({
+    chatId: activeChatId,
+    rootId: tree?.rootNodeId ?? null,
+  });
+
+  useEffect(() => {
+    const previous = socraticChatRef.current;
+    const currentRootId = tree?.rootNodeId ?? null;
+    const switchedChat =
+      (previous.chatId !== activeChatId &&
+        (previous.chatId !== null || activeChatId === null)) ||
+      (previous.rootId !== null &&
+        currentRootId !== null &&
+        previous.rootId !== currentRootId);
+    socraticChatRef.current = { chatId: activeChatId, rootId: currentRootId };
+    if (switchedChat) {
+      socraticExplicitRef.current = null;
+      socraticToggleVersionRef.current += 1;
+      setSocraticModeError(null);
+    }
+  }, [activeChatId, tree?.rootNodeId]);
 
   useEffect(() => {
     if (persistedSocraticMode !== null) {
       setSocraticMode(persistedSocraticMode);
+    } else if (socraticExplicitRef.current !== null) {
+      setSocraticMode(socraticExplicitRef.current);
     } else {
       setSocraticMode(learnerPreferences.tutorStyle === "socratic");
     }
@@ -228,15 +262,38 @@ export function ChatContainer({
 
   const handleSocraticModeChange = useCallback(
     (enabled: boolean) => {
-      setSocraticMode(enabled);
+      const workspaceId = currentWorkspace?.id;
       const rootId = tree?.rootNodeId;
-      if (currentWorkspace && rootId) {
-        void updateWorkspaceNodeMetadata(currentWorkspace.id, rootId, {
-          socraticMode: enabled,
-        });
+      const previousMode = socraticMode;
+      const previousExplicit = socraticExplicitRef.current;
+      const toggleVersion = ++socraticToggleVersionRef.current;
+      socraticExplicitRef.current = enabled;
+      setSocraticModeError(null);
+      setSocraticMode(enabled);
+      if (rootId) {
+        updateNodeMetadata(rootId, { socraticMode: enabled });
       }
+      if (!workspaceId || !rootId) return;
+      void updateWorkspaceNodeMetadata(workspaceId, rootId, {
+        socraticMode: enabled,
+      })
+        .then((saved) => {
+          if (saved) return;
+          if (socraticToggleVersionRef.current !== toggleVersion) return;
+          socraticExplicitRef.current = previousExplicit;
+          setSocraticMode(previousMode);
+          updateNodeMetadata(rootId, { socraticMode: previousMode });
+          setSocraticModeError("Could not save Socratic mode. Try again.");
+        })
+        .catch(() => {
+          if (socraticToggleVersionRef.current !== toggleVersion) return;
+          socraticExplicitRef.current = previousExplicit;
+          setSocraticMode(previousMode);
+          updateNodeMetadata(rootId, { socraticMode: previousMode });
+          setSocraticModeError("Could not save Socratic mode. Try again.");
+        });
     },
-    [currentWorkspace, tree],
+    [currentWorkspace, tree, socraticMode, updateNodeMetadata],
   );
 
   const handleOpenSettings = useCallback(() => {
@@ -968,6 +1025,8 @@ export function ChatContainer({
             workspaceId: prepared.workspaceId,
             preparedUserMessageId: prepared.rootNodeId,
             roadmapTopicIds,
+            socraticMode: persistedSocraticMode ?? socraticMode,
+            tutorStyle: learnerPreferences.tutorStyle,
             apiKey: getEffectiveApiKey(prepared.provider),
             baseUrl: getEffectiveBaseUrl(prepared.provider),
             temperature: llmConfig.temperature,
@@ -1061,6 +1120,9 @@ export function ChatContainer({
     llmConfig.maxTokens,
     llmConfig.systemPrompt,
     refreshChats,
+    persistedSocraticMode,
+    socraticMode,
+    learnerPreferences.tutorStyle,
   ]);
 
   // Select an existing chat inside the current workspace
@@ -1391,6 +1453,8 @@ export function ChatContainer({
         workspaceId: currentWorkspace.id,
         preparedUserMessageId: root.id,
         roadmapTopicIds,
+        socraticMode: persistedSocraticMode ?? socraticMode,
+        tutorStyle: learnerPreferences.tutorStyle,
         apiKey: getEffectiveApiKey(llmConfig.provider),
         baseUrl: getEffectiveBaseUrl(llmConfig.provider),
         temperature: llmConfig.temperature,
@@ -1472,6 +1536,9 @@ export function ChatContainer({
     persistAssistantResponse,
     setUnsavedAssistant,
     refreshChats,
+    persistedSocraticMode,
+    socraticMode,
+    learnerPreferences.tutorStyle,
   ]);
 
   const handleRetryAssistantSave = useCallback(async () => {
@@ -1702,6 +1769,8 @@ export function ChatContainer({
             : undefined,
         branchOverride: { parentNodeId, highlightedText },
         preserveActiveNodeId: true,
+        socraticMode: persistedSocraticMode ?? socraticMode,
+        tutorStyle: learnerPreferences.tutorStyle,
         apiKey: effectiveApiKey,
         baseUrl: effectiveBaseUrl,
         temperature: llmConfig.temperature,
@@ -1826,6 +1895,9 @@ export function ChatContainer({
       setUnsavedAssistant,
       sendMessage,
       refreshChats,
+      persistedSocraticMode,
+      socraticMode,
+      learnerPreferences.tutorStyle,
     ],
   );
 
@@ -1892,6 +1964,8 @@ export function ChatContainer({
         workspaceId: currentWorkspace.id,
         topicSessionId: activeTopicSessionId,
         lessonStart: true,
+        socraticMode: persistedSocraticMode ?? socraticMode,
+        tutorStyle: learnerPreferences.tutorStyle,
         apiKey: getEffectiveApiKey(llmConfig.provider),
         baseUrl: getEffectiveBaseUrl(llmConfig.provider),
         temperature: llmConfig.temperature,
@@ -1926,6 +2000,9 @@ export function ChatContainer({
     getEffectiveBaseUrl,
     refreshTopicSession,
     loadTree,
+    persistedSocraticMode,
+    socraticMode,
+    learnerPreferences.tutorStyle,
   ]);
   useEffect(() => {
     if (
@@ -2688,6 +2765,15 @@ export function ChatContainer({
                   <span>Scroll to bottom</span>
                   <ArrowDown className="w-3 h-3" />
                 </Button>
+              )}
+
+              {socraticModeError && (
+                <p
+                  role="alert"
+                  className="mx-auto w-full max-w-3xl px-4 pb-1 text-xs text-destructive"
+                >
+                  {socraticModeError}
+                </p>
               )}
 
               <ChatInput
