@@ -3,7 +3,13 @@ import { vi, it, expect, beforeEach } from "vitest";
 import { readCanvasLayout, writeCanvasLayout } from "@/lib/canvasApi";
 import { ApiError } from "@/lib/apiClient";
 import { useCanvasLayout } from "@/hooks/useCanvasLayout";
-import { getPendingCanvasWrite } from "@/lib/offline/syncQueue";
+import {
+  flushPendingCanvasWrites,
+  getPendingCanvasWrite,
+  __resetSyncQueueForTests,
+} from "@/lib/offline/syncQueue";
+import { __resetOfflineStorageForTests } from "@/lib/offline/db";
+import { resetOfflineStatusForTests } from "@/lib/offline/status";
 import type { CanvasLayout } from "@/lib/canvas/types";
 
 vi.mock("@/lib/canvasApi", () => ({ readCanvasLayout: vi.fn(), writeCanvasLayout: vi.fn() }));
@@ -11,7 +17,10 @@ const next: CanvasLayout = { version: "spine-v1", topologyKey: "a",
   viewport: null, positions: { a: { x: 20, y: 30 } } };
 let workspaceId = "w";
 let testId = 0;
-beforeEach(() => {
+beforeEach(async () => {
+  await __resetOfflineStorageForTests();
+  resetOfflineStatusForTests();
+  __resetSyncQueueForTests();
   workspaceId = `w-${++testId}`;
   const cached = new Map<string, string>();
   vi.stubGlobal("localStorage", { getItem: (key: string) => cached.get(key) ?? null,
@@ -173,4 +182,59 @@ it("keeps the local draft and conflict state when the server rejects with 409", 
   expect(await getPendingCanvasWrite(key)).toBeNull();
   act(() => result.current.retrySave());
   expect(writeCanvasLayout).toHaveBeenCalledTimes(1);
+});
+
+it("coalesces later edits after a failed save so reconnect flushes the newest layout", async () => {
+  const key = JSON.stringify([workspaceId, "c", "conversation"]);
+  vi.mocked(writeCanvasLayout).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  const { result, unmount } = renderHook(() => useCanvasLayout(workspaceId, "c", "conversation"));
+  await waitFor(() => expect(result.current.ready).toBe(true));
+  act(() => result.current.setLayout(next));
+  await waitFor(() => expect(result.current.saveState).toBe("error"));
+  const newer = { ...next, positions: { a: { x: 80, y: 90 } } };
+  act(() => result.current.setLayout(newer));
+  await waitFor(async () => {
+    expect((await getPendingCanvasWrite(key))?.layout).toEqual(newer);
+  });
+  const queued = await getPendingCanvasWrite(key);
+  expect(queued).toMatchObject({ baseRevision: 0, layout: newer, conflict: false });
+  unmount();
+
+  const flushWrite = vi.fn().mockResolvedValue({ layout: newer, revision: 1 });
+  const results = await flushPendingCanvasWrites({ write: flushWrite });
+  expect(results).toEqual([{ key, status: "synced", revision: 1 }]);
+  expect(flushWrite).toHaveBeenCalledTimes(1);
+  expect(flushWrite).toHaveBeenCalledWith(workspaceId, "c", "conversation", 0, newer);
+  expect(await getPendingCanvasWrite(key)).toBeNull();
+});
+
+it("retry after offline edits sends the newest layout without replaying a stale queued write", async () => {
+  const key = JSON.stringify([workspaceId, "c", "conversation"]);
+  vi.mocked(writeCanvasLayout).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  const { result } = renderHook(() => useCanvasLayout(workspaceId, "c", "conversation"));
+  await waitFor(() => expect(result.current.ready).toBe(true));
+  act(() => result.current.setLayout(next));
+  await waitFor(() => expect(result.current.saveState).toBe("error"));
+  const newer = { ...next, positions: { a: { x: 70, y: 60 } } };
+  act(() => result.current.setLayout(newer));
+  await waitFor(async () => {
+    expect((await getPendingCanvasWrite(key))?.layout).toEqual(newer);
+  });
+
+  vi.mocked(writeCanvasLayout).mockResolvedValueOnce({ layout: newer, revision: 1 });
+  act(() => result.current.retrySave());
+  await waitFor(() => expect(result.current.saveState).toBe("saved"));
+  expect(writeCanvasLayout).toHaveBeenLastCalledWith(
+    workspaceId,
+    "c",
+    "conversation",
+    0,
+    newer,
+  );
+  await waitFor(async () => expect(await getPendingCanvasWrite(key)).toBeNull());
+  expect(result.current.layout).toEqual(newer);
+
+  const flushWrite = vi.fn();
+  expect(await flushPendingCanvasWrites({ write: flushWrite })).toEqual([]);
+  expect(flushWrite).not.toHaveBeenCalled();
 });

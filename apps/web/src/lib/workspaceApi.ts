@@ -7,6 +7,7 @@ import {
   GapAnalysisResponse,
   NextTopicsResponse,
   TreeNode,
+  WorkspaceMasteryHeatmap,
   WorkspaceMasterySummary,
   WorkspaceTimelineResponse,
 } from "@graphmind/shared";
@@ -643,6 +644,20 @@ export async function getWorkspaceMastery(
     );
   } catch (err) {
     console.warn("Error fetching workspace mastery summary:", err);
+    return null;
+  }
+}
+
+export async function getWorkspaceMasteryHeatmap(
+  workspaceId: string,
+  stalenessDays: number = 14
+): Promise<WorkspaceMasteryHeatmap | null> {
+  try {
+    return await apiFetch<WorkspaceMasteryHeatmap>(
+      `/workspaces/${workspaceId}/mastery/heatmap?staleness_days=${stalenessDays}`
+    );
+  } catch (err) {
+    console.warn("Error fetching workspace mastery heatmap:", err);
     return null;
   }
 }

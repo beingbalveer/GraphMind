@@ -142,14 +142,16 @@ export async function acknowledgeCanvasWrite(
 }
 
 /**
- * Confirm a direct (non-queue) save acknowledged by the server. Removes only a
- * matching queued payload; if a newer payload was queued meanwhile, re-bases it
- * onto the server revision instead of clearing it.
+ * Confirm a direct (non-queue) save acknowledged by the server. Removes a
+ * matching queued payload; drops an older queued payload that predates the
+ * acknowledged save (never replaying it over newer server state); only rebases
+ * a payload queued after the save started.
  */
 export async function confirmCanvasWriteAcknowledged(
   key: string,
   sentLayout: CanvasLayout,
   acknowledgedRevision: number,
+  sentAt?: number,
 ): Promise<void> {
   const current = await readPendingCanvasWrite(key);
   if (!current) {
@@ -157,6 +159,10 @@ export async function confirmCanvasWriteAcknowledged(
     return;
   }
   if (canvasLayoutSignature(current.layout) === canvasLayoutSignature(sentLayout)) {
+    await deletePendingCanvasWrite(key);
+    return;
+  }
+  if (sentAt !== undefined && current.updatedAt <= sentAt) {
     await deletePendingCanvasWrite(key);
     return;
   }

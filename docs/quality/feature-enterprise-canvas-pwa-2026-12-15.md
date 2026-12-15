@@ -4,7 +4,7 @@ Date: 15 December 2026
 Issue: BD-128
 Branch: `agent/coder/bd-128` (merge target `stage`)
 Base commit: `158b4ff1a834e346f49fdf4b20362e2cfc6c545d`
-Merged `origin/stage` during handoff (`3c4215a`, including BD-109 Feynman mode) and re-chained the new Alembic migration after `20261215_0010` so the branch has a single linear head.
+Merged `origin/stage` during initial handoff (`3c4215a`, including BD-109 Feynman mode) and again during review follow-up (`372eef2`, including BD-114 code challenges, BD-113 active learning modes, and BD-110 mastery heatmap), re-chaining the Alembic migration after the latest stage head `20261215_0013` so the branch has a single linear head `20261215_0014`.
 
 ## Scope implemented
 
@@ -18,12 +18,14 @@ Merged `origin/stage` during handoff (`3c4215a`, including BD-109 Feynman mode) 
   - Fit, center, auto-layout, and translate extent use full layout/spatial bounds rather than only rendered nodes.
   - Non-UI diagnostics on the surface wrapper: `data-virtualized`, `data-total-items`, `data-rendered-items`, `data-visible-tiles`, `data-tile-size`.
 - Replaced the O(N²) overlap scan in `reconcilePositions` with a spatial hash grid while preserving the existing placement/ordering semantics for small and collapsed/expanded graphs.
-- Raised layout persistence/API bounds to support 10k+ layouts: cached draft position validation to 20,000 in `layoutPersistence.ts`; API schema positions to 20,000 and `topology_key` to 2,000,000. Added additive migration `20261215_0011_expand_canvas_topology_key.py` (down revision `20261215_0010`) to widen `canvas_layouts.topology_key` to `Text` so real 10k topology keys can be stored; model and regression migration test updated.
+- Raised layout persistence/API bounds to support 10k+ layouts: cached draft position validation to 20,000 in `layoutPersistence.ts`; API schema positions to 20,000 and `topology_key` to 2,000,000. Added additive migration `20261215_0014_expand_canvas_topology_key.py` (down revision `20261215_0013`) to widen `canvas_layouts.topology_key` to `Text` so real 10k topology keys can be stored; model and regression migration test updated.
 
 ### Offline-first PWA and sync queue
 
 - Added Next.js web app manifest (`apps/web/src/app/manifest.ts` -> `/manifest.webmanifest`), root layout manifest metadata and guarded `ServiceWorkerRegistrar` (`apps/web/src/components/pwa/ServiceWorkerRegistrar.tsx`), and `apps/web/public/sw.js` app-shell/static-asset service worker.
   - The service worker only handles same-origin GET static/app-shell requests; `/api/`, `/auth/` and all non-GET mutations are never intercepted or cached.
+  - `/sw.js` and `/manifest.webmanifest` are publicly reachable without session cookies: `apps/web/src/middleware.ts` serves them before auth and excludes them from the matcher.
+  - `ServiceWorkerRegistrar` waits for authenticated, non-loading auth state, so it skips the unauthenticated `/login` attempt and registers after client-side login without a root-layout remount.
   - `next.config.ts` adds no-cache/`Service-Worker-Allowed` headers for `/sw.js` and no-cache for the manifest.
   - Registration is a safe no-op when service workers are unsupported or registration fails; a small `SKIP_WAITING` message handler supports updates.
 - Added Dexie-backed offline storage (`apps/web/src/lib/offline/db.ts`) with in-memory fallback on IndexedDB absence/runtime failures:
@@ -34,7 +36,8 @@ Merged `origin/stage` during handoff (`3c4215a`, including BD-109 Feynman mode) 
   - Coalesces latest layout per canvas while preserving the original base revision and operation id.
   - Serial flush on startup/reconnect via `useOfflineStatus`; clears a record only after server acknowledgement; re-bases newer coalesced edits after an in-flight acknowledgement.
   - Idempotent replay: HTTP 409 whose remote layout equals the queued payload acknowledges the write; a genuine 409 keeps the local draft, marks conflict, pauses auto-flush, and surfaces the existing reload action rather than overwriting.
-  - Newer-edit save failures enqueue pending writes; direct retries/conflicts stay consistent with the existing localStorage recovery draft.
+  - Newer-edit save failures enqueue pending writes; every later edit while a failed save is queued coalesces into the pending record (serialized queue-record writes), so reconnects flush the newest layout with the original base revision and operation id.
+  - Direct retries wait for queued record writes; an acknowledged direct save clears a matching pending record and drops an older queued payload that predates the direct save instead of rebasing stale data over the newer server layout. Only payloads queued after the direct save started are rebased and kept; conflicted drafts still require the existing reload action and localStorage recovery draft remains intact.
 - Added offline UX (`apps/web/src/components/pwa/OfflineStatus.tsx`, `apps/web/src/hooks/useOfflineStatus.ts`):
   - Accessible `role="status"` header badge driven by browser `online`/`offline` events plus pending/cached/conflict/storage state; includes degraded messaging when offline storage is unavailable.
   - Cached-data read-only banner in `ChatContainer` when serving cached workspace data; reconnect refreshes workspace chats and the active chat tree.
@@ -45,38 +48,45 @@ Merged `origin/stage` during handoff (`3c4215a`, including BD-109 Feynman mode) 
 | Area | Files |
 | --- | --- |
 | Canvas virtualization | `apps/web/src/lib/canvas/tileVirtualization.ts`, `apps/web/src/lib/canvas/layoutState.ts`, `apps/web/src/lib/canvas/layoutPersistence.ts`, `apps/web/src/components/canvas/CanvasSurface.tsx` |
-| Offline/PWA | `apps/web/src/lib/offline/{db,graphCache,status,syncQueue}.ts`, `apps/web/src/hooks/useOfflineStatus.ts`, `apps/web/src/components/pwa/{OfflineStatus,ServiceWorkerRegistrar}.tsx`, `apps/web/src/app/manifest.ts`, `apps/web/src/app/layout.tsx`, `apps/web/public/sw.js`, `apps/web/next.config.ts` |
+| Offline/PWA | `apps/web/src/lib/offline/{db,graphCache,status,syncQueue}.ts`, `apps/web/src/hooks/useOfflineStatus.ts`, `apps/web/src/components/pwa/{OfflineStatus,ServiceWorkerRegistrar}.tsx`, `apps/web/src/middleware.ts`, `apps/web/src/app/manifest.ts`, `apps/web/src/app/layout.tsx`, `apps/web/public/sw.js`, `apps/web/next.config.ts` |
 | Shell/data/UX wiring | `apps/web/src/lib/workspaceApi.ts`, `apps/web/src/components/chat/{ChatContainer,ChatInput}.tsx`, `apps/web/src/components/layout/MainHeader.tsx`, `apps/web/src/context/AuthContext.tsx` |
-| API/migration | `apps/api/src/schemas/canvas.py`, `apps/api/src/models/canvas.py`, `apps/api/alembic/versions/20261215_0011_expand_canvas_topology_key.py`, `apps/api/tests/test_canvas_layout.py`, `apps/api/tests/test_canvas_topology_key_migration.py` |
+| API/migration | `apps/api/src/schemas/canvas.py`, `apps/api/src/models/canvas.py`, `apps/api/alembic/versions/20261215_0014_expand_canvas_topology_key.py`, `apps/api/tests/test_canvas_layout.py`, `apps/api/tests/test_canvas_topology_key_migration.py` |
 | Dependencies | `apps/web/package.json`, `pnpm-lock.yaml` (`dexie`, `fake-indexeddb` dev) |
-| Tests | `apps/web/src/lib/canvas/__tests__/tileVirtualization.test.ts`, `apps/web/src/lib/canvas/__tests__/layoutState.test.ts`, `apps/web/src/hooks/__tests__/useCanvasLayout.test.tsx`, `apps/web/src/components/canvas/__tests__/canvas-virtualization.test.tsx`, `apps/web/src/components/pwa/__tests__/offline-status.test.tsx`, `apps/web/src/components/pwa/__tests__/service-worker.test.ts`, `apps/web/src/lib/offline/__tests__/offline-cache.test.ts`, `apps/web/src/lib/offline/__tests__/offline-api.test.ts`, `apps/web/src/lib/offline/__tests__/sync-queue.test.ts` |
+| Tests | `apps/web/src/__tests__/middleware.test.ts`, `apps/web/src/lib/canvas/__tests__/tileVirtualization.test.ts`, `apps/web/src/lib/canvas/__tests__/layoutState.test.ts`, `apps/web/src/hooks/__tests__/useCanvasLayout.test.tsx`, `apps/web/src/components/canvas/__tests__/canvas-virtualization.test.tsx`, `apps/web/src/components/pwa/__tests__/offline-status.test.tsx`, `apps/web/src/components/pwa/__tests__/service-worker.test.ts`, `apps/web/src/components/pwa/__tests__/service-worker-registrar.test.tsx`, `apps/web/src/lib/offline/__tests__/offline-cache.test.ts`, `apps/web/src/lib/offline/__tests__/offline-api.test.ts`, `apps/web/src/lib/offline/__tests__/sync-queue.test.ts` |
+
+## Review follow-up (round 2)
+
+- **PWA assets behind auth**: made `/sw.js` and `/manifest.webmanifest` public in `middleware.ts` (and excluded from the matcher), gated `ServiceWorkerRegistrar` on authenticated auth state with retry after login, updated existing registrar tests and added `service-worker-registrar.test.tsx` (unauthenticated skip → login registration without remount, unsupported no-op) plus middleware public-asset/matcher tests. Verified against the production build with unauthenticated requests: `/sw.js` returns `200 application/javascript` and `/manifest.webmanifest` returns `200 application/manifest+json`, while `/` and `/w/ws-1` still return `307` to `/login`.
+- **Offline queue lost later edits / replayed stale payload**: `layoutPersistence.ts` now coalesces every edit while a failed save is queued through a serialized queue-record chain; direct retry waits for queued writes; `confirmCanvasWriteAcknowledged` takes the direct-save start timestamp, clears matching records, drops older queued payloads, and rebases only payloads queued after the direct save started. Added regression tests for save failure → second edit → reconnect flush, save failure → second edit → retrySave → queue flush (no stale replay), plus direct-ack stale-drop/newer-rebase unit tests.
+- **Behind `origin/stage` / duplicate migration**: merged `origin/stage` (`372eef2`), resolved `ChatContainer.tsx`/`ChatInput.tsx` overlap by keeping both Socratic mode and offline guards, and re-chained the canvas migration as `20261215_0014` (`down_revision = "20261215_0013"`) with migration test path updated; `alembic heads` reports single head `20261215_0014`.
 
 ## Commands and results
 
-All commands run on the task branch after merging `origin/stage` and re-chaining migration `20261215_0011`.
+All commands run on the task branch after merging `origin/stage` (`372eef2`) and re-chaining migration `20261215_0014`.
 
 | Check | Command | Result |
 | --- | --- | --- |
 | Web typecheck | `pnpm --filter @graphmind/web typecheck` | Passed (no errors) |
 | Web lint | `pnpm --filter @graphmind/web lint` | Passed (only pre-existing warnings in untouched files) |
 | Web production build | `pnpm --filter @graphmind/web build` | Passed; `/manifest.webmanifest` route present and static app shells generated |
-| Web Vitest suite | `pnpm --filter @graphmind/web test` | 139 files passed, 776 tests passed (includes merged `stage` Feynman-mode tests and new virtualization/PWA/offline tests) |
+| Web Vitest suite | `pnpm --filter @graphmind/web test` | 152 files passed, 834 tests passed (includes merged `stage` tests and new virtualization/PWA/offline/middleware/registrar/regression tests) |
 | API canvas layout tests | `ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_codex_canvas_test" /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest apps/api/tests/test_canvas_layout.py apps/api/tests/test_canvas_topology_key_migration.py -q` | 5 passed (including 10,000-position layout, 150,000-char topology key acceptance, validation/conflict/membership, migration upgrade/downgrade round trip) |
 | API lint | `/Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m ruff check` on changed API files | All checks passed |
-| Alembic heads | `alembic heads` against isolated `graphmind_codex_canvas_test` | Single head `20261215_0011` |
+| Alembic heads | `alembic heads` against isolated `graphmind_codex_canvas_test` | Single head `20261215_0014` |
+| Production auth boundary check | `next start` + unauthenticated `curl` to `/sw.js`, `/manifest.webmanifest`, `/`, `/w/ws-1` | `200 application/javascript`, `200 application/manifest+json`, `307 /login`, `307 /login?next=%2Fw%2Fws-1` |
 
-Focused new frontend tests also passed independently before the full run: tile virtualization math/subsetting/10k tests, 10k component rendering/pan/selection/drag/fit/center/auto-layout tests, spatial reconciliation 10k test, offline cache IndexedDB/fallback/clear tests, workspace API offline fallback tests, sync queue coalesce/serial/retry/idempotent-409/conflict tests, offline status/reconnect composer tests, and service-worker/manifest contract tests.
+Focused new frontend tests also passed independently before the full run: tile virtualization math/subsetting/10k tests, 10k component rendering/pan/selection/drag/fit/center/auto-layout tests, spatial reconciliation 10k test, offline cache IndexedDB/fallback/clear tests, workspace API offline fallback tests, sync queue coalesce/serial/retry/idempotent-409/conflict/direct-ack tests, offline status/reconnect composer tests, service-worker/manifest contract tests, middleware public-asset tests, and registrar login-flow tests. Regression tests cover offline edit coalescing and stale-queue prevention.
 
 ## Acceptance mapping
 
 - **Virtualization tests show only visible tiles/nodes render while all graph data remains available**: `tileVirtualization.test.ts` proves bounded visible item/edge queries at 10k with `itemById`/`positions` still holding all 10,000 items and full/subset bounds; `canvas-virtualization.test.tsx` asserts 10,000 total items with `<120` rendered DOM nodes/tiles, visible-edge culling, pan subset updates, selection, drag persistence callback, full-bounds translate extent, fit/center/auto-layout on full layout, and unchanged small-graph full render.
-- **PWA build/manifest/service worker present**: production build succeeds with `/manifest.webmanifest`; `service-worker.test.ts` verifies manifest fields, layout/registrar wiring, no-cache headers, and that `/api/`/auth/non-GET requests are never intercepted.
-- **Sync logic tested**: `sync-queue.test.ts`, `offline-cache.test.ts`, `offline-api.test.ts`, `offline-status.test.tsx`, and `useCanvasLayout.test.tsx` cover Dexie caching, fallback when IndexedDB is unavailable/failing, cache clearing on logout, network fallback scoping, coalescing, serial flush, ack-only clearing, retry idempotency, conflict preservation, reconnect flush, offline composer disablement, and degraded status messaging.
+- **PWA build/manifest/service worker present**: production build succeeds with `/manifest.webmanifest`; `service-worker.test.ts` verifies manifest fields, layout/registrar wiring, no-cache headers, and that `/api/`/auth/non-GET requests are never intercepted; `middleware.test.ts` and `service-worker-registrar.test.tsx` verify unauthenticated `/sw.js` and `/manifest.webmanifest` access and registration after login.
+- **Sync logic tested**: `sync-queue.test.ts`, `offline-cache.test.ts`, `offline-api.test.ts`, `offline-status.test.tsx`, and `useCanvasLayout.test.tsx` cover Dexie caching, fallback when IndexedDB is unavailable/failing, cache clearing on logout, network fallback scoping, coalescing, serial flush, ack-only clearing, retry idempotency, conflict preservation, stale queued payload dropping, reconnect flush, offline composer disablement, and degraded status messaging.
 - **Existing suite green**: full web Vitest suite and focused API canvas tests pass; lint/typecheck/build pass.
 
 ## Limitations
 
 - No external deployment, no live provider/search calls, no live browser devtools offline walkthrough, and no manual 10k fixture pan/zoom performance profiling were performed. Verification is deterministic/headless/unit/component-level with mocks and `fake-indexeddb`; visual smoothness and real service-worker install/update prompt behavior remain manual reviewer checks.
 - Offline scope is read-only workspace graph/chat traversal plus queued canvas layout writes; full offline chat/message/branch creation, offline navigation beyond cached workspace data, CRDT/multiplayer, and backend pooling/replicas remain out of scope per plan.
-- The API validation bound increase required an additive `topology_key` column widening migration (`20261215_0011`) because the existing `varchar(100000)` column cannot store real 10k-node topology keys; no other database schema changes were made.
+- The API validation bound increase required an additive `topology_key` column widening migration (`20261215_0014`) because the existing `varchar(100000)` column cannot store real 10k-node topology keys; no other database schema changes were made.
 - Existing lint warnings in unrelated files remain unchanged.

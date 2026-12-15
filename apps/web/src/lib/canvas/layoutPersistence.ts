@@ -49,6 +49,7 @@ class CanvasSaveQueue {
   private loaded = false;
   private readGeneration = 0;
   private operationId: string | null = null;
+  private queueChain: Promise<void> = Promise.resolve();
   private unsubscribeSynced: (() => void) | null = null;
   private readonly cacheKey: string;
   constructor(private readonly key: string, private readonly workspaceId: string | undefined,
@@ -102,6 +103,19 @@ class CanvasSaveQueue {
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
   }
+  /** Serialize pending-record updates so the newest failed/offline layout wins. */
+  private queueWrite(layout: CanvasLayout, baseRevision: number, operationId: string): Promise<void> {
+    if (!this.workspaceId || !this.chatId) return Promise.resolve();
+    const workspaceId = this.workspaceId;
+    const chatId = this.chatId;
+    const kind = this.kind;
+    this.queueChain = this.queueChain
+      .then(async () => {
+        await enqueueCanvasWrite({ workspaceId, chatId, kind, layout, baseRevision, operationId });
+      })
+      .catch(() => undefined);
+    return this.queueChain;
+  }
   private publish(state: Draft) {
     this.state = state;
     if (this.workspaceId && this.chatId) {
@@ -120,6 +134,8 @@ class CanvasSaveQueue {
     if (discard) {
       try { localStorage.removeItem(this.cacheKey); } catch {}
       setCanvasConflict(false);
+      this.operationId = null;
+      await this.queueChain;
       if (this.workspaceId && this.chatId)
         void discardPendingCanvasWrite(this.key).catch(() => undefined);
     }
@@ -147,8 +163,14 @@ class CanvasSaveQueue {
     const next = typeof layout === "function" ? layout(this.state.layout) : layout;
     if (signature(next) === signature(this.state.layout)) return;
     if (!this.operationId) this.operationId = createCanvasOperationId();
+    // While a failed save is queued, coalesce every newer edit into the pending
+    // record so reconnects never flush an older layout over this one.
+    const coalesceQueued = this.state.saveState === "error" && !this.state.conflict;
     this.publish({ ...this.state, layout: next, dirty: true,
       saveState: this.state.conflict || this.state.saveState === "error" ? "error" : "saving" });
+    if (coalesceQueued) {
+      void this.queueWrite(next, this.state.revision, this.operationId);
+    }
     this.schedule();
   };
   private schedule() {
@@ -157,7 +179,13 @@ class CanvasSaveQueue {
     if (!this.listeners.size) { void this.save(); return; }
     this.timer = setTimeout(() => { void this.save(); }, 500);
   }
-  retrySave = () => { void this.save(); };
+  retrySave = () => {
+    if (this.pending) {
+      void this.pending.then(() => { void this.save(); });
+      return;
+    }
+    void this.save();
+  };
   private save(): Promise<void> {
     if (this.pending) return this.pending;
     const current = this.state;
@@ -171,9 +199,13 @@ class CanvasSaveQueue {
     const operationId = this.operationId ?? (this.operationId = createCanvasOperationId());
     this.publish({ ...current, saving: true, saveState: "saving" });
     this.pending = (async () => {
+      // Let any coalesced pending-record writes finish before the direct save
+      // starts so the acknowledgement can safely clear/drop the queued record.
+      await this.queueChain;
+      const sentAt = Date.now();
       try {
         const stored = await writeCanvasLayout(this.workspaceId!, this.chatId!, this.kind, sentRevision, sent);
-        await confirmCanvasWriteAcknowledged(this.key, sent, stored.revision).catch(() => undefined);
+        await confirmCanvasWriteAcknowledged(this.key, sent, stored.revision, sentAt).catch(() => undefined);
         setCanvasConflict(false);
         const changed = signature(this.state.layout) !== signature(sent);
         if (!changed) this.operationId = null;
@@ -188,7 +220,7 @@ class CanvasSaveQueue {
             this.kind,
           ).catch(() => null);
           if (remote?.layout && signature(remote.layout) === signature(sent)) {
-            await confirmCanvasWriteAcknowledged(this.key, sent, remote.revision).catch(
+            await confirmCanvasWriteAcknowledged(this.key, sent, remote.revision, sentAt).catch(
               () => undefined,
             );
             setCanvasConflict(false);
@@ -208,15 +240,9 @@ class CanvasSaveQueue {
             this.publish({ ...this.state, saving: false, conflict, saveState: "error" });
           }
         } else {
-          void enqueueCanvasWrite({
-            workspaceId: this.workspaceId!,
-            chatId: this.chatId!,
-            kind: this.kind,
-            layout: sent,
-            baseRevision: sentRevision,
-            operationId,
-          }).catch(() => undefined);
           this.publish({ ...this.state, saving: false, conflict, saveState: "error" });
+          const latest = this.state.layout ?? sent;
+          void this.queueWrite(latest, sentRevision, operationId);
         }
       }
     })().finally(() => {

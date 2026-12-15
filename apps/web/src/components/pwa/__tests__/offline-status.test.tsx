@@ -8,6 +8,9 @@ const canvasApi = vi.hoisted(() => ({
   writeCanvasLayout: vi.fn(),
 }));
 vi.mock("@/lib/canvasApi", () => canvasApi);
+vi.mock("@/context/AuthContext", () => ({
+  useAuth: () => ({ isAuthenticated: true, isLoading: false }),
+}));
 
 import { OfflineStatus } from "../OfflineStatus";
 import { ServiceWorkerRegistrar } from "../ServiceWorkerRegistrar";

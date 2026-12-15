@@ -1,13 +1,19 @@
 "use client";
 
 import { useEffect } from "react";
+import { useAuth } from "@/context/AuthContext";
 
 /**
- * Registers the app-shell service worker when the browser supports it.
+ * Registers the app-shell service worker once the user is authenticated.
+ * Waiting for auth avoids a doomed unauthenticated attempt on /login and lets
+ * the effect retry after a client-side login while the root layout stays mounted.
  * Unsupported browsers and registration errors are safe no-ops.
  */
 export function ServiceWorkerRegistrar() {
+  const { isAuthenticated, isLoading } = useAuth();
+
   useEffect(() => {
+    if (isLoading || !isAuthenticated) return;
     if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) {
       return;
     }
@@ -49,7 +55,7 @@ export function ServiceWorkerRegistrar() {
         window.removeEventListener("load", register);
       }
     };
-  }, []);
+  }, [isAuthenticated, isLoading]);
 
   return null;
 }

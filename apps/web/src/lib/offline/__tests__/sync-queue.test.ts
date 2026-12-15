@@ -7,6 +7,7 @@ import {
   acknowledgeCanvasWrite,
   canvasWriteStorageKey,
   clearCanvasWriteConflict,
+  confirmCanvasWriteAcknowledged,
   discardPendingCanvasWrite,
   enqueueCanvasWrite,
   flushPendingCanvasWrites,
@@ -295,5 +296,39 @@ describe("conflict-safe offline canvas write queue", () => {
     });
     await clearCanvasWriteConflict(key);
     expect(await getPendingCanvasWrite(key)).toBeNull();
+  });
+
+  it("drops an older queued payload when a newer direct save is acknowledged", async () => {
+    const key = canvasWriteStorageKey("w1", "chat1", "conversation");
+    await enqueueCanvasWrite({
+      workspaceId: "w1",
+      chatId: "chat1",
+      kind: "conversation",
+      layout: layout(1),
+      baseRevision: 0,
+      operationId: "op-old",
+      now: 100,
+    });
+    await confirmCanvasWriteAcknowledged(key, layout(2), 5, 200);
+    expect(await getPendingCanvasWrite(key)).toBeNull();
+    expect(getOfflineStatus().pendingWrites).toBe(0);
+  });
+
+  it("keeps and rebases a payload queued after the acknowledged direct save started", async () => {
+    const key = canvasWriteStorageKey("w1", "chat1", "conversation");
+    await enqueueCanvasWrite({
+      workspaceId: "w1",
+      chatId: "chat1",
+      kind: "conversation",
+      layout: layout(3),
+      baseRevision: 0,
+      operationId: "op-new",
+      now: 300,
+    });
+    await confirmCanvasWriteAcknowledged(key, layout(2), 5, 200);
+    const remaining = await getPendingCanvasWrite(key);
+    expect(remaining?.layout).toEqual(layout(3));
+    expect(remaining?.baseRevision).toBe(5);
+    expect(remaining?.operationId).toBe("op-new");
   });
 });

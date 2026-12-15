@@ -12,7 +12,7 @@ import { SidebarToggleIcon } from "@/components/ui/sidebar-toggle-icon";
 import { OfflineStatus } from "@/components/pwa/OfflineStatus";
 import { cn } from "@/lib/utils";
 
-export type ViewMode = "chat" | "canvas" | "library" | "settings";
+export type ViewMode = "chat" | "canvas" | "library" | "settings" | "planner";
 
 export interface MainHeaderProps {
   viewMode?: ViewMode;
