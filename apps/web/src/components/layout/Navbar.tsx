@@ -6,3 +6,5 @@ export { SettingsHeader } from "./SettingsHeader";
 export type { SettingsHeaderProps } from "./SettingsHeader";
 export { ReviewHeader } from "./ReviewHeader";
 export type { ReviewHeaderProps } from "./ReviewHeader";
+export { PlannerHeader } from "./PlannerHeader";
+export type { PlannerHeaderProps } from "./PlannerHeader";

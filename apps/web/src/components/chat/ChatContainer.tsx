@@ -44,6 +44,7 @@ import { GraphCanvas } from "../canvas/GraphCanvas";
 import { CommandPalette } from "../canvas/CommandPalette";
 import { SettingsPage } from "../settings/SettingsPage";
 import { FileLibraryView } from "../library/FileLibraryView";
+import { StudyPlannerView } from "../planner/StudyPlannerView";
 import { SidePeekBranchSheet, SidePeekEntry } from "./SidePeekBranchSheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -66,6 +67,7 @@ import {
   ChatHeader,
   LibraryHeader,
   ReviewHeader,
+  PlannerHeader,
   SettingsHeader,
   ViewMode,
 } from "../layout/Navbar";
@@ -76,6 +78,7 @@ import {
   buildChatUrl,
   buildCanvasUrl,
   buildSettingsUrl,
+  buildPlannerUrl,
   buildNodeUrl,
   buildBranchUrl,
   buildReviewUrl,
@@ -101,6 +104,7 @@ import {
 } from "@/lib/workspaceApi";
 import { exportWorkspaceArchive } from "@/lib/exportUtils";
 import type { FlashcardGenerationConfig } from "@/lib/flashcardApi";
+import type { CodeChallenge } from "@/lib/challengeApi";
 
 interface ChatContainerProps {
   initialWorkspaceId?: string;
@@ -236,6 +240,12 @@ export function ChatContainer({
     () => new Set((decayAlerts ?? []).flatMap((alert) => alert.topicIds)),
     [decayAlerts],
   );
+
+  const handleOpenPlanner = useCallback(() => {
+    if (currentWorkspace) {
+      router.push(buildPlannerUrl(currentWorkspace.id));
+    }
+  }, [currentWorkspace, router]);
 
   // Notion-Style Side-Peek History Stack State
   const [sidePeekState, setSidePeekState] = useState<{
@@ -669,7 +679,8 @@ export function ChatContainer({
             !targetChatId &&
             viewMode !== "settings" &&
             viewMode !== "library" &&
-            viewMode !== "review"
+            viewMode !== "review" &&
+            viewMode !== "planner"
           ) {
             // Only replace URL when no chatId is in the path yet
             router.replace(buildWorkspaceUrl(ws.id), { scroll: false });
@@ -678,7 +689,8 @@ export function ChatContainer({
             targetChatId &&
             ws &&
             viewMode !== "settings" &&
-            viewMode !== "review"
+            viewMode !== "review" &&
+            viewMode !== "planner"
           ) {
             const url =
               viewMode === "canvas"
@@ -720,7 +732,9 @@ export function ChatContainer({
           ? "settings"
           : pathname.endsWith("/review")
             ? "review"
-            : "chat";
+            : pathname.endsWith("/planner")
+              ? "planner"
+              : "chat";
     setViewMode((prev) => (prev !== targetViewMode ? targetViewMode : prev));
 
     // 2. Sync chatId from path: /w/{workspaceId}/chat/{chatId}
@@ -1837,6 +1851,19 @@ export function ChatContainer({
     [handleSendBranchStream],
   );
 
+  const handleChallengeCreated = useCallback(
+    async (_challenge: CodeChallenge) => {
+      if (!currentWorkspace || !activeChatId) return;
+      const snapshot = await fetchGraphSnapshot(currentWorkspace.id, activeChatId);
+      if (!snapshot) return;
+      const saved = snapshotToTree(snapshot);
+      if (!saved) return;
+      persistedNodeIdsRef.current = new Set(Object.keys(saved.nodes));
+      loadTree(saved);
+    },
+    [currentWorkspace, activeChatId, loadTree],
+  );
+
   const startInitialLesson = useCallback(async () => {
     if (
       !currentWorkspace ||
@@ -2061,6 +2088,35 @@ export function ChatContainer({
     [switchBranch, handleOpenSidePeek],
   );
 
+  // Refresh the tree and select a node created by smart discovery/enrichment
+  const handleDiscoveryNodeCreated = useCallback(
+    async (nodeId: string) => {
+      const workspaceId = currentWorkspace?.id;
+      if (!workspaceId) {
+        switchBranch(nodeId);
+        return;
+      }
+      const rootId = tree?.rootNodeId ?? activeChatId ?? undefined;
+      const snapshot = await fetchGraphSnapshot(workspaceId, rootId);
+      if (snapshot) {
+        const loaded = snapshotToTree(snapshot);
+        if (loaded) {
+          persistedNodeIdsRef.current = new Set(Object.keys(loaded.nodes));
+          loadTree(loaded);
+        }
+      }
+      handleSelectTreeNode(nodeId);
+    },
+    [
+      currentWorkspace,
+      tree?.rootNodeId,
+      activeChatId,
+      loadTree,
+      handleSelectTreeNode,
+      switchBranch,
+    ]
+  );
+
   // Transition smoothly from Canvas view to Chat view focusing on a specific node
   const handleSwitchToChat = useCallback(
     (nodeId: string) => {
@@ -2214,6 +2270,7 @@ export function ChatContainer({
           <ChatSidebar
             isOpen={isSidebarOpen}
             onToggle={() => setIsSidebarOpen((prev) => !prev)}
+            workspaceId={currentWorkspace?.id}
             workspaceName={currentWorkspace?.name || "Main Workspace"}
             chats={chats.filter(
               (chat) => chat.id !== roadmap.view?.canvasAnchorChatId,
@@ -2231,6 +2288,8 @@ export function ChatContainer({
             onOpenReview={handleOpenReview}
             isReviewActive={viewMode === "review"}
             reviewDueCount={reviewSummary?.dueToday ?? 0}
+            onOpenPlanner={handleOpenPlanner}
+            isPlannerActive={viewMode === "planner"}
             onOpenFileLibrary={() => {
               if (currentWorkspace) {
                 router.push(buildLibraryUrl(currentWorkspace.id));
@@ -2258,6 +2317,11 @@ export function ChatContainer({
             <ReviewHeader
               dueToday={reviewSummary?.dueToday}
               overdue={reviewSummary?.overdue}
+              isSidebarOpen={isSidebarOpen}
+              onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
+            />
+          ) : viewMode === "planner" ? (
+            <PlannerHeader
               isSidebarOpen={isSidebarOpen}
               onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
             />
@@ -2352,7 +2416,7 @@ export function ChatContainer({
           roadmapMode ||
           waitingForRoadmap ||
           viewMode === "settings" ||
-          viewMode === "review" ? undefined : (
+          (viewMode === "review" || viewMode === "planner") ? undefined : (
             <RightSidebar
               isOpen={isRightSidebarOpen}
               onToggle={handleToggleRightSidebar}
@@ -2432,6 +2496,8 @@ export function ChatContainer({
               }
             }}
           />
+        ) : viewMode === "planner" ? (
+          <StudyPlannerView workspaceId={currentWorkspace?.id || ""} />
         ) : viewMode === "canvas" ? (
           /* 2D Spatial Mind Map & Knowledge Graph Canvas View */
           <div className="w-full h-full relative">
@@ -2443,6 +2509,7 @@ export function ChatContainer({
               loading={isLoadingChat}
               isStreaming={isStreaming}
               onSelectNode={handleSelectTreeNode}
+              onDiscoveryNodeCreated={handleDiscoveryNodeCreated}
               onDeleteBranch={(nodeId) =>
                 currentWorkspace && deleteBranch(nodeId, currentWorkspace.id)
               }
@@ -2592,6 +2659,10 @@ export function ChatContainer({
                             flashcardGenerationConfig={
                               flashcardGenerationConfig
                             }
+                            challengeGenerationConfig={
+                              flashcardGenerationConfig
+                            }
+                            onChallengeCreated={handleChallengeCreated}
                             message={{
                               ...node,
                               isStreaming: isLastAssistant,
@@ -2697,6 +2768,8 @@ export function ChatContainer({
           tree={tree}
           workspaceId={currentWorkspace?.id}
           flashcardGenerationConfig={flashcardGenerationConfig}
+          challengeGenerationConfig={flashcardGenerationConfig}
+          onChallengeCreated={handleChallengeCreated}
           historyStack={sidePeekStack}
           historyIndex={sidePeekIndex}
           isStreaming={isStreaming}

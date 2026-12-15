@@ -12,6 +12,7 @@ import {
   MessageSquare,
   Map,
   RotateCcw,
+  CalendarClock,
 } from "lucide-react";
 import { ChatItem } from "@/lib/workspaceApi";
 import { Button } from "@/components/ui/button";
@@ -24,12 +25,14 @@ import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import { SidebarToggleIcon } from "@/components/ui/sidebar-toggle-icon";
 import { useResizableSidebar } from "@/hooks/useResizableSidebar";
 import { UserMenu } from "@/components/layout/UserMenu";
+import { DigestBell } from "@/components/planner/DigestDrawer";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 
 interface ChatSidebarProps {
   isOpen: boolean;
   onToggle: () => void;
+  workspaceId?: string;
   workspaceName?: string;
   chats: ChatItem[];
   activeChatId: string | null;
@@ -46,6 +49,8 @@ interface ChatSidebarProps {
   onOpenReview?: () => void;
   isReviewActive?: boolean;
   reviewDueCount?: number;
+  onOpenPlanner?: () => void;
+  isPlannerActive?: boolean;
 }
 
 const DEFAULT_WIDTH = 300;
@@ -55,6 +60,7 @@ const MAX_WIDTH = 480;
 export function ChatSidebar({
   isOpen,
   onToggle,
+  workspaceId,
   workspaceName = "Main Workspace",
   chats,
   activeChatId,
@@ -71,6 +77,8 @@ export function ChatSidebar({
   isRoadmapActive = false,
   isReviewActive = false,
   reviewDueCount,
+  onOpenPlanner,
+  isPlannerActive = false,
 }: ChatSidebarProps) {
   const [deletingChatId, setDeletingChatId] = useState<string | null>(null);
   const [renamingChatId, setRenamingChatId] = useState<string | null>(null);
@@ -118,7 +126,7 @@ export function ChatSidebar({
 
   // Shared design-system thread list item
   const renderChatItem = (chat: ChatItem) => {
-    const isActive = !isLibraryActive && !isReviewActive && chat.id === activeChatId;
+    const isActive = !isLibraryActive && !isReviewActive && !isPlannerActive && chat.id === activeChatId;
     const isRenaming = renamingChatId === chat.id;
     const rawTitle = chat.title?.trim() || "New Chat";
     const formattedTitle = rawTitle.charAt(0).toUpperCase() + rawTitle.slice(1);
@@ -260,16 +268,19 @@ export function ChatSidebar({
             </span>
           </div>
 
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={onToggle}
-            className="text-foreground hover:text-foreground hover:bg-surface-hover transition-colors cursor-pointer shrink-0"
-            title={isOpen ? "Collapse sidebar (⌘B)" : "Expand sidebar (⌘B)"}
-            aria-label={isOpen ? "Collapse sidebar" : "Expand sidebar"}
-          >
-            <SidebarToggleIcon className="size-5" />
-          </Button>
+          <div className="flex items-center gap-1 shrink-0">
+            {workspaceId && <DigestBell workspaceId={workspaceId} />}
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={onToggle}
+              className="text-foreground hover:text-foreground hover:bg-surface-hover transition-colors cursor-pointer shrink-0"
+              title={isOpen ? "Collapse sidebar (⌘B)" : "Expand sidebar (⌘B)"}
+              aria-label={isOpen ? "Collapse sidebar" : "Expand sidebar"}
+            >
+              <SidebarToggleIcon className="size-5" />
+            </Button>
+          </div>
         </div>
 
         {/* Actions: New chat & Library */}
@@ -333,6 +344,19 @@ export function ChatSidebar({
               }
             >
               Review Today
+            </NavigationItem>
+          )}
+
+          {onOpenPlanner && (
+            <NavigationItem
+              onClick={onOpenPlanner}
+              icon={<CalendarClock />}
+              collapsed={!isOpen}
+              active={isPlannerActive}
+              title="Study Session Planner"
+              aria-label="Study Session Planner"
+            >
+              Study Planner
             </NavigationItem>
           )}
         </div>
