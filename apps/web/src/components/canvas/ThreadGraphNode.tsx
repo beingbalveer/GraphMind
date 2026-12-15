@@ -11,7 +11,7 @@ import { CanvasCard } from "./CanvasCard";
 import { isChallengeNode } from "@/lib/canvas/conversationProjection";
 import type { CanvasItem } from "@/lib/canvas/types";
 import type { ConversationThread } from "@/lib/threadUtils";
-import type { ConceptMasteryLevel } from "@graphmind/shared";
+import type { ConceptMasteryLevel, NodeHeatmapEntry } from "@graphmind/shared";
 
 // Retain old projection type exports while its compatibility facade is available.
 export type ZoomMode = "orb" | "capsule" | "detailed";
@@ -20,15 +20,15 @@ export interface ThreadNodeData extends Record<string, unknown> {
   thread: ConversationThread; zoomMode?: ZoomMode;
   onSelectThread?: (threadId: string) => void; onDeleteThread?: (threadId: string) => void;
   onTeachBackThread?: (nodeId: string) => void;
-  masteryInfo?: ThreadMasteryInfo; isHeatmapMode?: boolean;
+  masteryInfo?: ThreadMasteryInfo; isHeatmapMode?: boolean; heat?: NodeHeatmapEntry;
 }
 
-export function ConversationCanvasCard({ item, selected, streaming, onSelect, onDelete, onTeachBack, onEnrich, mastery,
+export function ConversationCanvasCard({ item, selected, streaming, onSelect, onDelete, onTeachBack, onEnrich, mastery, heat,
   dimmed = false, collapsed = false, hiddenCount = 0, onToggleCollapse }: {
   item: CanvasItem; selected: boolean; streaming: boolean;
   onSelect: (id: string) => void; onDelete?: (id: string) => void;
   onTeachBack?: (nodeId: string) => void; onEnrich?: (id: string) => void;
-  mastery?: ThreadMasteryInfo;
+  mastery?: ThreadMasteryInfo; heat?: NodeHeatmapEntry;
   dimmed?: boolean; collapsed?: boolean; hiddenCount?: number;
   onToggleCollapse?: (itemId: string) => void;
 }) {
@@ -45,7 +45,7 @@ export function ConversationCanvasCard({ item, selected, streaming, onSelect, on
   // Portalled confirmation events still bubble through the React node tree.
   return <div className="relative" data-canvas-node-wrapper={item.id} data-dimmed={dimmed ? "true" : undefined}
     data-collapsed={collapsed ? "true" : undefined} onClick={event => event.stopPropagation()}>
-    <CanvasCard item={item} selected={selected} streaming={streaming} onSelect={onSelect} dimmed={dimmed} />
+    <CanvasCard item={item} selected={selected} streaming={streaming} onSelect={onSelect} dimmed={dimmed} heat={heat} />
     {onToggleCollapse && <div className="nodrag absolute left-1 top-1" onClick={event => event.stopPropagation()}>
       <Button variant="ghost" size="iconSm" aria-expanded={!collapsed}
         aria-label={collapsed ? `Expand ${title}` : `Collapse ${title}`}
@@ -99,7 +99,8 @@ export const ThreadGraphNode = memo(function ThreadGraphNode({ data, targetPosit
     <ConversationCanvasCard item={item} selected={thread.isActive} streaming={Boolean(thread.isStreaming)}
       onSelect={id => data.onSelectThread?.(id)} onDelete={data.onDeleteThread}
       onTeachBack={data.onTeachBackThread}
-      mastery={data.isHeatmapMode ? data.masteryInfo : undefined} />
+      mastery={data.isHeatmapMode ? data.masteryInfo : undefined}
+      heat={data.heat} />
     <Handle type="source" position={sourcePosition} className="!size-1 !bg-canvas-connector" />
   </div>;
 });

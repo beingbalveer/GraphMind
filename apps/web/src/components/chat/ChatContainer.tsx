@@ -2777,6 +2777,15 @@ export function ChatContainer({
                 handleOpenSidePeek(nodeId, text || undefined);
               }}
               onSwitchToChat={handleSwitchToChat}
+              onStartTopic={async (prompt) => {
+                if (isStreaming) {
+                  throw new Error(
+                    "Wait for the current response to finish before starting a new topic."
+                  );
+                }
+                setViewMode("chat");
+                await handleSendMessage(prompt);
+              }}
               onRetry={retryCurrentLesson}
               onFitViewRef={fitViewRef}
               onCenterActiveRef={centerActiveRef}
