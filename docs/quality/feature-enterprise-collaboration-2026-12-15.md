@@ -11,8 +11,8 @@ Issue: BD-125. Branch: `agent/coder/bd-125` (targets `stage`).
 - `apps/api/src/models/collaboration.py` — `collab_documents` (compacted per-room
   snapshot), `collab_ops` (deduped persistent op log), `branch_merge_resolutions`
   (canonical sibling order + provenance).
-- `apps/api/alembic/versions/20261215_0010_add_collaboration.py` — additive,
-  linear migration chained after `20261016_0009` (single Alembic head).
+- `apps/api/alembic/versions/20261215_0011_add_collaboration.py` — additive,
+  linear migration chained after the latest stage head `20261215_0010` (single Alembic head).
 - `apps/api/src/services/collab_service.py` — room-scoped persistence, server
   side actor attribution, validation/size limits, idempotent op application,
   safe compaction, workspace role authorization, chat-root validation.
@@ -118,6 +118,14 @@ ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/grap
 (The full run used a fresh isolated `graphmind_bd125_test` database to avoid
 cross-process interference on the shared local test database.)
 
+Before handoff, `origin/stage` had advanced with BD-109 (teach-back mode). It was
+merged into the task branch; the collaboration migration was re-chained as
+`20261215_0011` after BD-109's `20261215_0010` to keep one linear Alembic head,
+and the stage migration test's head assertion was updated accordingly. Post-merge
+targeted verification passed: collaboration + canvas/layout/workspace/RBAC/
+branch-integrity + teach-back backend suites (`47 passed`) and frontend
+collaboration + canvas suites (`27 passed`), plus `tsc --noEmit`.
+
 ```bash
 /Users/balveerd/Projects/AI/GraphMind/.venv/bin/ruff check <changed backend files>
 # All checks passed!
@@ -130,12 +138,14 @@ files (`apps/api/tests/test_branch_integrity.py`,
 ```bash
 ENVIRONMENT=test PYTHONPATH=apps/api/src:packages/ai-core/src \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m alembic heads
-# 20261215_0010 (head)
+# 20261215_0011 (head)
 ```
 Migration round-trip against `graphmind_bd125_migration_test` (phase-4 base
-schema seeded, stamped `20261016_0009`): `alembic upgrade head` created
-`collab_documents`, `collab_ops`, `branch_merge_resolutions`; `alembic downgrade
-20261016_0009` then `alembic upgrade head` completed cleanly.
+schema seeded): `alembic upgrade head` created
+`collab_documents`, `collab_ops`, `branch_merge_resolutions`; downgrade to the
+previous revision then `alembic upgrade head` completed cleanly. After merging
+`origin/stage` (BD-109 teach-back migration), the collaboration migration was
+re-chained to revision `20261215_0011` with `down_revision = 20261215_0010`.
 
 ```bash
 pnpm --filter @graphmind/web exec vitest run \
