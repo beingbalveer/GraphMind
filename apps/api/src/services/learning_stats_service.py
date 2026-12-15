@@ -186,11 +186,14 @@ class LearningStatsService:
         workspace_id: str,
         user_id: str,
         today: date,
+        *,
+        persist: bool = False,
     ) -> StreakStatus:
         qualifying = await LearningStatsService._qualifying_dates(db, workspace_id, user_id)
         frozen = await LearningStatsService._frozen_dates(db, workspace_id, user_id)
         effective = qualifying | frozen
         yesterday = today - timedelta(days=1)
+        day_before_yesterday = yesterday - timedelta(days=1)
 
         longest = _longest_continuous_streak(qualifying, frozen)
 
@@ -213,20 +216,26 @@ class LearningStatsService:
         freeze_used_this_week = any(
             _iso_week_key(day) == _iso_week_key(today) for day in frozen
         )
+        # A freeze only protects a missed day that continues an existing streak:
+        # the day before the missed yesterday must itself be qualifying or frozen.
         can_use_freeze = (
             yesterday not in qualifying
             and yesterday not in frozen
+            and day_before_yesterday in effective
             and not any(
                 _iso_week_key(day) == _iso_week_key(yesterday) for day in frozen
             )
         )
 
-        row = await LearningStatsService._get_or_create_streak_row(db, workspace_id, user_id)
-        row.current_streak = current
-        row.longest_streak = longest
-        row.last_qualifying_date = last_qualifying
-        row.last_freeze_week = _iso_week_key(last_freeze) if last_freeze else None
-        await db.flush()
+        if persist:
+            row = await LearningStatsService._get_or_create_streak_row(
+                db, workspace_id, user_id
+            )
+            row.current_streak = current
+            row.longest_streak = longest
+            row.last_qualifying_date = last_qualifying
+            row.last_freeze_week = _iso_week_key(last_freeze) if last_freeze else None
+            await db.flush()
 
         return StreakStatus(
             current=current,
@@ -288,6 +297,10 @@ class LearningStatsService:
         clock = _as_utc(now or utc_now())
         subject = data.subject_id.strip() if data.subject_id and data.subject_id.strip() else None
 
+        if data.event_type == "flashcard_reviewed":
+            raise LearningStatsValidationError(
+                "flashcard_reviewed is recorded through the flashcard review endpoint"
+            )
         if data.event_type == "node_explored":
             if not subject:
                 raise LearningStatsValidationError("node_explored requires a subjectId")
@@ -299,15 +312,6 @@ class LearningStatsService:
                 raise LearningStatsNotFoundError(
                     f"Node '{subject}' not found in workspace '{workspace_id}'"
                 )
-        elif data.event_type == "flashcard_reviewed" and subject:
-            card_stmt = select(FlashcardModel.id).where(
-                FlashcardModel.id == subject,
-                FlashcardModel.workspace_id == workspace_id,
-            )
-            if (await db.execute(card_stmt)).scalar_one_or_none() is None:
-                raise LearningStatsNotFoundError(
-                    f"Flashcard '{subject}' not found in workspace '{workspace_id}'"
-                )
 
         event = await cls._create_or_get_activity_event(
             db,
@@ -318,7 +322,9 @@ class LearningStatsService:
             metadata=data.metadata or {},
             now=clock,
         )
-        await cls._compute_streak_status(db, workspace_id, user_id, clock.date())
+        await cls._compute_streak_status(
+            db, workspace_id, user_id, clock.date(), persist=True
+        )
         return _activity_response(event)
 
     @classmethod
@@ -332,11 +338,12 @@ class LearningStatsService:
         now: Optional[datetime] = None,
     ) -> FlashcardReviewResponse:
         clock = _as_utc(now or utc_now())
-        card_stmt = select(FlashcardModel.id).where(
+        card_stmt = select(FlashcardModel.created_at).where(
             FlashcardModel.id == flashcard_id,
             FlashcardModel.workspace_id == workspace_id,
         )
-        if (await db.execute(card_stmt)).scalar_one_or_none() is None:
+        card_created_at = (await db.execute(card_stmt)).scalar_one_or_none()
+        if card_created_at is None:
             raise LearningStatsNotFoundError(
                 f"Flashcard '{flashcard_id}' not found in workspace '{workspace_id}'"
             )
@@ -347,6 +354,8 @@ class LearningStatsService:
             FlashcardReviewState.flashcard_id == flashcard_id,
         )
         state = (await db.execute(state_stmt)).scalar_one_or_none()
+        effective_due = _as_utc(state.due_at if state is not None else card_created_at)
+        was_due = effective_due <= clock
         if state is None:
             state = FlashcardReviewState(
                 workspace_id=workspace_id,
@@ -384,16 +393,21 @@ class LearningStatsService:
         state.updated_at = clock
         await db.flush()
 
-        await cls._create_or_get_activity_event(
-            db,
-            workspace_id=workspace_id,
-            user_id=user_id,
-            event_type="flashcard_reviewed",
-            subject_id=flashcard_id,
-            metadata={"rating": data.rating},
-            now=clock,
+        # Early reviews still update the schedule but only due reviews count as
+        # a meaningful learning action for the dashboard and streak.
+        if was_due:
+            await cls._create_or_get_activity_event(
+                db,
+                workspace_id=workspace_id,
+                user_id=user_id,
+                event_type="flashcard_reviewed",
+                subject_id=flashcard_id,
+                metadata={"rating": data.rating},
+                now=clock,
+            )
+        await cls._compute_streak_status(
+            db, workspace_id, user_id, clock.date(), persist=True
         )
-        await cls._compute_streak_status(db, workspace_id, user_id, clock.date())
         return _review_response(state)
 
     @classmethod
@@ -414,13 +428,19 @@ class LearningStatsService:
                 "Streak freezes can only protect a past UTC day"
             )
 
-        qualifying_stmt = select(LearningActivityEvent.id).where(
-            LearningActivityEvent.workspace_id == workspace_id,
-            LearningActivityEvent.user_id == user_id,
-            LearningActivityEvent.activity_date == target,
-        ).limit(1)
-        if (await db.execute(qualifying_stmt)).scalar_one_or_none() is not None:
+        qualifying = await cls._qualifying_dates(db, workspace_id, user_id)
+        frozen = await cls._frozen_dates(db, workspace_id, user_id)
+
+        if target in qualifying:
             raise LearningStatsConflictError("That day already counts toward your streak")
+        if target in frozen:
+            raise LearningStatsConflictError("That day is already protected by a streak freeze")
+
+        day_before_target = target - timedelta(days=1)
+        if day_before_target not in (qualifying | frozen):
+            raise LearningStatsConflictError(
+                "A streak freeze can only protect a missed day that extends an existing streak"
+            )
 
         iso_week = _iso_week_key(target)
         freeze_stmt = select(StreakFreeze.id).where(
@@ -443,10 +463,6 @@ class LearningStatsService:
         db.add(freeze)
         await db.flush()
 
-        row = await cls._get_or_create_streak_row(db, workspace_id, user_id)
-        row.last_freeze_week = iso_week
-        await db.flush()
-
         logger.info(
             "Streak freeze used",
             workspace_id=workspace_id,
@@ -456,7 +472,9 @@ class LearningStatsService:
         # Recompute state after the freeze is visible to the date queries.
         # The row object is not expired; share the same session so the new
         # freeze row is included in the follow-up SELECT.
-        return await cls._compute_streak_status(db, workspace_id, user_id, today)
+        return await cls._compute_streak_status(
+            db, workspace_id, user_id, today, persist=True
+        )
 
     @classmethod
     async def get_dashboard(
@@ -493,6 +511,8 @@ class LearningStatsService:
                 if event.event_type == "flashcard_reviewed"
             }
         )
+        # NodeModel has no per-user author column, so questions asked is a
+        # workspace-wide count of user-role nodes created today (UTC).
         questions_stmt = select(func.count(NodeModel.id)).where(
             NodeModel.workspace_id == workspace_id,
             NodeModel.role == "user",

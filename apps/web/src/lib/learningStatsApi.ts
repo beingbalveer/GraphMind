@@ -7,10 +7,7 @@
 
 import { apiClient } from "./apiClient";
 
-export type LearningActivityType =
-  | "node_explored"
-  | "flashcard_reviewed"
-  | "quiz_completed";
+export type LearningActivityType = "node_explored" | "quiz_completed";
 
 export type FlashcardRating = "got_it" | "almost" | "review_again";
 export type StreakState = "active" | "at_risk" | "frozen" | "broken";

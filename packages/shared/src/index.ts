@@ -159,6 +159,72 @@ export interface ConceptUpdateInput {
   metadata?: Record<string, unknown>;
 }
 
+/**
+ * Phase 7 Mastery Heatmap & "Rabbit Hole" Depth Tracker
+ */
+
+export type HeatTemperature = 'cold' | 'cool' | 'warm' | 'hot';
+export type ExplorationDepth = 'surface' | 'moderate' | 'deep' | 'mastered';
+
+export interface HeatmapThresholds {
+  coldMax: number;
+  coolMax: number;
+  warmMax: number;
+  surfaceMaxQuestions: number;
+  moderateMinQuestions: number;
+  deepMinQuestions: number;
+  moderateMinBranches: number;
+  deepMinBranches: number;
+}
+
+export interface HeatmapScaleBand {
+  temperature: HeatTemperature;
+  label: string;
+  minScore: number;
+  maxScore?: number | null;
+  description: string;
+}
+
+export interface HeatmapDepthLevel {
+  depth: ExplorationDepth;
+  label: string;
+  description: string;
+}
+
+export interface HeatmapLegend {
+  scale: HeatmapScaleBand[];
+  depthLevels: HeatmapDepthLevel[];
+  thresholds: HeatmapThresholds;
+}
+
+export interface NodeHeatmapEntry {
+  nodeId: string;
+  temperature: HeatTemperature;
+  heatScore: number;
+  depth: ExplorationDepth;
+  questionsAsked: number;
+  branchCount: number;
+  conceptIds: string[];
+  conceptNames: string[];
+  masteryLevel?: ConceptMasteryLevel | null;
+  confidenceScore: number;
+  quizCompleted: boolean;
+  quizAccuracy?: number | null;
+  spacedRepetitionPresent: boolean;
+  spacedRepetitionPassed: boolean;
+  lastInteractionAt?: string | null;
+  depthSignals: string[];
+  heatRationale: string;
+}
+
+export interface WorkspaceMasteryHeatmap {
+  workspaceId: string;
+  generatedAt: string;
+  stalenessDays: number;
+  nodes: Record<string, NodeHeatmapEntry>;
+  legend: HeatmapLegend;
+}
+
 export type KnowledgeGapSeverity = 'high' | 'medium' | 'low';
 export type KnowledgeGapStatus =
   | 'missing'
@@ -176,6 +242,11 @@ export interface KnowledgeGap {
   rationale: string;
   suggestedAction: string;
   foundationalImportance: string;
+  prerequisiteIds?: string[];
+  explorationDepth?: ExplorationDepth;
+  priorityScore?: number;
+  priorityRank?: number;
+  priorityFactors?: string[];
 }
 
 export interface GapAnalysisResponse {
@@ -266,6 +337,146 @@ export interface FlashcardGenerateInput {
 export interface FlashcardUpdateInput {
   question?: string;
   answer?: string;
+}
+
+/**
+ * Active Learning Modes (Analogy Builder, Concept Comparison Challenge)
+ */
+
+export type AnalogyVote = 'resonated' | 'not_resonated';
+
+export interface AnalogyGenerationConfig {
+  provider?: string;
+  model?: string;
+  apiKey?: string;
+  baseUrl?: string;
+}
+
+/**
+ * Feynman Mode ("Teach It Back") Domain Types
+ */
+
+export type TeachBackVerdict = 'adequate' | 'needs_revision';
+export type TeachBackSessionStatus = 'active' | 'completed';
+
+export interface TeachBackJargonTerm {
+  term: string;
+  explanation: string;
+}
+
+export interface TeachBackEvaluationPayload {
+  verdict: TeachBackVerdict;
+  strengths: string[];
+  jargonTerms: TeachBackJargonTerm[];
+  gaps: string[];
+  probingQuestions: string[];
+  summary: string;
+}
+
+export interface TeachBackEvaluation {
+  id: string;
+  sessionId: string;
+  revision: number;
+  explanation: string;
+  evaluation: TeachBackEvaluationPayload;
+  adequate: boolean;
+  provider?: string | null;
+  model?: string | null;
+  createdAt: string;
+}
+
+export interface TeachBackSession {
+  id: string;
+  workspaceId: string;
+  nodeId: string;
+  status: TeachBackSessionStatus;
+  completedAt?: string | null;
+  completedByEvaluationId?: string | null;
+  evaluations: TeachBackEvaluation[];
+  latestEvaluation?: TeachBackEvaluation | null;
+  canComplete: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TeachBackEvaluationInput {
+  explanation: string;
+  provider?: string;
+  model?: string;
+  apiKey?: string;
+  baseUrl?: string;
+}
+
+export interface AnalogyItem {
+  id: string;
+  background: string;
+  title: string;
+  text: string;
+  explanation?: string | null;
+  vote?: AnalogyVote | null;
+}
+
+export interface AnalogySet {
+  nodeId: string;
+  generationId?: string | null;
+  analogies: AnalogyItem[];
+  createdAt?: string | null;
+}
+
+export interface ComparisonDimension {
+  label: string;
+  conceptA: string;
+  conceptB: string;
+}
+
+export interface ComparisonExercise {
+  id: string;
+  prompt: string;
+  hint?: string | null;
+}
+
+export interface ComparisonAttemptResult {
+  exerciseId: string;
+  submitted: string;
+  correct: boolean;
+  correctAnswers: string[];
+  explanation: string;
+}
+
+export interface ComparisonAttempt {
+  id: string;
+  comparisonId: string;
+  clientAttemptId: string;
+  attemptNumber: number;
+  answers: Record<string, string>;
+  results: ComparisonAttemptResult[];
+  correctCount: number;
+  totalCount: number;
+  createdAt: string;
+}
+
+export interface Comparison {
+  id: string;
+  workspaceId: string;
+  nodeAId: string;
+  nodeBId: string;
+  conceptA: string;
+  conceptB: string;
+  summary: string;
+  dimensions: ComparisonDimension[];
+  exercises: ComparisonExercise[];
+  createdAt: string;
+  latestAttempt?: ComparisonAttempt | null;
+}
+
+export interface ComparisonGenerateInput extends AnalogyGenerationConfig {
+  nodeAId: string;
+  nodeBId: string;
+}
+
+export interface ComparisonAttemptInput {
+  attemptId: string;
+  answers: Record<string, string>;
 }
 
 export * from './tree-utils';

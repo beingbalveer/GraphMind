@@ -12,7 +12,7 @@ from database import get_engine, get_session_factory
 from httpx import ASGITransport, AsyncClient
 from main import app
 from models.flashcard import FlashcardModel
-from models.learning_stats import FlashcardReviewState, LearningStreak
+from models.learning_stats import FlashcardReviewState, LearningStreak, StreakFreeze
 from models.user import User, WorkspaceMember
 from models.workspace import ConceptModel, NodeModel, Workspace
 from schemas.learning_stats import (
@@ -33,7 +33,7 @@ MIGRATION_PATH = (
     Path(__file__).parents[1]
     / "alembic"
     / "versions"
-    / "20261215_0010_add_learning_stats.py"
+    / "20261215_0014_add_learning_stats.py"
 )
 OWNED_TABLES = (
     "learning_stats_activity_events",
@@ -179,6 +179,12 @@ async def test_learning_stats_dashboard_and_idempotent_activity_flow() -> None:
             assert initial_data["dueReviews"] == {"due": 1, "overdue": 0}
             assert len(initial_data["consistency"]["weeks"]) == 12
             assert initial_data["consistency"]["totalActiveDays"] == 0
+
+            direct_review = await client.post(
+                f"/api/v1/workspaces/{ws_id}/learning-stats/activity",
+                json={"eventType": "flashcard_reviewed", "subjectId": card_id},
+            )
+            assert direct_review.status_code == 422
 
             explore_payload = {
                 "eventType": "node_explored",
@@ -354,6 +360,227 @@ async def test_streak_states_and_weekly_freeze() -> None:
         assert dashboard.streak.current == 3
         assert dashboard.streak.longest == 3
         assert dashboard.streak.freeze_used_this_week is True
+
+
+@pytest.mark.asyncio
+async def test_streak_freeze_requires_protective_adjacent_streak() -> None:
+    session_factory = get_session_factory()
+    async with session_factory() as session:
+        user, workspace = await _make_user_and_workspace(session, "freeze_guard")
+        node = await _make_node(session, workspace.id, role="assistant")
+        await session.commit()
+
+        dec15 = datetime(2026, 12, 15, 9, 0, tzinfo=timezone.utc)
+        payload = LearningActivityCreate(event_type="node_explored", subject_id=node.id)
+
+        # Fresh/empty user: there is no streak to protect, so no freeze is offered.
+        fresh = await LearningStatsService.get_dashboard(
+            session, workspace.id, user.id, now=dec15
+        )
+        assert fresh.streak.state == "broken"
+        assert fresh.streak.can_use_freeze is False
+        assert fresh.streak.freeze_target_date is None
+        with pytest.raises(LearningStatsConflictError):
+            await LearningStatsService.use_streak_freeze(
+                session, workspace.id, user.id, now=dec15
+            )
+        freeze_rows = (
+            await session.execute(
+                select(StreakFreeze).where(StreakFreeze.workspace_id == workspace.id)
+            )
+        ).scalars().all()
+        assert freeze_rows == []
+        after_reject = await LearningStatsService.get_dashboard(
+            session, workspace.id, user.id, now=dec15
+        )
+        assert after_reject.streak.current == 0
+        assert after_reject.streak.freeze_used_this_week is False
+        assert after_reject.streak.state == "broken"
+
+        # Long-broken streak: last activity Dec 11, so Dec 13/14 cannot be bridged.
+        dec10 = datetime(2026, 12, 10, 9, 0, tzinfo=timezone.utc)
+        dec11 = datetime(2026, 12, 11, 9, 0, tzinfo=timezone.utc)
+        dec14 = datetime(2026, 12, 14, 9, 0, tzinfo=timezone.utc)
+        await LearningStatsService.record_activity(
+            session, workspace.id, user.id, payload, now=dec10
+        )
+        await LearningStatsService.record_activity(
+            session, workspace.id, user.id, payload, now=dec11
+        )
+        await session.commit()
+
+        broken = await LearningStatsService.get_dashboard(
+            session, workspace.id, user.id, now=dec15
+        )
+        assert broken.streak.state == "broken"
+        assert broken.streak.current == 0
+        assert broken.streak.longest == 2
+        assert broken.streak.can_use_freeze is False
+        assert broken.streak.freeze_target_date is None
+        with pytest.raises(LearningStatsConflictError):
+            await LearningStatsService.use_streak_freeze(
+                session, workspace.id, user.id, now=dec15
+            )
+        with pytest.raises(LearningStatsConflictError):
+            await LearningStatsService.use_streak_freeze(
+                session,
+                workspace.id,
+                user.id,
+                StreakFreezeCreate(date=dec14.date()),
+                now=dec15,
+            )
+        freeze_rows = (
+            await session.execute(
+                select(StreakFreeze).where(StreakFreeze.workspace_id == workspace.id)
+            )
+        ).scalars().all()
+        assert freeze_rows == []
+
+
+@pytest.mark.asyncio
+async def test_streak_freeze_rejects_explicit_non_adjacent_past_date() -> None:
+    session_factory = get_session_factory()
+    async with session_factory() as session:
+        user, workspace = await _make_user_and_workspace(session, "freeze_date")
+        node = await _make_node(session, workspace.id, role="assistant")
+        await session.commit()
+
+        dec12 = datetime(2026, 12, 12, 9, 0, tzinfo=timezone.utc)
+        dec13 = datetime(2026, 12, 13, 9, 0, tzinfo=timezone.utc)
+        dec15 = datetime(2026, 12, 15, 9, 0, tzinfo=timezone.utc)
+        payload = LearningActivityCreate(event_type="node_explored", subject_id=node.id)
+        await LearningStatsService.record_activity(
+            session, workspace.id, user.id, payload, now=dec12
+        )
+        await LearningStatsService.record_activity(
+            session, workspace.id, user.id, payload, now=dec13
+        )
+        await session.commit()
+
+        # Dec 11 is missed but Dec 10 is not qualifying/frozen, so it is not protective.
+        with pytest.raises(LearningStatsConflictError):
+            await LearningStatsService.use_streak_freeze(
+                session,
+                workspace.id,
+                user.id,
+                StreakFreezeCreate(date=datetime(2026, 12, 11, tzinfo=timezone.utc).date()),
+                now=dec15,
+            )
+        # Dec 17 is in the future.
+        with pytest.raises(LearningStatsValidationError):
+            await LearningStatsService.use_streak_freeze(
+                session,
+                workspace.id,
+                user.id,
+                StreakFreezeCreate(date=datetime(2026, 12, 17, tzinfo=timezone.utc).date()),
+                now=dec15,
+            )
+        freeze_rows = (
+            await session.execute(
+                select(StreakFreeze).where(StreakFreeze.workspace_id == workspace.id)
+            )
+        ).scalars().all()
+        assert freeze_rows == []
+
+        # Dec 14 is missed and Dec 13 qualifies, so the freeze is protective.
+        dashboard = await LearningStatsService.get_dashboard(
+            session, workspace.id, user.id, now=dec15
+        )
+        assert dashboard.streak.can_use_freeze is True
+        assert dashboard.streak.freeze_target_date.isoformat() == "2026-12-14"
+        frozen = await LearningStatsService.use_streak_freeze(
+            session, workspace.id, user.id, now=dec15
+        )
+        assert frozen.state == "frozen"
+        assert frozen.current == 2
+
+
+@pytest.mark.asyncio
+async def test_flashcard_review_only_qualifies_when_card_is_due() -> None:
+    session_factory = get_session_factory()
+    async with session_factory() as session:
+        user, workspace = await _make_user_and_workspace(session, "due_review")
+        node = await _make_node(session, workspace.id, role="assistant")
+        dec10 = datetime(2026, 12, 10, 9, 0, tzinfo=timezone.utc)
+        card_one = await _make_flashcard(
+            session,
+            workspace.id,
+            node.id,
+            created_at=datetime(2026, 12, 5, 9, 0, tzinfo=timezone.utc),
+        )
+        card_two = await _make_flashcard(
+            session,
+            workspace.id,
+            node.id,
+            created_at=datetime(2026, 12, 12, 9, 0, tzinfo=timezone.utc),
+        )
+        await session.commit()
+
+        first = await LearningStatsService.record_flashcard_review(
+            session,
+            workspace.id,
+            user.id,
+            card_one.id,
+            FlashcardReviewCreate(rating="got_it"),
+            now=dec10,
+        )
+        assert first.interval_days == 3
+        await session.commit()
+        despite_early = await LearningStatsService.get_dashboard(
+            session, workspace.id, user.id, now=dec10
+        )
+        assert despite_early.today.flashcards_reviewed == 1
+        assert despite_early.streak.state == "active"
+        assert despite_early.streak.current == 1
+
+        # Dec 11: card_one is not due until Dec 13, so this review must not qualify.
+        dec11 = datetime(2026, 12, 11, 9, 0, tzinfo=timezone.utc)
+        early = await LearningStatsService.record_flashcard_review(
+            session,
+            workspace.id,
+            user.id,
+            card_one.id,
+            FlashcardReviewCreate(rating="got_it"),
+            now=dec11,
+        )
+        assert early.review_count == 2
+        assert early.due_at > dec11
+        await session.commit()
+        dashboard_early = await LearningStatsService.get_dashboard(
+            session, workspace.id, user.id, now=dec11
+        )
+        assert dashboard_early.today.flashcards_reviewed == 0
+        assert dashboard_early.today.total_actions == 0
+        assert dashboard_early.today.is_active is False
+        assert dashboard_early.streak.state == "at_risk"
+        assert dashboard_early.streak.current == 1
+        cell_early = {
+            day.date: day
+            for week in dashboard_early.consistency.weeks
+            for day in week.days
+        }[dec11.date()]
+        assert cell_early.count == 0
+
+        # Dec 13: card_two was created Dec 12 and is unreviewed, so it is due and qualifies.
+        dec13 = datetime(2026, 12, 13, 9, 0, tzinfo=timezone.utc)
+        due = await LearningStatsService.record_flashcard_review(
+            session,
+            workspace.id,
+            user.id,
+            card_two.id,
+            FlashcardReviewCreate(rating="got_it"),
+            now=dec13,
+        )
+        assert due.review_count == 1
+        await session.commit()
+        dashboard_due = await LearningStatsService.get_dashboard(
+            session, workspace.id, user.id, now=dec13
+        )
+        assert dashboard_due.today.flashcards_reviewed == 1
+        assert dashboard_due.today.total_actions == 1
+        assert dashboard_due.today.is_active is True
+        assert dashboard_due.streak.state == "active"
+        assert dashboard_due.streak.current == 1
 
 
 @pytest.mark.asyncio
@@ -703,6 +930,24 @@ async def test_learning_stats_endpoint_rbac_and_errors() -> None:
             )
             assert missing_card.status_code == 404
 
+            # A fresh workspace user has no streak to protect, so freezing is rejected.
+            unprotected_freeze = await owner.post(
+                f"/api/v1/workspaces/{ws_id}/learning-stats/streak/freeze",
+                json={"date": "2026-12-14"},
+            )
+            assert unprotected_freeze.status_code == 409
+
+        with patch(
+            "services.learning_stats_service.utc_now",
+            return_value=datetime(2026, 12, 13, 12, 0, tzinfo=timezone.utc),
+        ):
+            seed_activity = await owner.post(
+                f"/api/v1/workspaces/{ws_id}/learning-stats/activity",
+                json={"eventType": "node_explored", "subjectId": node_id},
+            )
+            assert seed_activity.status_code == 201
+
+        with patch("services.learning_stats_service.utc_now", return_value=fixed_clock):
             freeze = await owner.post(
                 f"/api/v1/workspaces/{ws_id}/learning-stats/streak/freeze",
                 json={"date": "2026-12-14"},
@@ -725,8 +970,8 @@ def _load_migration() -> Any:
 
 def test_learning_stats_migration_links_to_linear_head() -> None:
     migration = _load_migration()
-    assert migration.revision == "20261215_0010"
-    assert migration.down_revision == "20261016_0009"
+    assert migration.revision == "20261215_0014"
+    assert migration.down_revision == "20261215_0013"
 
 
 async def _run_migration(connection: AsyncConnection, direction: str) -> None:

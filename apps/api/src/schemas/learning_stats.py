@@ -5,7 +5,7 @@ from typing import Any, Dict, List, Literal, Optional
 from pydantic import Field
 from schemas.workspace import BaseSchema
 
-LearningActivityType = Literal["node_explored", "flashcard_reviewed", "quiz_completed"]
+LearningActivityType = Literal["node_explored", "quiz_completed"]
 FlashcardRating = Literal["got_it", "almost", "review_again"]
 StreakState = Literal["active", "at_risk", "frozen", "broken"]
 
