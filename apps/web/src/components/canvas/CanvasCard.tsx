@@ -2,8 +2,37 @@
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { Check, ChevronDown, ChevronRight, Code2, Lock } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Circle,
+  Code2,
+  Layers,
+  Lock,
+  Microscope,
+  Trophy,
+  type LucideIcon,
+} from "lucide-react";
 import type { CanvasItem } from "@/lib/canvas/types";
+import type { ExplorationDepth, NodeHeatmapEntry } from "@graphmind/shared";
+import {
+  DEPTH_LABELS,
+  HEAT_CARD_CLASSES,
+  HEAT_TEXT_CLASSES,
+} from "./masteryHeatmap";
+
+const DEPTH_ICONS: Record<ExplorationDepth, LucideIcon> = {
+  surface: Circle,
+  moderate: Layers,
+  deep: Microscope,
+  mastered: Trophy,
+};
+
+type CardHeatInfo = Pick<
+  NodeHeatmapEntry,
+  "temperature" | "depth" | "heatRationale" | "depthSignals"
+>;
 
 interface CanvasCardProps {
   item: CanvasItem;
@@ -15,6 +44,7 @@ interface CanvasCardProps {
   completed?: boolean;
   locked?: boolean;
   lockedLabel?: string;
+  heat?: CardHeatInfo;
 }
 
 /** One accessible selection surface shared by conversation and curriculum nodes. */
@@ -28,8 +58,14 @@ export function CanvasCard({
   completed,
   locked = false,
   lockedLabel,
+  heat,
 }: CanvasCardProps) {
   const normalizedTitle = item.title.replace(/\s+/g, " ").trim();
+  const depthLabel = heat ? DEPTH_LABELS[heat.depth] : undefined;
+  const DepthIcon = heat ? DEPTH_ICONS[heat.depth] : undefined;
+  const heatDescription = heat
+    ? `Exploration depth: ${depthLabel}. ${heat.heatRationale}`
+    : undefined;
   const isChallenge = item.kind === "challenge";
   const baseLabel = isChallenge
     ? `Code challenge: ${item.summary || item.title}`.replace(/\s+/g, " ").trim()
@@ -37,25 +73,26 @@ export function CanvasCard({
   const lockDescription = locked
     ? (lockedLabel ?? "Locked. Complete prerequisites first.")
     : undefined;
+  const description = [item.summary, lockDescription, heatDescription]
+    .filter(Boolean)
+    .join(" ");
+  const compactTitle =
+    locked && item.summary
+      ? `${item.summary} — ${lockDescription}`
+      : (item.summary ?? lockDescription);
   return (
     <Button
       variant="ghost"
       aria-label={locked ? `${baseLabel} — ${lockDescription}` : baseLabel}
       aria-pressed={selected}
-      aria-description={
-        locked && item.summary
-          ? `${item.summary} ${lockDescription}`
-          : (lockDescription ?? item.summary)
-      }
+      aria-description={description || undefined}
       title={
-        compact
-          ? locked && item.summary
-            ? `${item.summary} — ${lockDescription}`
-            : (item.summary ?? lockDescription)
-          : undefined
+        heatDescription ?? (compact ? (compactTitle ?? undefined) : undefined)
       }
       aria-expanded={expanded}
       data-locked={locked ? "true" : undefined}
+      data-heat-temperature={heat?.temperature}
+      data-exploration-depth={heat?.depth}
       onClick={(event) => {
         event.stopPropagation();
         onSelect(item.selectionId);
@@ -71,11 +108,15 @@ export function CanvasCard({
           : item.lane === "spine"
             ? "bg-canvas-milestone"
             : "bg-canvas-topic",
+        heat && HEAT_CARD_CLASSES[heat.temperature],
+        heat ? "transition-colors motion-reduce:transition-none" : null,
         selected
           ? "border-foreground"
-          : isChallenge
-            ? "border-challenge-border"
-            : "border-border",
+          : heat
+            ? null
+            : isChallenge
+              ? "border-challenge-border"
+              : "border-border",
         locked && "opacity-60",
       )}
     >
@@ -111,7 +152,7 @@ export function CanvasCard({
           {item.summary}
         </span>
       )}
-      {(!compact || item.metaLabel || locked) && (
+      {(!compact || item.metaLabel || locked || heat) && (
         <span
           className={cn(
             "canvas-card-meta flex w-full items-center text-2xs font-normal text-foreground-muted",
@@ -132,6 +173,23 @@ export function CanvasCard({
               (item.metaLabel ?? item.kind)
             )}
           </span>
+          {heat && DepthIcon && depthLabel && (
+            <span
+              data-testid="depth-indicator"
+              data-depth={heat.depth}
+              data-temperature={heat.temperature}
+              className={cn(
+                "inline-flex min-w-0 items-center gap-1 font-medium",
+                HEAT_TEXT_CLASSES[heat.temperature],
+              )}
+            >
+              <DepthIcon aria-hidden className="size-3 shrink-0" />
+              <span className="truncate">{depthLabel}</span>
+              <span className="sr-only">
+                {heat.heatRationale}. {heat.depthSignals.join(", ")}
+              </span>
+            </span>
+          )}
           {streaming && <span role="status">Writing…</span>}
         </span>
       )}
