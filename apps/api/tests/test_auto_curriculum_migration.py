@@ -19,7 +19,7 @@ MIGRATION_PATH = (
     Path(__file__).parents[1]
     / "alembic"
     / "versions"
-    / "20261215_0011_add_auto_curriculum_plans.py"
+    / "20261215_0014_add_auto_curriculum_plans.py"
 )
 
 
@@ -67,10 +67,10 @@ def test_alembic_has_single_linear_head() -> None:
     config = Config(str(config_path))
     config.set_main_option("script_location", str(Path(__file__).parents[1] / "alembic"))
     script = ScriptDirectory.from_config(config)
-    assert script.get_heads() == ["20261215_0011"]
-    revision = script.get_revision("20261215_0011")
+    assert script.get_heads() == ["20261215_0014"]
+    revision = script.get_revision("20261215_0014")
     assert revision is not None
-    assert revision.down_revision == "20261215_0010"
+    assert revision.down_revision == "20261215_0013"
 
 
 @pytest.mark.asyncio
