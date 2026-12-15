@@ -1,17 +1,18 @@
 # Prerequisite Gates & Concept Prerequisite Validator — 2026-12-15
 
 Branch: `agent/coder/bd-118` (targets `stage`). Issue: BD-118.
-After review sent the issue back, `origin/stage` (`6178ae9`, including BD-112,
-BD-113, BD-114 and BD-116 with head migration `20261215_0013`) was merged into
-this branch; the additive self-assessment migration was renumbered to
-`20261215_0014` and chained after `20261215_0013` so there is one linear
-Alembic head.
+After review sent the issue back, `origin/stage` was merged into this branch
+first at `6178ae9` (BD-112/113/114/116, head migration `20261215_0013`) and
+again at `372eef2` (BD-110 mastery heatmap/depth, no migration change); the
+additive self-assessment migration was renumbered to `20261215_0014` and
+chained after `20261215_0013` so there is one linear Alembic head.
 
 ## Review follow-up
 
-- Merged `origin/stage` (`6178ae9`) into the branch and resolved conflicts in
-  `apps/web/src/components/canvas/CanvasCard.tsx` (kept BD-112 challenge
-  styling/`Code2` alongside prerequisite lock state),
+- Merged `origin/stage` (`6178ae9`, then `372eef2`) into the branch and
+  resolved conflicts in `apps/web/src/components/canvas/CanvasCard.tsx` (kept
+  BD-112 challenge styling/`Code2` and BD-110 heat/depth indicators alongside
+  prerequisite lock state),
   `apps/web/src/components/chat/ChatContainer.tsx` (kept BD-113
   `socraticModeError` alongside prerequisite guidance), and
   `apps/api/tests/test_teach_back_migration.py`.
@@ -169,13 +170,13 @@ ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/grap
 # 13 passed
 ```
 
-After merging `origin/stage` (`6178ae9`), the full backend suite was run on a
+After merging `origin/stage` (`372eef2`), the full backend suite was run on a
 fresh isolated `graphmind_bd118_fix_test` database:
 
 ```bash
 ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd118_fix_test" \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest apps/api/tests -q
-# 719 passed (after updating linear-head assertions to 20261215_0014)
+# 727 passed (after updating linear-head assertions to 20261215_0014)
 ```
 
 ```bash
@@ -228,13 +229,13 @@ pnpm --filter @graphmind/web exec vitest run \
 
 ```bash
 pnpm --filter @graphmind/web exec vitest run --maxWorkers=1 --minWorkers=1 --retry=1
-# 145 test files passed, 788 tests passed
+# 146 test files passed, 795 tests passed
 ```
 
 After resolving the merge conflicts and review fixes on the merged branch,
 `pnpm --filter @graphmind/web typecheck` passed, the targeted prerequisite
 suite passed (11 tests), and the full serial Vitest suite passed
-(145 files, 788 tests).
+(146 files, 795 tests).
 
 ## Limitations
 
