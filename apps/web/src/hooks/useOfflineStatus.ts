@@ -32,10 +32,17 @@ export function useOfflineStatus() {
 
     const markOnline = () => setOnlineStatus(readOnline());
     markOnline();
-    void refreshPendingCanvasWriteStatus().catch(() => undefined);
-    if (readOnline()) {
-      void flushPendingCanvasWrites().catch(() => undefined);
-    }
+
+    // Defer startup queue IO so critical first paint/init fetches run first.
+    const startupTimer =
+      typeof window !== "undefined"
+        ? window.setTimeout(() => {
+            void refreshPendingCanvasWriteStatus().catch(() => undefined);
+            if (readOnline()) {
+              void flushPendingCanvasWrites().catch(() => undefined);
+            }
+          }, 0)
+        : null;
 
     const handleOnline = () => {
       setOnlineStatus(true);
@@ -49,6 +56,9 @@ export function useOfflineStatus() {
       window.addEventListener("offline", handleOffline);
     }
     return () => {
+      if (startupTimer !== null && typeof window !== "undefined") {
+        window.clearTimeout(startupTimer);
+      }
       if (typeof window !== "undefined") {
         window.removeEventListener("online", handleOnline);
         window.removeEventListener("offline", handleOffline);

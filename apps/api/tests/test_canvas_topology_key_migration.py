@@ -18,7 +18,7 @@ MIGRATION_PATH = (
     Path(__file__).parents[1]
     / "alembic"
     / "versions"
-    / "20261215_0010_expand_canvas_topology_key.py"
+    / "20261215_0011_expand_canvas_topology_key.py"
 )
 
 
