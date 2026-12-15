@@ -254,7 +254,7 @@ describe("useCollaboration", () => {
       opId: "remote-op",
       actorId: "usr_other",
       clock: 1,
-      type: "set",
+      type: "set" as const,
       field: "positions.segment:r",
       value: { x: 9, y: 9 },
     };

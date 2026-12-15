@@ -11,8 +11,8 @@ Issue: BD-125. Branch: `agent/coder/bd-125` (targets `stage`).
 - `apps/api/src/models/collaboration.py` — `collab_documents` (compacted per-room
   snapshot), `collab_ops` (deduped persistent op log), `branch_merge_resolutions`
   (canonical sibling order + provenance).
-- `apps/api/alembic/versions/20261215_0011_add_collaboration.py` — additive,
-  linear migration chained after the latest stage head `20261215_0010` (single Alembic head).
+- `apps/api/alembic/versions/20261215_0014_add_collaboration.py` — additive,
+  linear migration chained after the latest stage head `20261215_0013` (single Alembic head).
 - `apps/api/src/services/collab_service.py` — room-scoped persistence, server
   side actor attribution, validation/size limits, idempotent op application,
   safe compaction, workspace role authorization, chat-root validation.
@@ -23,21 +23,32 @@ Issue: BD-125. Branch: `agent/coder/bd-125` (targets `stage`).
   `GET /api/v1/workspaces/{ws}/chats/{chat}/collaboration` snapshot endpoint and
   authenticated `WS /api/v1/workspaces/{ws}/chats/{chat}/collaboration/ws`
   endpoint (cookie/Bearer/query token auth, RBAC enforcement, viewer read-only
-  subscription, presence messages, op size/frame/rate limits).
+  subscription, presence messages, op size/frame/rate limits; presence traffic
+  has its own rate window so cursor updates cannot starve op persistence).
 - `apps/api/src/services/branch_merge.py` —
   deterministic sibling branch ordering by `(clock, actorId, opId)`,
   same-node conflict resolution with deterministic winner and retained losing
   variants (`metadata.branchMerge.mergedFrom`), `branchMerge` provenance
-  metadata, idempotent retries, and persisted resolution rows.
+  metadata, idempotent retries, and persisted resolution rows. Pre-collaboration
+  node content is retained as a legacy losing variant (`opId: "legacy"`), and
+  sibling resolution locks the parent node row (`SELECT ... FOR UPDATE`) so
+  concurrent branch creations serialize into one canonical ordering with
+  distinct ranks and complete resolution rows.
 - `apps/api/src/services/workspace_service.py` — integrates deterministic branch
-  merge only when optional collaboration attribution is provided; single-user
-  node creation keeps its existing response/metadata shape. Graph snapshot and
-  chat list order collaborative siblings deterministically.
+  merge only when optional collaboration attribution is provided; authenticated
+  HTTP node creation derives attribution from the session user (ignoring any
+  client-supplied `collaboration.actorId`), locks the parent row for
+  collaborative sibling creation, and single-user node creation keeps its
+  existing response/metadata shape. Graph snapshot and chat list order
+  collaborative siblings deterministically.
+- `apps/api/src/routers/workspaces.py` — passes the authenticated user id into
+  the node write path as the collaboration attribution source.
 - `apps/api/src/schemas/workspace.py` — optional `collaboration` attribution on
   node create.
 - `apps/api/src/config.py`, `.env.example` — `COLLABORATION_ENABLED` (default off)
-  plus presence TTL/heartbeat, op/frame/rate/connection limits and op-log
-  compaction settings; `NEXT_PUBLIC_COLLABORATION_ENABLED` documented.
+  plus presence TTL/heartbeat, presence/op rate limits, op/frame/connection
+  limits and op-log compaction settings; `NEXT_PUBLIC_COLLABORATION_ENABLED`
+  documented.
 - `apps/api/src/models/__init__.py`, `apps/api/src/main.py` — model registration
   and router wiring.
 
@@ -47,10 +58,13 @@ Issue: BD-125. Branch: `agent/coder/bd-125` (targets `stage`).
 - `apps/web/src/lib/collaboration/collabApi.ts` — flag check, snapshot fetch and
   REST/WebSocket URL helpers.
 - `apps/web/src/hooks/useCollaboration.ts` — feature-flagged WebSocket
-  connection, snapshot sync, local layout op publication, remote op application,
-  reconnect with bounded exponential backoff + resync, presence
-  cursor/typing/focus publishing (throttled cursors), heartbeat pings, stale
-  peer cleanup, and graceful fallback state.
+  connection, snapshot sync, local layout op publication using the
+  server-authenticated `self.userId` as CRDT actor id (matching server-normalized
+  ops and tie-breaks), remote op application, reconnect with bounded exponential
+  backoff + resync, presence cursor/typing/focus publishing (throttled cursors),
+  heartbeat pings, stale peer cleanup, and graceful fallback state. Rejected
+  op/persistence error frames immediately detach the collaboration transport so
+  the existing REST layout path persists the local edit instead of dropping it.
 - `apps/web/src/components/canvas/PresenceLayer.tsx` — remote cursors with user
   labels, typing indicators, inline chat presence, semantic tokens, accessible
   labels, hidden when no collaborators / flag off.
@@ -80,54 +94,102 @@ Issue: BD-125. Branch: `agent/coder/bd-125` (targets `stage`).
   join/update/leave cleanup, reconnect/resync, cross-workspace isolation, TTL
   expiry, message/op/frame validation limits.
 - `apps/api/tests/test_branch_merge.py` — arrival-order-independent branch
-  ordering and resolution rows, deterministic conflict winner + retained loser
-  provenance, idempotent retries, single-user metadata compatibility.
+  ordering and resolution rows, truly concurrent (`asyncio.gather`) sibling
+  creation serialization (distinct ranks 0/1, shared complete
+  `ordered_node_ids`), server-derived anti-spoofing provenance for editor
+  writes, legacy/offline node content retained as a losing variant, deterministic
+  conflict winner + retained loser provenance, idempotent retries, single-user
+  metadata compatibility.
+- `apps/api/tests/test_collab_sync.py` — additionally verifies presence traffic
+  does not consume the op rate window while op frames remain capped.
 - `apps/web/src/lib/collaboration/__tests__/crdt.test.ts` — shared vector parity
   with Python, dedupe, tie-break/tombstones, invalid ops.
 - `apps/web/src/hooks/__tests__/useCollaboration.test.tsx` — flag-off inertness,
-  snapshot/local op/presence/reconnect resync, socket failure backoff, presence
-  sending.
+  snapshot/local op/presence/reconnect resync, authenticated actor identity +
+  server-normalized same-clock echo convergence, rejected-op fallback to REST
+  transport, socket failure backoff, presence sending.
 - `apps/web/src/lib/collaboration/__tests__/layoutTransport.test.ts` — connected
   transport routing + REST fallback on disconnect, remote layout application.
 - `apps/web/src/components/canvas/__tests__/canvas-presence.test.tsx` — cursors,
   typing indicators, inline presence, node avatars, empty/disabled hidden state.
 
+## Review fixes (2026-12-15 retrigger)
+
+`origin/stage` advanced to `372eef2` (Alembic heads through `20261215_0013`).
+The branch was merged with current `origin/stage` and the collaboration migration
+was re-chained as `20261215_0014_add_collaboration.py` with
+`down_revision = "20261215_0013"`, updating stage migration head assertions in
+`test_teach_back_migration.py`, `test_challenge_migration.py`, and
+`test_study_planner_migration.py`. Accidental `node_modules` symlinks created by
+the previous failed run were removed from version control.
+
+Review findings addressed:
+1. **Client/server CRDT actor identity** — `useCollaboration.ts` now captures
+   the authenticated `self.userId` from the server snapshot into `actorIdRef`
+   (and exposes it as `actorId`) and uses it for all locally-built ops, so
+   client and server apply the same `(clock, actorId, opId)` tie-break. Regression
+   tests cover local ops using `usr_self`, a server-normalized same-clock echo
+   plus concurrent remote op, and convergence to identical state.
+2. **Server-derived branch-merge attribution** — `routers/workspaces.py` passes
+   `current_user.id` into `WorkspaceService.add_node_and_edge`, which overrides
+   any client-supplied `collaboration.actorId` with the authenticated user id.
+   The frontend uses the stable authenticated `actorId` from the collaboration
+   snapshot. API tests prove editor/owner provenance equals the authenticated
+   user and cannot be spoofed, including persisted resolution rows.
+3. **Pre-existing node content preserved** — `merge_existing_attribution` keeps
+   legacy content as a synthetic `opId: "legacy"` losing variant instead of
+   dropping it in dedupe. Test covers a pre-collaboration node overwritten by a
+   collaborative write and asserts the original content remains in `mergedFrom`.
+4. **Concurrent sibling branch locking** — collaborative node creation locks
+   the parent node row (`SELECT ... FOR UPDATE`) before inserting, and
+   `finalize_sibling_resolution` re-locks the parent before reading siblings and
+   rewriting ranks/resolution rows. A true `asyncio.gather` concurrent test
+   asserts distinct ranks `0/1`, shared complete `ordered_node_ids`, identical
+   outcomes across arrival orders, and correct provenance.
+5. **Presence/op rate limits + rejected-op fallback** — presence frames use a
+   separate `COLLAB_PRESENCE_RATE_LIMIT_PER_MINUTE` window (default 2400) while
+   op frames retain `COLLAB_RATE_LIMIT_PER_MINUTE` (600). Client ignores
+   presence-only rate errors and detaches the layout transport on op/persistence
+   errors so `layoutPersistence` falls back to the REST PUT path instead of
+   silently dropping the local edit. Tests cover both paths.
+
 ## Commands and results
 
 The worktree had no installed `node_modules`; frontend checks used temporary
-gitignored symlinks to the repository's existing pnpm toolchain, with Vitest
-resolving worktree sources through the local tsconfig alias. Backend checks used
-the repository virtualenv from the worktree root (so `pythonpath` resolved
-worktree sources) and isolated `*_test` databases.
+untracked symlinks to the repository's existing pnpm toolchain, with Vitest
+resolving worktree sources through the local tsconfig alias (symlinks are not
+committed). Backend checks used the repository virtualenv from the worktree root
+(so `pythonpath` resolved worktree sources) and isolated `*_test` databases.
 
 ```bash
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_codex_roadmap_test" \
+dropdb --if-exists graphmind_bd125_fix_test && createdb graphmind_bd125_fix_test
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd125_fix_test" \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest \
   apps/api/tests/test_collab_crdt.py apps/api/tests/test_collab_sync.py \
-  apps/api/tests/test_branch_merge.py apps/api/tests/test_canvas_layout.py \
-  apps/api/tests/test_workspaces.py apps/api/tests/test_workspace_rbac.py \
-  apps/api/tests/test_branch_integrity.py -q
-# 39 passed (7 pre-existing Starlette deprecation warnings) in 138.92s
+  apps/api/tests/test_branch_merge.py apps/api/tests/test_teach_back_migration.py \
+  apps/api/tests/test_challenge_migration.py apps/api/tests/test_study_planner_migration.py -q
+# 25 passed, 2 warnings in 19.02s
 ```
 
 ```bash
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd125_test" \
+dropdb --if-exists graphmind_bd125_fix_full_test && createdb graphmind_bd125_fix_full_test
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd125_fix_full_test" \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest apps/api/tests -q
-# 665 passed, 8 warnings in 846.38s (0:14:06)
+# 733 passed, 13 warnings in 129.32s (0:02:09)
 ```
-(The full run used a fresh isolated `graphmind_bd125_test` database to avoid
-cross-process interference on the shared local test database.)
-
-Before handoff, `origin/stage` had advanced with BD-109 (teach-back mode). It was
-merged into the task branch; the collaboration migration was re-chained as
-`20261215_0011` after BD-109's `20261215_0010` to keep one linear Alembic head,
-and the stage migration test's head assertion was updated accordingly. Post-merge
-targeted verification passed: collaboration + canvas/layout/workspace/RBAC/
-branch-integrity + teach-back backend suites (`47 passed`) and frontend
-collaboration + canvas suites (`27 passed`), plus `tsc --noEmit`.
 
 ```bash
-/Users/balveerd/Projects/AI/GraphMind/.venv/bin/ruff check <changed backend files>
+/Users/balveerd/Projects/AI/GraphMind/.venv/bin/ruff check \
+  apps/api/src/config.py apps/api/src/main.py apps/api/src/models/__init__.py \
+  apps/api/src/models/collaboration.py apps/api/src/schemas/collaboration.py \
+  apps/api/src/schemas/workspace.py apps/api/src/routers/collaboration.py \
+  apps/api/src/routers/workspaces.py apps/api/src/services/branch_merge.py \
+  apps/api/src/services/collab_crdt.py apps/api/src/services/collab_service.py \
+  apps/api/src/services/collab_hub.py apps/api/src/services/workspace_service.py \
+  apps/api/alembic/versions/20261215_0014_add_collaboration.py \
+  apps/api/tests/test_collab_crdt.py apps/api/tests/test_collab_sync.py \
+  apps/api/tests/test_branch_merge.py apps/api/tests/test_teach_back_migration.py \
+  apps/api/tests/test_challenge_migration.py apps/api/tests/test_study_planner_migration.py
 # All checks passed!
 ```
 Repo-wide `ruff check apps/api/src apps/api/tests apps/api/alembic/versions`
@@ -138,14 +200,13 @@ files (`apps/api/tests/test_branch_integrity.py`,
 ```bash
 ENVIRONMENT=test PYTHONPATH=apps/api/src:packages/ai-core/src \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m alembic heads
-# 20261215_0011 (head)
+# 20261215_0014 (head)
 ```
-Migration round-trip against `graphmind_bd125_migration_test` (phase-4 base
-schema seeded): `alembic upgrade head` created
-`collab_documents`, `collab_ops`, `branch_merge_resolutions`; downgrade to the
-previous revision then `alembic upgrade head` completed cleanly. After merging
-`origin/stage` (BD-109 teach-back migration), the collaboration migration was
-re-chained to revision `20261215_0011` with `down_revision = 20261215_0010`.
+Migration round-trip against fresh `graphmind_bd125_fix_mig_test` (base schema
+seeded via metadata with collaboration tables dropped, stamped `20261215_0013`):
+`alembic upgrade head` created `collab_documents`, `collab_ops`,
+`branch_merge_resolutions`; `alembic downgrade 20261215_0013` removed them;
+`alembic upgrade head` recreated them cleanly.
 
 ```bash
 pnpm --filter @graphmind/web exec vitest run \
@@ -153,21 +214,13 @@ pnpm --filter @graphmind/web exec vitest run \
   src/hooks/__tests__/useCollaboration.test.tsx \
   src/components/canvas/__tests__/canvas-presence.test.tsx \
   src/lib/collaboration/__tests__/layoutTransport.test.ts
-# 18 passed (4 files)
+# 20 passed (4 files)
 ```
 
 ```bash
 pnpm --filter @graphmind/web test
-# 135 files passed, 740 tests passed in 300.82s
+# 148 files passed, 804 tests passed in 72.29s
 ```
-After the final presence-only hook cleanup (`syncLayout: false`), the
-collaboration-focused suite (`crdt.test.ts`, `useCollaboration.test.tsx`,
-`layoutTransport.test.ts`, `canvas-presence.test.tsx`) passed 18/18 and a full
-rerun passed 739/740; the single failure was the unrelated, pre-existing
-`PreferencesContext.test.tsx` theme-class assertion, which passed 3/3 in
-isolation. Two timing-sensitive pre-existing `chat-container.test.tsx` cases
-also passed individually during targeted re-runs; the full suite above passed
-all 24 at baseline verification.
 
 ```bash
 pnpm --filter @graphmind/web typecheck
