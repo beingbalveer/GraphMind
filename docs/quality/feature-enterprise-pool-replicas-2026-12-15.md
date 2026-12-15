@@ -1,7 +1,8 @@
 # Enterprise 3.3 connection pooling & read replicas — evidence record
 
 Date: 15 December 2026
-Branch: `agent/coder/bd-129` (based on commit `2ff8da01b2ee1d15f565605b35728f6f12f5ac66`)
+Branch: `agent/coder/bd-129` (based on commit `2ff8da01b2ee1d15f565605b35728f6f12f5ac66`;
+merged `origin/stage` commit `3c4215a` before handoff because `stage` had advanced)
 Issue: BD-129
 
 ## Scope delivered
@@ -55,7 +56,8 @@ Environment: isolated local PostgreSQL test database
 | `uv sync --all-packages` (with task-local `UV_CACHE_DIR`) | Installed workspace dependencies into the temporary task environment. |
 | `uv run pytest apps/api/tests/test_read_replica_routing.py apps/api/tests/test_middleware.py apps/api/tests/test_semantic_search.py apps/api/tests/test_search_discovery.py -q` | **28 passed** |
 | `uv run pytest apps/api/tests/test_read_replica_routing.py apps/api/tests/test_roadmap_service.py -q` | **24 passed** after fixing test settings isolation |
-| `uv run pytest -q` | **741 passed, 8 warnings** (warnings are existing Starlette deprecation notices) |
+| `uv run pytest -q` (pre-merge branch) | **741 passed, 8 warnings** |
+| `uv run pytest -q` (final branch after merging `origin/stage`) | **749 passed, 9 warnings** (warnings are existing Starlette deprecation notices) |
 | `uv run ruff check apps/api/src/config.py apps/api/src/database.py apps/api/src/main.py apps/api/src/routers/workspaces.py apps/api/tests/test_read_replica_routing.py` | **All checks passed** |
 | `uv run ruff check .` | 3 pre-existing issues in `apps/api/tests/test_standalone_chat.py` (unsorted imports and unused `GenerationResult` import); unrelated to this change |
 | `uv run mypy apps/api/src/database.py apps/api/src/config.py apps/api/src/main.py apps/api/tests/test_read_replica_routing.py` | **Success: no issues found in 4 source files** (note: `routers/workspaces.py` has a pre-existing `no-any-return` diagnostic) |
