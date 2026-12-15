@@ -1,23 +1,24 @@
 # Evidence — Active Learning Modes (BD-113)
 
 - **Date:** 2026-12-15
-- **Branch:** `agent/coder/bd-113` (base `8181b438ad4845e9c35aa0d6af1a3fce2b95c765`, merged current `origin/stage` `fed8cf7`, targets `stage`)
+- **Branch:** `agent/coder/bd-113-a7761e5cc2fb` (starting commit `9a10ef0`, merged current `origin/stage` `c483350`, targets `stage`)
 - **Feature:** FEATURE_RESEARCH §5.2 Analogy Builder, §5.3 Socratic Dialogue Mode, §5.4 Concept Comparison Challenge
-- **Review follow-up:** Addressed Reviewer blocking findings 1–2 and the AnalogyModal retry note; re-chained support migration after the latest `origin/stage` head (`20261215_0011_add_code_challenges`).
+- **Review follow-up:** Addressed Reviewer blocking findings 1–2 and the AnalogyModal retry note; re-chained support migration after the latest `origin/stage` head (`20261215_0012_add_study_planner_and_digest`) as `20261215_0013`.
+- **Merge follow-up:** Merged `origin/stage` (`c483350`, BD-116 study planner/digest) cleanly and re-chained the BD-113 migration to `20261215_0013` (`down_revision = "20261215_0012"`) to restore a single linear Alembic head after the merge blocker.
 
 ## What changed
 
 ### Backend
 - `apps/api/src/models/learning_modes.py` — new `AnalogyModel`, `AnalogyVoteModel`, `ComparisonModel`, `ComparisonAttemptModel` with cascade FKs, per-user/item vote uniqueness, and idempotent client attempt uniqueness.
-- `apps/api/src/models/__init__.py` — export new models.
-- `apps/api/alembic/versions/20261215_0012_add_active_learning_modes.py` — additive migration chained after `20261215_0011`, with table-existence guards and downgrade drops.
+- `apps/api/src/models/__init__.py` — export new models (plus BD-116 study planner models from merged stage).
+- `apps/api/alembic/versions/20261215_0013_add_active_learning_modes.py` — additive migration chained after `20261215_0012`, with table-existence guards and downgrade drops.
 - `apps/api/src/schemas/learning_modes.py` — camelCase request/response schemas and strict JSON draft validators with length caps.
 - `apps/api/src/services/learning_modes_common.py` — shared provider key/config resolution and robust strict-JSON extraction.
 - `apps/api/src/services/analogy_service.py` — provider-backed 2–3 analogy generation (prior resonated/not-resonated framing included in prompt), per-user persistence, vote upsert/clear.
 - `apps/api/src/services/comparison_service.py` — provider-backed comparison + fill-in-the-blank generation, deterministic trim/case/punctuation grading, idempotent attempts, attempt history.
 - `apps/api/src/services/tutoring_modes.py` — Socratic `/socratic` prefix parsing/stripping and tutor style resolution (explicit request toggle/style → prefix → explicit false → persisted preference).
 - `apps/api/src/routers/learning_modes.py` — `/api/v1/workspaces/{workspace_id}/nodes/{node_id}/analogies` (GET, POST `/generate`, PUT/DELETE `/{item_id}/vote`) and `/api/v1/workspaces/{workspace_id}/comparisons` (GET, POST, GET `/{id}`, POST `/{id}/attempts`), all workspace-scoped with read/write role dependencies.
-- `apps/api/src/main.py` — register both routers.
+- `apps/api/src/main.py` — register both learning-mode and merged study-planner routers.
 - `apps/api/src/routers/chat.py` — `socraticMode`/`tutorStyle` request fields, `/socratic` prefix stripping from model input, Socratic/concise/detailed directive appended after system-prompt bounding in both `/completions` and `/stream`.
 
 ### Frontend & shared
@@ -38,41 +39,49 @@
 - `apps/web/src/components/chat/__tests__/socratic-lifecycle.test.tsx` — new regression coverage for explicit OFF/ON toggles across first-message root creation and follow-up payloads, resumed-root and branch sends carrying the conversation mode, and failed PATCH rollback/alert.
 - `apps/web/src/components/chat/__tests__/chat-container.test.tsx` — added Socratic metadata initialization/persistence test.
 - Existing `chat-input.test.tsx` / `learning-actions.test.tsx` / `design-contract.test.ts` remain green unchanged.
-- `apps/api/tests/test_teach_back_migration.py`, `test_challenge_migration.py` — updated single-linear-head assertions to the new head `20261215_0012` after merging `origin/stage`.
+- `apps/api/tests/test_teach_back_migration.py`, `test_challenge_migration.py`, `test_study_planner_migration.py` — updated single-linear-head assertions to the new head `20261215_0013` after merging `origin/stage`.
 
 ## Commands run and results
 
 ```bash
-# Merge current stage (resolved router/model/ChatMessage/shared-type conflicts; re-chained migration to 0012)
-git fetch origin && git merge --no-edit origin/stage
+# Merge current stage (c483350, BD-116); clean textual auto-merge; re-chained migration to 0013 after stage head 0012
+git fetch origin && git merge --no-ff origin/stage -m "Merge origin/stage into agent/coder/bd-113-a7761e5cc2fb"
+git mv apps/api/alembic/versions/20261215_0012_add_active_learning_modes.py \
+  apps/api/alembic/versions/20261215_0013_add_active_learning_modes.py
+# revision = "20261215_0013", down_revision = "20261215_0012"
 
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_active_learning_test" \
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd113_rechain_test" \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest \
   apps/api/tests/test_analogy_builder.py apps/api/tests/test_comparison_challenge.py \
   apps/api/tests/test_socratic_chat.py apps/api/tests/test_chat_stream.py \
   apps/api/tests/roadmap/test_prompt_contracts.py apps/api/tests/test_teach_back_migration.py \
-  apps/api/tests/test_challenge_migration.py -q
-# 29 passed, 2 warnings (Starlette deprecated HTTP_422 constant; Alembic path_separator deprecation)
+  apps/api/tests/test_challenge_migration.py apps/api/tests/test_study_planner_migration.py -q
+# 31 passed, 3 warnings (Starlette deprecated HTTP_422 constant; Alembic path_separator deprecation)
+
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd113_rechain_test" \
+  /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest apps/api/tests -q
+# 699 passed, 13 warnings
 
 /Users/balveerd/Projects/AI/GraphMind/.venv/bin/ruff check apps/api/src \
   apps/api/tests/test_analogy_builder.py apps/api/tests/test_comparison_challenge.py \
   apps/api/tests/test_socratic_chat.py apps/api/tests/test_teach_back_migration.py \
-  apps/api/tests/test_challenge_migration.py
+  apps/api/tests/test_challenge_migration.py apps/api/tests/test_study_planner_migration.py
 # All checks passed!
 
-# Isolated fresh DB seeded at stage head 0011 (base tables created via metadata), then upgrade/downgrade/upgrade
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd113_fix_test" \
+# Isolated DB graphmind_bd113_mig_test seeded with metadata (active-learning tables dropped) and stamped at stage head 0012
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd113_mig_test" \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m alembic upgrade head
-# 20261215_0011 -> 20261215_0012 add active learning modes tables
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd113_fix_test" \
-  /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m alembic downgrade 20261215_0011
-# 20261215_0012 -> 20261215_0011
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd113_fix_test" \
+# 20261215_0012 -> 20261215_0013 add active learning modes tables
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd113_mig_test" \
+  /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m alembic downgrade 20261215_0012
+# 20261215_0013 -> 20261215_0012
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd113_mig_test" \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m alembic upgrade head
-# 20261215_0011 -> 20261215_0012
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_active_learning_test" \
+# 20261215_0012 -> 20261215_0013
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd113_mig_test" \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m alembic heads
-# 20261215_0012 (head) — single linear head
+# 20261215_0013 (head) — single linear head after 0012 study-planner/digest
+# Verified analogies, analogy_votes, comparisons, comparison_attempts exist after upgrade
 
 pnpm --filter @graphmind/web exec vitest run \
   src/components/chat/__tests__/socratic-lifecycle.test.tsx \
@@ -82,9 +91,13 @@ pnpm --filter @graphmind/web exec vitest run \
   src/components/chat/__tests__/chat-container.test.tsx \
   src/components/chat/__tests__/learning-actions.test.tsx \
   src/components/chat/__tests__/chat-input.test.tsx \
+  src/lib/__tests__/learning-modes-api.test.ts \
   src/components/ui/__tests__/design-contract.test.ts \
-  src/lib/__tests__/learning-modes-api.test.ts
-# 9 files, 83 passed
+  src/components/chat/__tests__/study-planner.test.tsx
+# 10 files, 88 passed
+
+pnpm --filter @graphmind/web exec vitest run
+# 141 files, 767 passed
 
 pnpm --filter @graphmind/web typecheck
 # tsc --noEmit passed
