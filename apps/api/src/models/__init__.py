@@ -1,6 +1,12 @@
 from models.canvas import CanvasLayoutModel
 from models.challenge import ChallengeSubmissionModel, CodeChallengeModel
 from models.flashcard import FlashcardModel, FlashcardReviewModel, FlashcardReviewStateModel
+from models.learning_modes import (
+    AnalogyModel,
+    AnalogyVoteModel,
+    ComparisonAttemptModel,
+    ComparisonModel,
+)
 from models.public_snapshot import (
     PublicSnapshot,
     PublicSnapshotOrigin,
@@ -94,4 +100,8 @@ __all__ = [
     "ChallengeSubmissionModel",
     "TeachBackSessionModel",
     "TeachBackEvaluationModel",
+    "AnalogyModel",
+    "AnalogyVoteModel",
+    "ComparisonModel",
+    "ComparisonAttemptModel",
 ]
