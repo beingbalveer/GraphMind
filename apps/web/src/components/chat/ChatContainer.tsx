@@ -202,6 +202,42 @@ export function ChatContainer({
   );
   const [viewMode, setViewMode] = useState<ViewMode>(initialViewMode);
 
+  // Socratic Dialogue Mode: persisted in the conversation root node's metadata,
+  // falling back to the learner's persisted tutorStyle preference.
+  const rootNode =
+    tree && tree.rootNodeId ? tree.nodes[tree.rootNodeId] : null;
+  const persistedSocraticMode =
+    typeof rootNode?.metadata?.socraticMode === "boolean"
+      ? (rootNode.metadata.socraticMode as boolean)
+      : null;
+  const [socraticMode, setSocraticMode] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (persistedSocraticMode !== null) {
+      setSocraticMode(persistedSocraticMode);
+    } else {
+      setSocraticMode(learnerPreferences.tutorStyle === "socratic");
+    }
+  }, [
+    activeChatId,
+    tree?.rootNodeId,
+    persistedSocraticMode,
+    learnerPreferences.tutorStyle,
+  ]);
+
+  const handleSocraticModeChange = useCallback(
+    (enabled: boolean) => {
+      setSocraticMode(enabled);
+      const rootId = tree?.rootNodeId;
+      if (currentWorkspace && rootId) {
+        void updateWorkspaceNodeMetadata(currentWorkspace.id, rootId, {
+          socraticMode: enabled,
+        });
+      }
+    },
+    [currentWorkspace, tree],
+  );
+
   const handleOpenSettings = useCallback(() => {
     if (currentWorkspace) {
       router.push(buildSettingsUrl(currentWorkspace.id));
@@ -1151,8 +1187,11 @@ export function ChatContainer({
       prompt: string,
       attachments?: FileAttachment[],
       activeSkill?: string | null,
+      sendOptions?: { socraticMode?: boolean },
     ) => {
       if (!currentWorkspace) return;
+      const effectiveSocraticMode =
+        sendOptions?.socraticMode ?? socraticMode;
 
       const isFirstMessageInNewChat =
         !activeChatId || !tree || Object.keys(tree.nodes).length === 0;
@@ -1192,6 +1231,8 @@ export function ChatContainer({
           attachments && attachments.length > 0 ? attachments : undefined,
         enabledSkills: activeSkill ? [activeSkill] : undefined,
         workspaceId: currentWorkspace.id,
+        socraticMode: effectiveSocraticMode,
+        tutorStyle: learnerPreferences.tutorStyle,
         topicSessionId: activeTopicSessionId ?? undefined,
         roadmapTopicIds:
           roadmap.view && !activeTopicSessionId
@@ -1225,8 +1266,14 @@ export function ChatContainer({
             content: prompt.trim(),
             provider,
             model,
-            metadata:
-              attachments && attachments.length > 0 ? { attachments } : {},
+            metadata: {
+              ...(attachments && attachments.length > 0
+                ? { attachments }
+                : {}),
+              ...(isFirstMessageInNewChat
+                ? { socraticMode: effectiveSocraticMode }
+                : {}),
+            },
           });
           persistedNodeIdsRef.current.add(userNodeId);
           if (
@@ -1322,6 +1369,8 @@ export function ChatContainer({
       persistAssistantResponse,
       setUnsavedAssistant,
       router,
+      socraticMode,
+      learnerPreferences.tutorStyle,
     ],
   );
 
@@ -2629,6 +2678,8 @@ export function ChatContainer({
                 isStreaming={isStreaming}
                 activeBranch={activeBranch}
                 onClearBranch={clearBranchContext}
+                socraticMode={socraticMode}
+                onSocraticModeChange={handleSocraticModeChange}
               />
             </div>
           </div>

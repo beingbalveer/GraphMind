@@ -50,6 +50,8 @@ export interface SendMessageOptions {
   enableRag?: boolean;
   ragFileIds?: string[];
   roadmapTopicIds?: string[];
+  socraticMode?: boolean;
+  tutorStyle?: string;
 }
 
 export type ChatResponseState = "pending" | "completed" | "interrupted" | "failed";
@@ -618,6 +620,8 @@ export function useChatStream() {
           enable_rag: explicitOptions?.enableRag,
           rag_file_ids: explicitOptions?.ragFileIds,
           roadmap_topic_ids: explicitOptions?.roadmapTopicIds,
+          socratic_mode: explicitOptions?.socraticMode,
+          tutor_style: explicitOptions?.tutorStyle,
         };
 
         const { body } = await fetchChatStream(payload, abortController.signal);

@@ -1,5 +1,11 @@
 from models.canvas import CanvasLayoutModel
 from models.flashcard import FlashcardModel
+from models.learning_modes import (
+    AnalogyModel,
+    AnalogyVoteModel,
+    ComparisonAttemptModel,
+    ComparisonModel,
+)
 from models.public_snapshot import (
     PublicSnapshot,
     PublicSnapshotOrigin,
@@ -76,4 +82,8 @@ __all__ = [
     "ConceptModel",
     "node_concepts",
     "FlashcardModel",
+    "AnalogyModel",
+    "AnalogyVoteModel",
+    "ComparisonModel",
+    "ComparisonAttemptModel",
 ]
