@@ -250,3 +250,44 @@ describe("ChatContainer keyboard-first navigation wiring", () => {
     expect(answerCard).toHaveFocus();
   });
 });
+describe("ChatContainer smart prompt suggestions", () => {
+  it("derives chips from conversation state and performs real branch actions", async () => {
+    render(<ChatContainer initialWorkspaceId="ws_test" initialChatId="c1" />);
+    const group = await screen.findByRole("group", { name: "Suggested prompts" });
+    expect(group).toBeVisible();
+    expect(within(group).getByRole("button", { name: "Quiz me" })).toBeVisible();
+    expect(within(group).getByRole("button", { name: "Summarize this branch" })).toBeVisible();
+    expect(within(group).getByRole("button", { name: "Generate flashcards" })).toBeVisible();
+
+    act(() => {
+      within(group).getByRole("button", { name: "Summarize this branch" }).click();
+    });
+    await waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(1));
+    const [prompt, , , options] = sendMessage.mock.calls[0];
+    expect(prompt).toContain("Summarize this branch");
+    expect(options.branchOverride).toMatchObject({ parentNodeId: "a1" });
+
+    act(() => {
+      within(group).getByRole("button", { name: "Generate flashcards" }).click();
+    });
+    expect(await screen.findByRole("dialog", { name: "Study response" })).toBeVisible();
+  });
+
+  it("hides suggestion chips while streaming", async () => {
+    mockUseChatStream.mockReturnValue({
+      ...defaultChatStreamState,
+      tree,
+      activeMessages: [tree.nodes.root, tree.nodes.a1],
+      isStreaming: true,
+      sendMessage,
+      switchBranch,
+    });
+    render(<ChatContainer initialWorkspaceId="ws_test" initialChatId="c1" />);
+    await screen.findByPlaceholderText(
+      "Message GraphMind, attach code or paste images...",
+    );
+    expect(
+      screen.queryByRole("group", { name: "Suggested prompts" }),
+    ).not.toBeInTheDocument();
+  });
+});

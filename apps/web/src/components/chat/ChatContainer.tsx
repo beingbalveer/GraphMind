@@ -60,6 +60,7 @@ import { usePreferences } from "@/context/PreferencesContext";
 import { useScrollAnchor } from "@/hooks/useScrollAnchor";
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
 import { nearestAssistantNode, selectedContextNodeId } from "@/lib/chatTargets";
+import { buildPromptSuggestions, type PromptSuggestion } from "@/lib/promptSuggestions";
 import { safeGetItem, safeSetItem } from "@/lib/storage";
 
 import {
@@ -1819,6 +1820,39 @@ export function ChatContainer({
     [handleSendBranchStream],
   );
 
+  const promptSuggestions = useMemo(
+    () =>
+      buildPromptSuggestions({
+        tree,
+        isStreaming,
+        workspaceId: currentWorkspace?.id ?? null,
+      }),
+    [tree, isStreaming, currentWorkspace?.id],
+  );
+
+  const handleSuggestionSelect = useCallback(
+    (suggestion: PromptSuggestion) => {
+      if (!currentWorkspace || isStreaming) return;
+      if (suggestion.kind === "flashcards") {
+        if (suggestion.nodeId) setFlashcardTargetNodeId(suggestion.nodeId);
+        return;
+      }
+      if (!suggestion.parentNodeId) return;
+      if (suggestion.kind === "quiz") {
+        void handleLearningAction(suggestion.parentNodeId, "quiz");
+        return;
+      }
+      if (!suggestion.prompt) return;
+      void handleSendBranchStream(
+        suggestion.prompt,
+        suggestion.parentNodeId,
+        suggestion.highlightedText ?? suggestion.label,
+        { mode: "open", displayPrompt: suggestion.label },
+      );
+    },
+    [currentWorkspace, isStreaming, handleLearningAction, handleSendBranchStream],
+  );
+
   const startInitialLesson = useCallback(async () => {
     if (
       !currentWorkspace ||
@@ -2772,6 +2806,8 @@ export function ChatContainer({
                 isStreaming={isStreaming}
                 activeBranch={activeBranch}
                 onClearBranch={clearBranchContext}
+                suggestions={promptSuggestions}
+                onSelectSuggestion={handleSuggestionSelect}
               />
             </div>
           </div>

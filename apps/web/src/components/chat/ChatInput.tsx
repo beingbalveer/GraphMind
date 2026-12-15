@@ -28,6 +28,7 @@ import { FileAttachment } from "@graphmind/shared";
 import { uploadWorkspaceFile } from "@/lib/workspaceApi";
 import { formatBytes } from "@/lib/utils";
 import { FileLibraryModal } from "../library/FileLibraryModal";
+import type { PromptSuggestion } from "@/lib/promptSuggestions";
 
 export interface ChatInputHandle {
   focus: () => void;
@@ -44,6 +45,9 @@ export interface ChatInputProps {
   workspaceId?: string;
   activeBranch?: BranchContext | null;
   onClearBranch?: () => void;
+  /** Context-aware prompt chips derived from the current conversation state. */
+  suggestions?: PromptSuggestion[];
+  onSelectSuggestion?: (suggestion: PromptSuggestion) => void;
 }
 
 const CODE_EXTENSIONS = new Set([
@@ -104,6 +108,8 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
   workspaceId,
   activeBranch,
   onClearBranch,
+  suggestions = [],
+  onSelectSuggestion,
 }: ChatInputProps, ref) {
   const [prompt, setPrompt] = useState("");
   const [attachments, setAttachments] = useState<FileAttachment[]>([]);
@@ -666,6 +672,29 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
         </div>
         </Surface>
       </form>
+
+      {!isStreaming && onSelectSuggestion && suggestions.length > 0 && (
+        <div
+          role="group"
+          aria-label="Suggested prompts"
+          className="mt-2 flex flex-wrap items-center gap-1.5 px-1"
+        >
+          <Sparkles aria-hidden="true" className="size-3.5 shrink-0 text-foreground-subtle" />
+          {suggestions.map((suggestion) => (
+            <Button
+              key={suggestion.id}
+              type="button"
+              variant="outline"
+              size="xs"
+              title={suggestion.description}
+              aria-description={suggestion.description}
+              onClick={() => onSelectSuggestion(suggestion)}
+            >
+              {suggestion.label}
+            </Button>
+          ))}
+        </div>
+      )}
 
       {/* Attach from Workspace File Library Modal */}
       {workspaceId && isLibraryPickerOpen && (
