@@ -1,5 +1,6 @@
 from models.canvas import CanvasLayoutModel
 from models.flashcard import FlashcardModel
+from models.onboarding import UserOnboardingProfile
 from models.public_snapshot import (
     PublicSnapshot,
     PublicSnapshotOrigin,
@@ -76,4 +77,5 @@ __all__ = [
     "ConceptModel",
     "node_concepts",
     "FlashcardModel",
+    "UserOnboardingProfile",
 ]

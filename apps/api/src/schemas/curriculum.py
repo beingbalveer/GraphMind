@@ -38,9 +38,16 @@ class RoadmapRequest(CurriculumSchema):
     known_skills: list[str] = Field(default_factory=list, max_length=50)
     reference_url: str | None = Field(default=None, max_length=2048)
     sample_template_ref: str | None = Field(default=None, max_length=100)
+    career_template_id: str | None = Field(default=None, max_length=64)
 
     @field_validator(
-        "title", "background", "outcome", "reference_url", "sample_template_ref", mode="before"
+        "title",
+        "background",
+        "outcome",
+        "reference_url",
+        "sample_template_ref",
+        "career_template_id",
+        mode="before",
     )
     @classmethod
     def optional_text(cls, value: str | None) -> str | None:

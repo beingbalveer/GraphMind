@@ -26,6 +26,7 @@ from routers import (
     files,
     flashcards,
     mastery,
+    onboarding,
     public_catalog,
     public_snapshots,
     roadmap,
@@ -200,6 +201,7 @@ app.include_router(files.router)
 app.include_router(public_snapshots.router, prefix="/api/v1")
 app.include_router(public_catalog.router, prefix="/api/v1")
 app.include_router(users.router, prefix="/api/v1")
+app.include_router(onboarding.router, prefix="/api/v1")
 
 
 class HealthCheckResponse(BaseModel):

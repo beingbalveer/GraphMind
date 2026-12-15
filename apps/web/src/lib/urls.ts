@@ -5,6 +5,21 @@
  * Never hardcode URL strings in components. See docs/URL_DESIGN.md.
  */
 
+/** / — Authenticated workspace dashboard (root) */
+export const buildDashboardUrl = (): string => "/";
+
+/** /onboarding — First-run goal-setting flow */
+export const buildOnboardingUrl = (): string => "/onboarding";
+
+/**
+ * /templates — Curated career path templates. An optional template id selects
+ * its preview (a transient, optional navigation state; never primary identity).
+ */
+export const buildCareerTemplatesUrl = (templateId?: string): string =>
+  templateId
+    ? `/templates?template=${encodeURIComponent(templateId)}`
+    : "/templates";
+
 /** /w/{workspaceId} — Workspace landing (resolves to most recent chat) */
 export const buildWorkspaceUrl = (workspaceId: string): string =>
   `/w/${workspaceId}`;

@@ -26,6 +26,7 @@ export function requestFingerprint(request: RoadmapRequest): string {
     knownSkills: request.knownSkills ?? [],
     referenceUrl: request.referenceUrl ?? null,
     sampleTemplateRef: request.sampleTemplateRef ?? null,
+    careerTemplateId: request.careerTemplateId ?? null,
   });
 }
 

@@ -23,6 +23,8 @@ export interface RoadmapRequest {
   knownSkills?: string[];
   referenceUrl?: string | null;
   sampleTemplateRef?: string | null;
+  /** Optional career path template provenance (Phase 7 onboarding/templates). */
+  careerTemplateId?: string | null;
 }
 export interface LearningProfile {
   title: string | null;
@@ -36,6 +38,7 @@ export interface LearningProfile {
   outcome: string;
   assumptions: string[];
   knownSkills: string[];
+  careerTemplateId?: string | null;
 }
 export interface CurriculumItemData {
   id: string;
