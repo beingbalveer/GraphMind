@@ -995,8 +995,8 @@ export function ChatMessage({
           )}
 
           {/* Action Row */}
-          <div className="pt-1 flex flex-wrap items-center justify-between gap-2">
-            {!isUser && !isChallengeNode && message.content ? (
+          {!isUser && !isChallengeNode && message.content ? (
+            <div className="pt-1 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center space-x-1">
                 {/* Copy Button */}
                 <CopyButton
@@ -1155,8 +1155,8 @@ export function ChatMessage({
                   </InlineFeedback>
                 )}
               </div>
-            ) : null}
-          </div>
+            </div>
+          ) : null}
 
           {challengeError && (
             <InlineFeedback

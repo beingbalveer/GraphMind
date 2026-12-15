@@ -28,31 +28,91 @@ export function filterConversationByTime(tree: ConversationTree, cutoff: string)
   return { ...tree, nodes: Object.fromEntries(Object.entries(tree.nodes).filter(([id]) => visible.has(id))) };
 }
 
-function isChallengeNode(node: TreeNode): boolean {
+export function isChallengeNode(node: TreeNode): boolean {
   return node.metadata?.nodeType === "challenge";
 }
 
-function withoutChallengeNodes(tree: ConversationTree): ConversationTree {
+/**
+ * Split challenge nodes out of the conversation tree while keeping their
+ * descendants reachable. Challenge descendants become branch continuations of
+ * the nearest non-challenge ancestor, preserving sibling order and origin.
+ */
+function splitChallengeNodes(tree: ConversationTree): {
+  normalTree: ConversationTree;
+  continuationRootIds: Set<string>;
+} {
   const challengeIds = new Set(
     Object.values(tree.nodes).filter(isChallengeNode).map((node) => node.id),
   );
-  if (challengeIds.size === 0) return tree;
+  if (challengeIds.size === 0) {
+    return { normalTree: tree, continuationRootIds: new Set() };
+  }
+  const nearestNormalAncestor = (node: TreeNode): string | null => {
+    let parentId = node.parentId;
+    const visited = new Set<string>([node.id]);
+    while (parentId) {
+      if (visited.has(parentId)) return null;
+      visited.add(parentId);
+      const parent = tree.nodes[parentId];
+      if (!parent) return parentId;
+      if (!challengeIds.has(parentId)) return parentId;
+      parentId = parent.parentId;
+    }
+    return null;
+  };
+  const continuationRootIds = new Set<string>();
   const nodes: Record<string, TreeNode> = {};
   for (const [id, node] of Object.entries(tree.nodes)) {
     if (challengeIds.has(id)) continue;
+    const parentWasChallenge = Boolean(
+      node.parentId && challengeIds.has(node.parentId),
+    );
+    if (parentWasChallenge) continuationRootIds.add(id);
     nodes[id] = {
       ...node,
-      childrenIds: node.childrenIds.filter((childId) => !challengeIds.has(childId)),
+      parentId: parentWasChallenge ? nearestNormalAncestor(node) : node.parentId,
+      childrenIds: [],
     };
   }
-  return { ...tree, nodes };
+  const flattenChildren = (
+    sourceId: string,
+    output: string[],
+    seen: Set<string>,
+    visiting: Set<string>,
+  ) => {
+    if (visiting.has(sourceId)) return;
+    visiting.add(sourceId);
+    const source = tree.nodes[sourceId];
+    if (source) {
+      for (const childId of source.childrenIds) {
+        if (!tree.nodes[childId]) continue;
+        if (challengeIds.has(childId)) {
+          flattenChildren(childId, output, seen, visiting);
+          continue;
+        }
+        if (seen.has(childId)) continue;
+        seen.add(childId);
+        output.push(childId);
+      }
+    }
+    visiting.delete(sourceId);
+  };
+  for (const node of Object.values(nodes)) {
+    flattenChildren(node.id, node.childrenIds, new Set(), new Set());
+  }
+  return { normalTree: { ...tree, nodes }, continuationRootIds };
 }
 
 /** Selection/streaming flags never choose the mainline or alter graph topology. */
 export function projectConversation(tree: ConversationTree): CanvasGraph {
   const challengeNodes = Object.values(tree.nodes).filter(isChallengeNode);
-  const normalTree = withoutChallengeNodes(tree);
-  const { threads } = extractConversationThreads(normalTree);
+  const { normalTree, continuationRootIds } = splitChallengeNodes(tree);
+  const { threads } = extractConversationThreads(
+    normalTree,
+    undefined,
+    false,
+    continuationRootIds,
+  );
   const origins = new Set(threads.flatMap(thread => thread.sourceMessageId ? [thread.sourceMessageId] : []));
   const items: CanvasItem[] = [];
   const messageToSegment = new Map<string, string>();

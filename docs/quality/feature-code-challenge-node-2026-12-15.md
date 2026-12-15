@@ -16,10 +16,10 @@ no live provider or network calls were made. No shared status docs were edited.
   `CodeChallengeModel` (1:1 with a challenge node, linked to workspace and source
   node) and `ChallengeSubmissionModel` (saved code, `review_status`
   `completed`/`unavailable`, structured review JSON or safe error message).
-- `apps/api/alembic/versions/20261215_0010_add_code_challenges.py` — additive,
-  idempotent migration with cascade FKs and indexes; re-chained after
-  `20261016_0009` (single head `20261215_0010`; `origin/stage` had not advanced
-  during implementation).
+- `apps/api/alembic/versions/20261215_0011_add_code_challenges.py` — additive,
+  idempotent migration with cascade FKs and indexes; merged `origin/stage`
+  (BD-109) and re-chained after `20261215_0010` (`add_teach_back_sessions`) as
+  the single linear head `20261215_0011`.
 - `apps/api/src/schemas/challenge.py` — generation, challenge, submission, and
   structured review schemas (summary / what is right / what is wrong / next
   steps), with BYOK provider config fields.
@@ -71,6 +71,24 @@ no live provider or network calls were made. No shared status docs were edited.
   node rendering, canvas projection, and accessible challenge card treatment.
 - `docs/quality/feature-code-challenge-node-2026-12-15.md` — this record.
 
+## Review follow-up
+
+- Fixed the blocking canvas projection regression: `splitChallengeNodes` in
+  `conversationProjection.ts` now flattens challenge nodes out of the normal
+  tree while reattaching their non-challenge children to the nearest
+  non-challenge ancestor in sibling order; `extractConversationThreads` accepts
+  forced branch roots so follow-up messages become anchored conversation
+  branches instead of disappearing. Added a regression test covering
+  `r → a → challenge c → u2 → a2` with all node IDs and containment links.
+- Addressed review nits: `ThreadGraphNode` shares `isChallengeNode` and checks
+  the last message for compatibility rendering; unknown model-supplied
+  languages fall back to `python`; challenge messages no longer render an empty
+  actions wrapper in `ChatMessage`.
+- Merged `origin/stage` (BD-109) into the task branch and re-chained the
+  additive migration as `20261215_0011` after `20261215_0010` (teach-back),
+  keeping a single Alembic head. Updated head assertions in
+  `test_challenge_migration.py` and `test_teach_back_migration.py`.
+
 ## Commands and results
 
 Focused backend suite (isolated test DB; mocked providers only):
@@ -81,7 +99,7 @@ ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/grap
   apps/api/tests/test_challenge_generation.py \
   apps/api/tests/test_challenge_endpoints.py \
   apps/api/tests/test_challenge_migration.py -q
-# 22 passed, 2 warnings in 8.22s
+# 25 passed, 2 warnings in 14.38s (including test_teach_back_migration.py after re-chaining)
 ```
 
 Targeted Ruff (new/changed backend files):
@@ -92,7 +110,7 @@ Targeted Ruff (new/changed backend files):
   apps/api/src/services/challenge_service.py apps/api/src/routers/challenges.py \
   apps/api/tests/test_challenge_generation.py apps/api/tests/test_challenge_endpoints.py \
   apps/api/tests/test_challenge_migration.py \
-  apps/api/alembic/versions/20261215_0010_add_code_challenges.py \
+  apps/api/alembic/versions/20261215_0011_add_code_challenges.py \
   apps/api/src/main.py apps/api/src/models/__init__.py
 # All checks passed!
 ```
@@ -138,14 +156,14 @@ pnpm --filter @graphmind/web exec vitest run \
   src/components/chat/__tests__/code-challenge-node.test.tsx \
   src/lib/canvas/__tests__/conversationProjection.test.ts \
   src/components/canvas/__tests__/canvas-card.test.tsx
-# 4 files passed, 17 tests passed
+# 4 files passed, 18 tests passed
 ```
 
 Full frontend suite:
 
 ```bash
 pnpm --filter @graphmind/web exec vitest run
-# 133 files passed, 731 tests passed
+# 134 files passed, 744 tests passed
 ```
 
 Frontend typecheck:
@@ -153,6 +171,40 @@ Frontend typecheck:
 ```bash
 pnpm --filter @graphmind/web typecheck
 # passed (tsc --noEmit)
+```
+
+Review-follow-up targeted checks (after merging `origin/stage`):
+
+```bash
+# focused backend incl. teach-back migration (isolated test DB)
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_codex_roadmap_test" \
+  /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest \
+  apps/api/tests/test_challenge_generation.py \
+  apps/api/tests/test_challenge_endpoints.py \
+  apps/api/tests/test_challenge_migration.py \
+  apps/api/tests/test_teach_back_migration.py -q
+# 25 passed, 2 warnings in 14.38s
+
+# merged stage teach-back backend tests
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_codex_roadmap_test" \
+  /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest apps/api/tests/test_teach_back.py -q
+# 6 passed, 1 warning in 20.23s
+
+# focused web (4 files, 18 tests passed) and full web (134 files, 744 tests passed)
+pnpm --filter @graphmind/web exec vitest run \
+  src/lib/canvas/__tests__/conversationProjection.test.ts \
+  src/components/canvas/__tests__/canvas-card.test.tsx \
+  src/components/chat/__tests__/code-challenge-node.test.tsx \
+  src/components/challenges/__tests__/code-challenge-card.test.tsx
+pnpm --filter @graphmind/web exec vitest run
+pnpm --filter @graphmind/web typecheck
+# passed (tsc --noEmit)
+
+/Users/balveerd/Projects/AI/GraphMind/.venv/bin/ruff check \
+  apps/api/src/services/challenge_service.py apps/api/tests/test_challenge_generation.py \
+  apps/api/tests/test_challenge_migration.py apps/api/tests/test_teach_back_migration.py \
+  apps/api/alembic/versions/20261215_0011_add_code_challenges.py
+# All checks passed!
 ```
 
 No live provider, search, or external network calls were made by the new code

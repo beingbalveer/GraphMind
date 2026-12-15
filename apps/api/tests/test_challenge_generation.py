@@ -77,6 +77,12 @@ def test_draft_parser_uses_requested_language() -> None:
     assert draft.language == "javascript"
 
 
+def test_draft_parser_falls_back_for_unknown_language() -> None:
+    raw = '{"problemStatement": "Reverse a string.", "starterCode": "", "language": "cobol"}'
+    draft = ChallengeService._parse_draft(raw, None)
+    assert draft.language == "python"
+
+
 @pytest.mark.parametrize(
     "raw",
     [

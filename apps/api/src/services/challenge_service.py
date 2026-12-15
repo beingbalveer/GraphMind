@@ -115,7 +115,7 @@ def _normalize_language(value: Optional[str], fallback: str = "python") -> str:
     raw = LANGUAGE_ALIASES.get(raw, raw)
     if raw in ALLOWED_LANGUAGES:
         return raw
-    return raw[:32] or fallback
+    return fallback
 
 
 def _strip_fence(raw_text: str) -> str:

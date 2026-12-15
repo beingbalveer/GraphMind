@@ -8,6 +8,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { CanvasCard } from "./CanvasCard";
+import { isChallengeNode } from "@/lib/canvas/conversationProjection";
 import type { CanvasItem } from "@/lib/canvas/types";
 import type { ConversationThread } from "@/lib/threadUtils";
 import type { ConceptMasteryLevel } from "@graphmind/shared";
@@ -56,9 +57,9 @@ export function ConversationCanvasCard({ item, selected, streaming, onSelect, on
 export const ThreadGraphNode = memo(function ThreadGraphNode({ data, targetPosition = Position.Top,
   sourcePosition = Position.Bottom }: NodeProps<Node<ThreadNodeData>>) {
   const { thread } = data;
-  const singleMessage = thread.messages.length === 1 ? thread.messages[0] : undefined;
-  const isChallenge = singleMessage?.metadata?.nodeType === "challenge";
-  const challengeLanguage = singleMessage?.metadata?.language;
+  const lastMessage = thread.messages.at(-1);
+  const isChallenge = Boolean(lastMessage && isChallengeNode(lastMessage));
+  const challengeLanguage = isChallenge ? lastMessage?.metadata?.language : undefined;
   const item: CanvasItem = {
     id: `segment:${thread.id}`,
     kind: isChallenge ? "challenge" : "conversation",
