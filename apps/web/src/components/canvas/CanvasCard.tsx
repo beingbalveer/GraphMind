@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ChevronRight,
   Circle,
+  Code2,
   Layers,
   Microscope,
   Trophy,
@@ -59,10 +60,14 @@ export function CanvasCard({
   const heatDescription = heat
     ? `Exploration depth: ${depthLabel}. ${heat.heatRationale}`
     : undefined;
+  const isChallenge = item.kind === "challenge";
+  const accessibleLabel = isChallenge
+    ? `Code challenge: ${item.summary || item.title}`.replace(/\s+/g, " ").trim()
+    : item.title.replace(/\s+/g, " ").trim();
   return (
     <Button
       variant="ghost"
-      aria-label={item.title.replace(/\s+/g, " ").trim()}
+      aria-label={accessibleLabel}
       aria-pressed={selected}
       aria-description={
         heatDescription
@@ -88,13 +93,24 @@ export function CanvasCard({
         compact
           ? "h-16 items-center justify-center gap-1 rounded-lg p-2 text-center"
           : "h-32 items-start justify-start gap-2 rounded-xl p-3 text-left shadow-2xs",
-        item.lane === "spine" ? "bg-canvas-milestone" : "bg-canvas-topic",
+        isChallenge
+          ? "bg-challenge-bg"
+          : item.lane === "spine"
+            ? "bg-canvas-milestone"
+            : "bg-canvas-topic",
         heat && HEAT_CARD_CLASSES[heat.temperature],
         heat ? "transition-colors motion-reduce:transition-none" : null,
-        selected ? "border-foreground" : heat ? null : "border-border",
+        selected
+          ? "border-foreground"
+          : heat
+            ? null
+            : isChallenge
+              ? "border-challenge-border"
+              : "border-border",
       )}
     >
       <span className="flex w-full items-center justify-center gap-1">
+        {isChallenge && <Code2 aria-hidden="true" className="size-3.5 shrink-0 text-challenge" />}
         <span
           className={cn(
             "line-clamp-2 break-words text-sm font-medium text-foreground",
@@ -127,9 +143,11 @@ export function CanvasCard({
           )}
         >
           <span>
-            {item.kind === "conversation"
-              ? `${item.itemIds.length} ${item.itemIds.length === 1 ? "message" : "messages"}`
-              : (item.metaLabel ?? item.kind)}
+            {isChallenge
+              ? `Code challenge${item.metaLabel ? ` · ${item.metaLabel}` : ""}`
+              : item.kind === "conversation"
+                ? `${item.itemIds.length} ${item.itemIds.length === 1 ? "message" : "messages"}`
+                : (item.metaLabel ?? item.kind)}
           </span>
           {heat && DepthIcon && depthLabel && (
             <span
