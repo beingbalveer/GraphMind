@@ -2458,6 +2458,7 @@ export function ChatContainer({
               onAutoLayoutRef={autoLayoutRef}
               onPaneClick={handleCloseSidePeek}
               isSidePeekOpen={isSidePeekOpen}
+              teachBackGenerationConfig={flashcardGenerationConfig}
             />
           </div>
         ) : (
