@@ -41,6 +41,7 @@ import { GraphCanvas } from "../canvas/GraphCanvas";
 import { CommandPalette } from "../canvas/CommandPalette";
 import { SettingsPage } from "../settings/SettingsPage";
 import { FileLibraryView } from "../library/FileLibraryView";
+import { StudyPlannerView } from "../planner/StudyPlannerView";
 import { SidePeekBranchSheet, SidePeekEntry } from "./SidePeekBranchSheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -62,6 +63,7 @@ import { safeGetItem, safeSetItem } from "@/lib/storage";
 import {
   ChatHeader,
   LibraryHeader,
+  PlannerHeader,
   SettingsHeader,
   ViewMode,
 } from "../layout/Navbar";
@@ -72,6 +74,7 @@ import {
   buildChatUrl,
   buildCanvasUrl,
   buildSettingsUrl,
+  buildPlannerUrl,
   buildNodeUrl,
   buildBranchUrl,
 } from "@/lib/urls";
@@ -305,6 +308,12 @@ export function ChatContainer({
   const handleOpenRoadmap = useCallback(() => {
     if (currentWorkspace) {
       router.push(buildWorkspaceUrl(currentWorkspace.id));
+    }
+  }, [currentWorkspace, router]);
+
+  const handleOpenPlanner = useCallback(() => {
+    if (currentWorkspace) {
+      router.push(buildPlannerUrl(currentWorkspace.id));
     }
   }, [currentWorkspace, router]);
 
@@ -739,7 +748,8 @@ export function ChatContainer({
             typeof window !== "undefined" &&
             !targetChatId &&
             viewMode !== "settings" &&
-            viewMode !== "library"
+            viewMode !== "library" &&
+            viewMode !== "planner"
           ) {
             // Only replace URL when no chatId is in the path yet
             router.replace(buildWorkspaceUrl(ws.id), { scroll: false });
@@ -747,7 +757,8 @@ export function ChatContainer({
             typeof window !== "undefined" &&
             targetChatId &&
             ws &&
-            viewMode !== "settings"
+            viewMode !== "settings" &&
+            viewMode !== "planner"
           ) {
             const url =
               viewMode === "canvas"
@@ -787,7 +798,9 @@ export function ChatContainer({
         ? "library"
         : pathname.endsWith("/settings")
           ? "settings"
-          : "chat";
+          : pathname.endsWith("/planner")
+            ? "planner"
+            : "chat";
     setViewMode((prev) => (prev !== targetViewMode ? targetViewMode : prev));
 
     // 2. Sync chatId from path: /w/{workspaceId}/chat/{chatId}
@@ -2327,6 +2340,7 @@ export function ChatContainer({
           <ChatSidebar
             isOpen={isSidebarOpen}
             onToggle={() => setIsSidebarOpen((prev) => !prev)}
+            workspaceId={currentWorkspace?.id}
             workspaceName={currentWorkspace?.name || "Main Workspace"}
             chats={chats.filter(
               (chat) => chat.id !== roadmap.view?.canvasAnchorChatId,
@@ -2341,6 +2355,8 @@ export function ChatContainer({
             onNewChat={roadmap.view && !roadmap.view.canWrite ? undefined : handleRequestNewChat}
             onOpenRoadmap={roadmap.view ? handleOpenRoadmap : undefined}
             isRoadmapActive={roadmapMode === "page"}
+            onOpenPlanner={handleOpenPlanner}
+            isPlannerActive={viewMode === "planner"}
             onOpenFileLibrary={() => {
               if (currentWorkspace) {
                 router.push(buildLibraryUrl(currentWorkspace.id));
@@ -2361,6 +2377,11 @@ export function ChatContainer({
             />
           ) : viewMode === "settings" ? (
             <SettingsHeader
+              isSidebarOpen={isSidebarOpen}
+              onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
+            />
+          ) : viewMode === "planner" ? (
+            <PlannerHeader
               isSidebarOpen={isSidebarOpen}
               onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
             />
@@ -2454,7 +2475,8 @@ export function ChatContainer({
           activeTopicSessionId ||
           roadmapMode ||
           waitingForRoadmap ||
-          viewMode === "settings" ? undefined : (
+          viewMode === "settings" ||
+          viewMode === "planner" ? undefined : (
             <RightSidebar
               isOpen={isRightSidebarOpen}
               onToggle={handleToggleRightSidebar}
@@ -2529,6 +2551,8 @@ export function ChatContainer({
               }
             }}
           />
+        ) : viewMode === "planner" ? (
+          <StudyPlannerView workspaceId={currentWorkspace?.id || ""} />
         ) : viewMode === "canvas" ? (
           /* 2D Spatial Mind Map & Knowledge Graph Canvas View */
           <div className="w-full h-full relative">
