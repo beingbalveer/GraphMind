@@ -40,6 +40,10 @@ import type {
   ReexplainAngle,
   UpdateAnnotationInput,
 } from "@/lib/annotationApi";
+import type {
+  ChallengeGenerationConfig,
+  CodeChallenge,
+} from "@/lib/challengeApi";
 
 export interface SidePeekEntry {
   nodeId: string;
@@ -105,6 +109,8 @@ interface SidePeekBranchSheetProps {
   ) => Promise<string | null | void> | string | null | void;
   reexplainState?: { nodeId: string; angle: ReexplainAngle } | null;
   reexplainError?: { nodeId: string; message: string } | null;
+  challengeGenerationConfig?: ChallengeGenerationConfig;
+  onChallengeCreated?: (challenge: CodeChallenge) => void;
 }
 
 /**
@@ -223,6 +229,8 @@ export function SidePeekBranchSheet({
   onReexplain,
   reexplainState,
   reexplainError,
+  challengeGenerationConfig,
+  onChallengeCreated,
 }: SidePeekBranchSheetProps) {
   const [inputPrompt, setInputPrompt] = useState("");
   const [isDraftingNewTab, setIsDraftingNewTab] = useState(false);
@@ -828,6 +836,8 @@ export function SidePeekBranchSheet({
                       key={msg.id}
                       workspaceId={workspaceId}
                       flashcardGenerationConfig={flashcardGenerationConfig}
+                      challengeGenerationConfig={challengeGenerationConfig}
+                      onChallengeCreated={onChallengeCreated}
                       message={{
                         ...msg,
                         isStreaming: isLastAssistant,

@@ -21,6 +21,7 @@ from routers import (
     annotations,
     auth,
     canvas,
+    challenges,
     chat,
     curator,
     curriculum,
@@ -32,6 +33,7 @@ from routers import (
     reexplain,
     roadmap,
     roadmap_jobs,
+    teach_back,
     users,
     workspaces,
 )
@@ -198,6 +200,8 @@ app.include_router(curriculum.router, prefix="/api/v1")
 app.include_router(mastery.router, prefix="/api/v1")
 app.include_router(curator.router, prefix="/api/v1")
 app.include_router(flashcards.router, prefix="/api/v1")
+app.include_router(challenges.router, prefix="/api/v1")
+app.include_router(teach_back.router, prefix="/api/v1")
 app.include_router(annotations.router, prefix="/api/v1")
 app.include_router(reexplain.router, prefix="/api/v1")
 app.include_router(files.router)

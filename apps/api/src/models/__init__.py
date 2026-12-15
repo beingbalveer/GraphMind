@@ -1,5 +1,6 @@
 from models.annotation import NodeAnnotationModel
 from models.canvas import CanvasLayoutModel
+from models.challenge import ChallengeSubmissionModel, CodeChallengeModel
 from models.flashcard import FlashcardModel
 from models.public_snapshot import (
     PublicSnapshot,
@@ -27,6 +28,7 @@ from models.roadmap import (
     WeeklyAssignment,
 )
 from models.roadmap_job import RoadmapJob, RoadmapJobEvent, RoadmapJobReference, RoadmapToolReceipt
+from models.teach_back import TeachBackEvaluationModel, TeachBackSessionModel
 from models.user import User, UserPreferences, WorkspaceMember
 from models.workspace import (
     ConceptModel,
@@ -78,4 +80,8 @@ __all__ = [
     "node_concepts",
     "FlashcardModel",
     "NodeAnnotationModel",
+    "CodeChallengeModel",
+    "ChallengeSubmissionModel",
+    "TeachBackSessionModel",
+    "TeachBackEvaluationModel",
 ]
