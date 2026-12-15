@@ -135,6 +135,44 @@ describe("BD-120 workspace export utilities", () => {
     expect(result.blob.size).toBeGreaterThan(0);
   });
 
+  it("refreshes the session and replays an export download after a 401", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ detail: "Could not validate credentials" }), {
+          status: 401,
+          headers: { "content-type": "application/json" },
+        }),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 200 }))
+      .mockResolvedValueOnce(
+        new Response(new Blob(["graph TD\n  A --> B\n"], { type: "text/plain" }), {
+          status: 200,
+          headers: {
+            "content-type": "text/plain; charset=utf-8",
+            "content-disposition": 'attachment; filename="systems_graph.mmd"',
+          },
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await fetchWorkspaceExport("ws-1", "mermaid");
+
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/v1/workspaces/ws-1/export/mermaid");
+    expect(fetchMock.mock.calls[0][1]).toEqual({ method: "GET", credentials: "include" });
+    expect(fetchMock.mock.calls[1]).toEqual([
+      "/api/v1/auth/refresh",
+      { method: "POST", credentials: "include" },
+    ]);
+    expect(fetchMock.mock.calls[2][0]).toBe("/api/v1/workspaces/ws-1/export/mermaid");
+    expect(fetchMock.mock.calls[2][1]).toEqual({ method: "GET", credentials: "include" });
+    expect(result.filename).toBe("systems_graph.mmd");
+    expect(result.mediaType).toContain("text/plain");
+    expect(result.blob).toBeInstanceOf(Blob);
+    expect(result.blob.size).toBeGreaterThan(0);
+  });
+
   it("throws a structured ApiError when an export request fails", async () => {
     vi.stubGlobal(
       "fetch",

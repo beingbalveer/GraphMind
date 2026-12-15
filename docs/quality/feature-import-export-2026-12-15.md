@@ -19,7 +19,10 @@ Branch: `agent/coder/bd-120` (targets `stage`). Issue: BD-120.
   metadata; no migration was required. Failures return structured
   `RoadmapHTTPError` envelopes (`URL_BLOCKED`, `UNSUPPORTED_SOURCE`,
   `TRANSCRIPT_UNAVAILABLE`, `SOURCE_UNAVAILABLE`, `SOURCE_TIMEOUT`,
-  `VALIDATION_ERROR`) with `recoverable`/`nextAction` retry guidance.
+  `VALIDATION_ERROR`) with `recoverable`/`nextAction` retry guidance. YouTube
+  caption requests force `fmt=json3` (replacing any existing `fmt` parameter)
+  and the caption parser accepts JSON3, SRV3 XML (`<p><s>`), classic timedtext
+  XML (`<text>`) and WebVTT responses.
 - **Export formats** — `GET /api/v1/workspaces/{workspace_id}/export/{format}`
   (`markdown`, `pdf`, `apkg`, `mermaid`) consumes the allowlisted
   `WorkspaceExportResponse` and requires workspace read permission:
@@ -33,14 +36,17 @@ Branch: `agent/coder/bd-120` (targets `stage`). Issue: BD-120.
   - sanitized deterministic Mermaid `graph TD` with collision-safe `n{i}` IDs.
   No external service or new dependency was added.
 - **Frontend** — `exportUtils.ts` adds `buildObsidianOutline` and
-  `downloadExportBlob`; `workspaceApi.ts` adds `importWorkspaceUrl`,
-  `importWorkspaceFile` and `fetchWorkspaceExport`; new
-  `ImportSourceModal.tsx` (shared `Modal`, `Input`, `Button`, `SegmentedTabs`,
-  `Badge`) provides URL/document modes, source-kind detection, progress, inline
-  errors and working Retry; `FileLibraryView.tsx` exposes the Import source
-  entry point and refreshes library/graph after success; `SettingsPage.tsx`
-  adds format export controls (shared `Select`/`Button`, loading and error
-  states) wired through `ChatContainer.tsx`.
+  `downloadExportBlob`; `apiClient.ts` extracts the shared 401 silent-refresh
+  and replay flow and exposes `apiFetchBlob` for binary downloads;
+  `workspaceApi.ts` adds `importWorkspaceUrl`, `importWorkspaceFile` and
+  `fetchWorkspaceExport` (using `apiFetchBlob` so expired sessions refresh and
+  replay); new `ImportSourceModal.tsx` (shared `Modal`, `Input`, `Button`,
+  `SegmentedTabs`, `Badge`) provides URL/document modes, source-kind detection
+  using the exact backend YouTube host set, progress, inline errors and working
+  Retry; `FileLibraryView.tsx` exposes the Import source entry point and
+  refreshes library/graph after success; `SettingsPage.tsx` adds format export
+  controls (shared `Select`/`Button`, loading and error states) wired through
+  `ChatContainer.tsx`.
 
 ## Files changed
 
@@ -53,6 +59,7 @@ Branch: `agent/coder/bd-120` (targets `stage`). Issue: BD-120.
 - `apps/api/tests/test_workspace_import.py` (new)
 - `apps/api/tests/test_export_formats.py` (new)
 - `apps/web/src/lib/exportUtils.ts`
+- `apps/web/src/lib/apiClient.ts`
 - `apps/web/src/lib/workspaceApi.ts`
 - `apps/web/src/components/workspace/ImportSourceModal.tsx` (new)
 - `apps/web/src/components/library/FileLibraryView.tsx`
@@ -69,25 +76,30 @@ were edited.
 
 ## Tests added
 
-- Backend `test_workspace_import.py` (8 tests): YouTube/article/GitHub README
+- Backend `test_workspace_import.py` (13 tests): YouTube/article/GitHub README
   fixture imports, PDF and Markdown uploads, provider-fixture concept
   extraction, local fallback, blocked/unreachable/transcript-unavailable/
   unsupported/invalid-file/size-limit errors, no partial persistence on failure,
-  viewer 403 and intruder 404 isolation.
+  viewer 403 and intruder 404 isolation, plus production `DefaultMediaFetcher`
+  path coverage: YouTube `fmt=json3` URL rewriting and caption parsing
+  (JSON3/SRV3/classic XML/WebVTT), GitHub raw URL normalization and fallback,
+  article/plain-text mapping, and `_pinned_get` with a mocked resolver/transport.
 - Backend `test_export_formats.py` (6 tests): Markdown wikilinks/frontmatter,
   multi-page PDF with non-ASCII parsed by `pypdf`, `.apkg` zip + SQLite
   notes/cards/models/decks, valid empty `.apkg`, deterministic sanitized
   Mermaid, ownership and invalid-format checks, no secret/storage-path leakage.
-- Frontend `export-formats.test.ts` (7 tests): Obsidian outline builder, blob
-  download helper, export blob/filename fetch, structured export/import errors,
-  URL and multipart import API wrappers.
+- Frontend `export-formats.test.ts` (8 tests): Obsidian outline builder, blob
+  download helper, export blob/filename fetch, 401 silent refresh + replay of
+  export download, structured export/import errors, URL and multipart import API
+  wrappers.
 - Frontend `export-settings.test.tsx` (existing LSI-045 tests preserved + 4 new):
   format selection/download, default Markdown, error/retry, disabled state,
   privacy copy.
-- Frontend `import-source-modal.test.tsx` (5 tests): validation, source-kind
-  detection, progress/disabled state, success refresh callback, retry after
-  structured failure, document upload validation/success, library toolbar
-  integration refreshing files and graph.
+- Frontend `import-source-modal.test.tsx` (6 tests): exact YouTube host
+  classification (including rejecting `evilyoutube.com` as an article),
+  validation, source-kind detection, progress/disabled state, success refresh
+  callback, retry after structured failure, document upload
+  validation/success, library toolbar integration refreshing files and graph.
 
 ## Commands and results
 
@@ -101,7 +113,7 @@ ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/grap
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest \
   apps/api/tests/test_workspace_import.py apps/api/tests/test_export_formats.py \
   apps/api/tests/test_workspace_export.py apps/api/tests/test_files_lsi033.py -q
-# 21 passed in 43.50s
+# 26 passed in 13.90s
 ```
 
 ```bash
@@ -119,12 +131,12 @@ pnpm --filter @graphmind/web exec vitest run \
   src/lib/__tests__/export-formats.test.ts \
   src/components/settings/__tests__/export-settings.test.tsx \
   src/components/workspace/__tests__/import-source-modal.test.tsx
-# Test Files 3 passed (3); Tests 16 passed (16)
+# Test Files 3 passed (3); Tests 23 passed (23)
 ```
 
 ```bash
 pnpm --filter @graphmind/web test
-# Test Files 133 passed (133); Tests 738 passed (738)
+# Test Files 136 passed (136); Tests 762 passed (762)
 ```
 
 ```bash
@@ -137,10 +149,43 @@ pnpm --filter @graphmind/web build
 # Next.js production build succeeded (routes compiled; pre-existing lint warnings only)
 ```
 
+```bash
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_codex_roadmap_test" \
+  /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m alembic -c alembic.ini heads
+# 20261215_0011 (head) — single linear head
+```
+
 No live provider, search or external network calls were made; all backend tests
 used deterministic fetcher/provider fixtures and the isolated
 `graphmind_codex_roadmap_test` database. No database migration was added because
-import provenance reuses existing JSON metadata columns.
+import provenance reuses existing JSON metadata columns; the branch is merged
+with `origin/stage` (`372eef2`) and keeps a single linear Alembic head
+(`20261215_0011`).
+
+## Review follow-up (2026-12-16)
+
+Addressed the Reviewer's changes-needed findings on `788c91f`:
+
+- **YouTube caption import (blocking)** — `_fetch_youtube` now rewrites the
+  chosen caption track URL with `_caption_url` so an existing `fmt` parameter
+  (e.g. `fmt=srv3` or `fmt=vtt`) is replaced with `fmt=json3`; `_parse_captions`
+  handles JSON3, SRV3 XML (`<p><s>`), classic timedtext XML (`<text>`) and
+  WebVTT cue text. Added production-path tests for `DefaultMediaFetcher`
+  (mocked `_pinned_get` for oEmbed/watch/caption, mocked `SourceFetcher` for
+  GitHub raw normalization and article mapping, and a mocked resolver/transport
+  for `_pinned_get`).
+- **Export download auth replay (blocking)** — extracted the 401 silent refresh
+  and single replay into `fetchWithAuthReplay` in `apiClient.ts` and added
+  `apiFetchBlob`; `fetchWorkspaceExport` now uses it instead of raw `fetch`, so
+  an expired access token refreshes via `/api/v1/auth/refresh` and replays the
+  download. Added a test where the first export response is 401, refresh
+  succeeds, and the replay returns the file blob.
+- **Host-label nit** — `detectSourceKind` in `ImportSourceModal.tsx` now uses
+  the exact YouTube host set shared with backend classification, with a test
+  that `evilyoutube.com` is labelled as an Article URL.
+
+Re-ran the full verification above after these fixes (all passing). The `.apkg`
+schema remains structurally validated only, as documented in Limitations.
 
 ## Manual QA checklist
 

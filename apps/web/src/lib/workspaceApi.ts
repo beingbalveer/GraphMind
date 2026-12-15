@@ -10,7 +10,7 @@ import {
   WorkspaceMasterySummary,
   WorkspaceTimelineResponse,
 } from "@graphmind/shared";
-import { ApiError, apiFetch } from "./apiClient";
+import { apiFetch, apiFetchBlob } from "./apiClient";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "";
 
@@ -585,19 +585,9 @@ export async function fetchWorkspaceExport(
   workspaceId: string,
   format: WorkspaceExportFormat,
 ): Promise<WorkspaceExportDownload> {
-  const response = await fetch(
-    `/api/v1/workspaces/${workspaceId}/export/${format}`,
-    { method: "GET", credentials: "include" },
-  );
-  if (!response.ok) {
-    const errorData = await response.json().catch(() => ({}));
-    const detail =
-      errorData.error?.message ||
-      (typeof errorData.detail === "string" ? errorData.detail : null) ||
-      response.statusText ||
-      "Could not export workspace.";
-    throw new ApiError(response.status, detail, errorData.error);
-  }
+  const response = await apiFetchBlob(`/workspaces/${workspaceId}/export/${format}`, {
+    method: "GET",
+  });
   const blob = await response.blob();
   const disposition = response.headers.get("content-disposition") || "";
   const filenameMatch = /filename="?([^";]+)"?/i.exec(disposition);

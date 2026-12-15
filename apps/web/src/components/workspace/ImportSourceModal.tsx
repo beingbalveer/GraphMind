@@ -30,15 +30,22 @@ export interface ImportSourceModalProps {
 
 const ALLOWED_DOCUMENT_EXTENSIONS = [".pdf", ".txt", ".md", ".markdown"];
 
+const YOUTUBE_HOSTS = new Set([
+  "youtube.com",
+  "www.youtube.com",
+  "m.youtube.com",
+  "music.youtube.com",
+  "youtu.be",
+  "www.youtu.be",
+  "youtube-nocookie.com",
+  "www.youtube-nocookie.com",
+]);
+
 export function detectSourceKind(sourceUrl: string): string | null {
   try {
     const parsed = new URL(sourceUrl.trim());
     const host = parsed.hostname.toLowerCase();
-    if (
-      host === "youtu.be" ||
-      host.endsWith("youtube.com") ||
-      host.endsWith("youtube-nocookie.com")
-    ) {
+    if (YOUTUBE_HOSTS.has(host)) {
       return "YouTube video (public captions required)";
     }
     if (host === "github.com" || host === "www.github.com") {

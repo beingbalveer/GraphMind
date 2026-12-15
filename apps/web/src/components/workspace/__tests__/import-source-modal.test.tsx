@@ -1,7 +1,7 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ImportSourceModal } from "../ImportSourceModal";
+import { ImportSourceModal, detectSourceKind } from "../ImportSourceModal";
 import { FileLibraryView } from "@/components/library/FileLibraryView";
 import { ApiError } from "@/lib/apiClient";
 import * as workspaceApi from "@/lib/workspaceApi";
@@ -83,6 +83,14 @@ describe("BD-120 ImportSourceModal", () => {
     );
     await waitFor(() => expect(onGraphChanged).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(fetchFiles).toHaveBeenCalledTimes(2));
+  });
+
+  it("uses the exact YouTube host set matching backend classification", () => {
+    expect(detectSourceKind("https://www.youtube.com/watch?v=abc")).toMatch(/YouTube/);
+    expect(detectSourceKind("https://youtu.be/abc")).toMatch(/YouTube/);
+    expect(detectSourceKind("https://music.youtube.com/watch?v=abc")).toMatch(/YouTube/);
+    expect(detectSourceKind("https://evilyoutube.com/watch?v=abc")).toBe("Article URL");
+    expect(detectSourceKind("https://github.com/acme/repo")).toBe("GitHub README");
   });
 
   it("validates URLs before calling the API and detects the source kind", async () => {

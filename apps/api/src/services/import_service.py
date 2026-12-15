@@ -30,7 +30,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Protocol
-from urllib.parse import quote, urljoin, urlsplit
+from urllib.parse import parse_qsl, quote, urlencode, urljoin, urlsplit, urlunsplit
 
 import anyio
 import httpcore
@@ -380,7 +380,7 @@ class DefaultMediaFetcher:
                 "TRANSCRIPT_UNAVAILABLE",
                 "This YouTube video captions are unavailable",
             )
-        caption_url = base_url if "fmt=" in base_url else f"{base_url}&fmt=json3"
+        caption_url = self._caption_url(base_url)
         caption_raw, _, _ = await _pinned_get(
             caption_url,
             accept="application/json,text/xml,text/plain",
@@ -403,11 +403,24 @@ class DefaultMediaFetcher:
         )
 
     @staticmethod
+    def _caption_url(base_url: str) -> str:
+        """Force the caption request to JSON3 by replacing any existing fmt param."""
+        parsed = urlsplit(base_url)
+        query = [(key, value) for key, value in parse_qsl(parsed.query, keep_blank_values=True) if key != "fmt"]
+        query.append(("fmt", "json3"))
+        return urlunsplit(
+            (parsed.scheme, parsed.netloc, parsed.path, urlencode(query), parsed.fragment)
+        )
+
+    @staticmethod
     def _parse_captions(raw: bytes) -> str:
         text = raw.decode("utf-8", errors="replace")
         try:
             payload = json.loads(text)
-            events = payload.get("events", []) if isinstance(payload, dict) else []
+        except json.JSONDecodeError:
+            payload = None
+        if isinstance(payload, dict):
+            events = payload.get("events", [])
             lines: List[str] = []
             for event in events:
                 if not isinstance(event, dict):
@@ -421,16 +434,44 @@ class DefaultMediaFetcher:
                     lines.append(chunk)
             if lines:
                 return " ".join(lines)
-        except json.JSONDecodeError:
-            pass
-        # Fallback for timedtext XML responses.
-        matches = re.findall(r"<text[^>]*>(.*?)</text>", text, re.DOTALL)
+
+        def clean(fragment: str) -> str:
+            stripped = re.sub(r"<[^>]+>", " ", fragment)
+            return " ".join(html_lib.unescape(stripped).split())
+
+        # SRV3 timedtext XML uses <p><s>word</s></p> blocks.
+        srv3_blocks = re.findall(r"<p\b[^>]*>(.*?)</p>", text, re.DOTALL)
+        if srv3_blocks:
+            parts = [clean(block) for block in srv3_blocks]
+            transcript = " ".join(part for part in parts if part)
+            if transcript:
+                return transcript
+
+        # Classic timedtext XML uses <text>...</text> elements.
+        matches = re.findall(r"<text\b[^>]*>(.*?)</text>", text, re.DOTALL)
         if matches:
-            return " ".join(
-                html_lib.unescape(re.sub(r"<[^>]+>", " ", value)).strip()
-                for value in matches
-                if value.strip()
-            )
+            parts = [clean(value) for value in matches]
+            transcript = " ".join(part for part in parts if part)
+            if transcript:
+                return transcript
+
+        # WebVTT fallback: drop header/metadata/timestamp lines, keep cue text.
+        if text.lstrip().upper().startswith("WEBVTT"):
+            cue_lines: List[str] = []
+            for line in text.splitlines():
+                stripped = line.strip()
+                if (
+                    not stripped
+                    or stripped.upper().startswith(("WEBVTT", "NOTE", "STYLE", "REGION"))
+                    or stripped.startswith(("Kind:", "Language:"))
+                    or "-->" in stripped
+                    or re.fullmatch(r"\d+", stripped)
+                ):
+                    continue
+                cleaned = clean(stripped)
+                if cleaned:
+                    cue_lines.append(cleaned)
+            return " ".join(cue_lines)
         return ""
 
 

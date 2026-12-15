@@ -6,10 +6,13 @@ with deterministic fetcher/provider fixtures: no live network or provider calls.
 """
 
 import io
+import json
 import uuid
 from types import SimpleNamespace
 from typing import List, Optional
+from urllib.parse import parse_qsl, urlsplit
 
+import httpx
 import pytest
 from database import get_session_factory
 from httpx import ASGITransport, AsyncClient
@@ -19,6 +22,7 @@ from models.workspace import NodeModel
 from pypdf import PdfReader
 from routers.imports import get_import_service
 from services.import_service import (
+    DefaultMediaFetcher,
     FetchedSource,
     ImportService,
     ProviderConceptExtractor,
@@ -43,6 +47,19 @@ class FixtureFetcher:
             raise self.error
         assert self.result is not None
         return self.result
+
+
+class FakeSourceFetcher:
+    def __init__(self, responses: dict) -> None:
+        self.responses = responses
+        self.calls: List[str] = []
+
+    async def fetch(self, url: str):  # noqa: ANN201
+        self.calls.append(url)
+        outcome = self.responses[url]
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
 
 
 class FakeProvider:
@@ -110,6 +127,201 @@ def _pdf_bytes(text: str) -> bytes:
 def _error(response) -> dict:
     body = response.json()
     return body.get("error", body)
+
+
+@pytest.mark.asyncio
+async def test_default_media_fetcher_youtube_forces_json3_caption_requests(monkeypatch) -> None:
+    import services.import_service as import_service_module
+
+    calls: List[str] = []
+    caption_url = (
+        "https://www.youtube.com/api/timedtext?v=abc123&lang=en&fmt=srv3&kind=asr"
+    )
+    watch_page = (
+        '<html><script>var ytInitialPlayerResponse = {'
+        '"captionTracks": [{"baseUrl": "'
+        + caption_url
+        + '", "languageCode": "en"}], "audioTracks": []};</script></html>'
+    )
+    caption_payload = json.dumps(
+        {
+            "events": [
+                {"segs": [{"utf8": "Hello "}, {"utf8": "world"}]},
+                {"segs": [{"utf8": "Second line"}]},
+            ]
+        }
+    ).encode()
+
+    async def fake_pinned_get(url, *, accept, resolver=None, transport_factory=None):  # noqa: ANN001, ANN202
+        calls.append(url)
+        if "oembed" in url:
+            return (
+                json.dumps({"title": "Caption Test", "author_name": "Teacher"}).encode(),
+                "application/json",
+                url,
+            )
+        if url.startswith("https://www.youtube.com/watch"):
+            return watch_page.encode(), "text/html", url
+        if url.startswith("https://www.youtube.com/api/timedtext"):
+            return caption_payload, "application/json", url
+        raise AssertionError(f"unexpected URL {url}")
+
+    monkeypatch.setattr(import_service_module, "_pinned_get", fake_pinned_get)
+    source = await DefaultMediaFetcher().fetch_url("https://youtu.be/abc123")
+
+    assert source.kind == "youtube"
+    assert source.title == "Caption Test"
+    assert source.canonical_url == "https://www.youtube.com/watch?v=abc123"
+    assert source.extraction_method == "youtube_captions"
+    assert "Hello world" in source.text
+    assert "Second line" in source.text
+    assert calls[0].startswith("https://www.youtube.com/oembed?")
+    assert calls[1] == "https://www.youtube.com/watch?v=abc123"
+    caption_request = urlsplit(calls[2])
+    assert caption_request.netloc == "www.youtube.com"
+    assert caption_request.path == "/api/timedtext"
+    query = dict(parse_qsl(caption_request.query))
+    assert query["fmt"] == "json3"
+    assert query["kind"] == "asr"
+    assert [k for k, _ in parse_qsl(caption_request.query)].count("fmt") == 1
+
+
+def test_default_media_fetcher_parses_json3_srv3_xml_and_vtt_captions() -> None:
+    parse = DefaultMediaFetcher._parse_captions
+
+    assert (
+        parse(b'{"events":[{"segs":[{"utf8":"Hello "},{"utf8":"world"}]}]}')
+        == "Hello world"
+    )
+    srv3 = (
+        b'<?xml version="1.0"?><timedtext format="3"><body>'
+        b'<p t="0"><s>Hello</s><s>world</s></p>'
+        b'<p t="1"><s>Second</s><s>line</s></p>'
+        b"</body></timedtext>"
+    )
+    assert parse(srv3) == "Hello world Second line"
+    classic = (
+        b'<transcript><text start="0">Hello &amp; welcome</text>'
+        b'<text start="1">Second</text></transcript>'
+    )
+    assert parse(classic) == "Hello & welcome Second"
+    vtt = (
+        b"WEBVTT\n\n"
+        b"00:00:00.000 --> 00:00:02.000\n"
+        b"<v Speaker>Hello <c>world</c></v>\n\n"
+        b"00:00:02.000 --> 00:00:04.000\n"
+        b"Second &amp; third\n"
+    )
+    assert parse(vtt) == "Hello world Second & third"
+    assert parse(b"<html>not captions</html>") == ""
+
+
+@pytest.mark.asyncio
+async def test_default_media_fetcher_github_readme_url_normalization() -> None:
+    head = "https://raw.githubusercontent.com/acme/widgets/HEAD/README.md"
+    main = "https://raw.githubusercontent.com/acme/widgets/main/README.md"
+    blob_raw = "https://raw.githubusercontent.com/acme/widgets/main/docs/README.md"
+    fake = FakeSourceFetcher(
+        {
+            head: SourceFetchError("SOURCE_UNAVAILABLE", "HEAD not found"),
+            main: SimpleNamespace(
+                title="widgets/README.md",
+                url=main,
+                evidence="# Widgets\n\nDocs",
+                provenance={"mime": "text/plain"},
+            ),
+            blob_raw: SimpleNamespace(
+                title="raw.githubusercontent.com",
+                url=blob_raw,
+                evidence="# Docs\n\nDetails",
+                provenance={"mime": "text/plain"},
+            ),
+        }
+    )
+    fetcher = DefaultMediaFetcher(source_fetcher=fake)
+
+    source = await fetcher.fetch_url("https://github.com/acme/widgets")
+    assert fake.calls == [head, main]
+    assert source.kind == "github_readme"
+    assert source.title == "widgets/README.md"
+    assert source.text == "# Widgets\n\nDocs"
+    assert source.canonical_url == "https://github.com/acme/widgets"
+    assert source.extraction_method == "github_readme"
+
+    fake.calls.clear()
+    blob_source = await fetcher.fetch_url(
+        "https://github.com/acme/widgets/blob/main/docs/README.md"
+    )
+    assert fake.calls == [blob_raw]
+    assert blob_source.title == "acme/widgets/blob/main/docs/README.md"
+    assert blob_source.text == "# Docs\n\nDetails"
+
+
+@pytest.mark.asyncio
+async def test_default_media_fetcher_maps_article_sources() -> None:
+    html_url = "https://example.com/guide"
+    plain_url = "https://example.com/notes.txt"
+    fake = FakeSourceFetcher(
+        {
+            html_url: SimpleNamespace(
+                title="Raft Guide",
+                url=html_url,
+                evidence="Raft explains consensus.",
+                provenance={"mime": "text/html"},
+            ),
+            plain_url: SimpleNamespace(
+                title="",
+                url=plain_url,
+                evidence="Plain notes.",
+                provenance={"mime": "text/plain"},
+            ),
+        }
+    )
+    fetcher = DefaultMediaFetcher(source_fetcher=fake)
+
+    article = await fetcher.fetch_url(html_url)
+    assert article.kind == "article"
+    assert article.title == "Raft Guide"
+    assert article.canonical_url == html_url
+    assert article.text == "Raft explains consensus."
+    assert article.extraction_method == "html_text"
+
+    plain = await fetcher.fetch_url(plain_url)
+    assert plain.title == "example.com"
+    assert plain.extraction_method == "plain_text"
+
+
+@pytest.mark.asyncio
+async def test_pinned_get_uses_resolved_public_address_and_mocked_transport() -> None:
+    import services.import_service as import_service_module
+
+    resolved: list = []
+    seen: list = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(str(request.url))
+        return httpx.Response(
+            200,
+            content=b"page-body",
+            headers={"content-type": "text/plain; charset=utf-8"},
+        )
+
+    async def resolver(host: str, port: int) -> list[str]:
+        resolved.append((host, port))
+        return ["93.184.216.34"]
+
+    raw, mime, final = await import_service_module._pinned_get(
+        "https://example.com/page",
+        accept="text/plain",
+        resolver=resolver,
+        transport_factory=lambda host, address: httpx.MockTransport(handler),
+    )
+
+    assert raw == b"page-body"
+    assert mime == "text/plain"
+    assert final == "https://example.com/page"
+    assert resolved == [("example.com", 443)]
+    assert seen == ["https://example.com/page"]
 
 
 @pytest.mark.asyncio
