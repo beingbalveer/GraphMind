@@ -123,6 +123,7 @@ export function ChatSidebar({
         aria-current={isActive ? "page" : undefined}
         onClick={() => !isRenaming && onSelectChat(chat)}
         onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return;
           if ((e.key === "Enter" || e.key === " ") && !isRenaming) {
             e.preventDefault();
             onSelectChat(chat);

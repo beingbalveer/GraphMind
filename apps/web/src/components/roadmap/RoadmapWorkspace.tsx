@@ -34,6 +34,7 @@ export function RoadmapWorkspace({
   onReload?: () => Promise<void>;
 }) {
   const topics = selectedCoreTopics(view);
+  const onSave = view.canWrite !== false ? onSaved : undefined;
   const next = topics.find((i) => view.progress[i.id]?.status !== "completed");
   const [refineOpen, setRefineOpen] = useState(false);
   const [expanded, setExpanded] = useState(() => {
@@ -197,7 +198,7 @@ export function RoadmapWorkspace({
         <RoadmapCanvas view={view} onOpenTopic={onOpenTopic} />
         <div className="absolute bottom-4 left-4 max-w-sm">
           <CapacityWarning
-            onRefine={onSaved ? () => setRefineOpen(true) : undefined}
+            onRefine={onSave ? () => setRefineOpen(true) : undefined}
             validation={view.validation}
             onReview={
               onOpenTopic && topics[0]
@@ -206,16 +207,16 @@ export function RoadmapWorkspace({
             }
           />
         </div>
-        {onSaved && (
+        {onSave && (
           <div className="absolute right-4 top-4">
-            <RoadmapActions view={view} onSaved={onSaved} onReload={onReload} />
+            <RoadmapActions view={view} onSaved={onSave} onReload={onReload} />
           </div>
         )}
-        {refineOpen && onSaved && (
+        {refineOpen && onSave && (
           <RefinementModal
             view={view}
             onClose={() => setRefineOpen(false)}
-            onSaved={onSaved}
+            onSaved={onSave}
           />
         )}
       </div>
@@ -237,11 +238,11 @@ export function RoadmapWorkspace({
               ? ` · ${view.profile.weeklyMinutes / 60} hours/week`
               : " · Self paced"}
           </p>
-          {onSaved && (
+          {onSave && (
             <div className="float-right">
               <RoadmapActions
                 view={view}
-                onSaved={onSaved}
+                onSaved={onSave}
                 onReload={onReload}
               />
             </div>
@@ -272,7 +273,7 @@ export function RoadmapWorkspace({
         </div>
         <CapacityWarning
           validation={view.validation}
-          onRefine={onSaved ? () => setRefineOpen(true) : undefined}
+          onRefine={onSave ? () => setRefineOpen(true) : undefined}
           onReview={
             onOpenTopic && topics[0]
               ? () => onOpenTopic(topics[0].id)
@@ -330,11 +331,11 @@ export function RoadmapWorkspace({
           </div>
         </CurriculumGroup>
       </div>
-      {refineOpen && onSaved && (
+      {refineOpen && onSave && (
         <RefinementModal
           view={view}
           onClose={() => setRefineOpen(false)}
-          onSaved={onSaved}
+          onSaved={onSave}
         />
       )}
     </main>

@@ -1,11 +1,17 @@
 # Unified roadmap workspace — verification record
 
-Branch: `codex/unified-roadmap-workspace`. Verification recorded 13 October 2026.
+Branch: `codex/unified-roadmap-workspace`. Initial verification recorded 13 October 2026;
+headless/mocked follow-on verification recorded 15 December 2026.
 The user authorized the full implementation plan and parallel multi-agent work.
 Tasks 1–6 are implemented. Task 7's automated gates and core integrated browser
-journey are verified; the broader manual browser matrix and live-provider/research
-checks remain unverified. The pre-existing roadmap research-quality and independent
-whole-branch review gate remains active and is not replaced by these checks.
+journey are verified. On 15 December 2026 the remaining verification matrix was
+completed with automated/headless component, route, keyboard, responsive-structure
+and permission tests plus a deterministic scripted/mocked research fixture; no live
+provider, search or external network calls were made and no live research-quality
+evaluation is claimed. Visual browser layout/breakpoint judgment beyond structural
+assertions remains a manual-only limitation. The pre-existing roadmap research-quality
+and independent whole-branch review gate remains active and is not replaced by these
+checks.
 
 ## Automated checks observed
 
@@ -100,5 +106,105 @@ upgrade/downgrade/upgrade round trip also passed on `graphmind_migration_test`.
   step. Origin deep links resolve nested branches through canonical URL helpers.
 
 The automated gates and core integrated browser journey are complete. The remaining
-manual browser matrix and live-provider/research evaluation are listed as
-unverified; the existing roadmap research-quality gate remains separate.
+manual browser matrix was subsequently covered headlessly/structurally and the
+research/generation path with deterministic scripted/mocked fixtures on 15 December
+2026 (see below); live-provider/research-quality evaluation is still not performed
+and the existing roadmap research-quality gate remains separate.
+
+## 2026-12-15 headless and mocked follow-on verification
+
+Approved scope: close the remaining Unified Roadmap Workspace verification matrix
+headlessly and with deterministic mocks, with no live provider/search calls or
+spend. All commands below ran from the isolated task worktree. Backend tests used
+`ENVIRONMENT=test` and isolated PostgreSQL database `graphmind_codex_roadmap_test`;
+the development database was not used or migrated. Frontend tests ran in jsdom.
+
+### Defects found and fixed
+
+1. **Nested chat-options keyboard activation also selected the chat row.** In
+   `ChatSidebar`, pressing Enter/Space on a chat's "More options" trigger (or menu)
+   bubbled to the outer `role="button"` row handler, which called `onSelectChat` and
+   called `preventDefault`. Descendant key events are now ignored by the row handler
+   (`e.target !== e.currentTarget`), with a keyboard-only menu regression test in
+   `apps/web/src/components/chat/__tests__/chat-sidebar.test.tsx`.
+2. **Read-only roadmap viewers still saw write affordances.** A `canWrite: false`
+   view still rendered roadmap editing actions and topic-brief progress/start/edit
+   controls even though the API rejects writes. `RoadmapWorkspace`,
+   `TopicBriefDrawer` and `ChatContainer` now gate these controls on write access.
+   Regression tests cover read-only roadmap landing/topic brief and `RoadmapWorkspace`
+   in `chat-container.test.tsx` and `branch-promotion-backlink.test.tsx`.
+
+### Matrix coverage added
+
+| Remaining matrix area | Automated/headless/mocked evidence |
+| --- | --- |
+| Light/dark tokens on unified surfaces | `branch-promotion-backlink.test.tsx` scans unified chat/roadmap/shell surfaces for forbidden palette/literal colors and required semantic tokens, and verifies `:root`/`.dark` declarations for core roles; `design-tokens.test.ts` and existing `PreferencesContext`/`preferences-settings`/`canvas-theme`/`compiled-theme` tests cover theme application and contrast. |
+| Keyboard-only navigation, menus, dialogs, Escape/focus | `chat-sidebar.test.tsx`: Space row selection, keyboard menu open, no accidental row select, arrow/Enter action, Escape returns focus, mobile/collapsed structure. `new-workspace-chat-modal.test.tsx`: keyboard-only open/compose/Tab submit/focus return, Escape dismissal/focus return, duplicate-submit guard, workspace-change handoff drop. `branch-promotion-backlink.test.tsx`: learning-brief drawer and promotion modal focus entry, Escape return, responsive dialog structure. Existing `modal`/`drawer`/`dropdown-menu`/`overlay-stacking`/`final-review` tests cover shared primitive focus trap/stacking behavior. |
+| Responsive sidebar/modal structure | `chat-sidebar.test.tsx` asserts mobile backdrop (`md:hidden`) click-to-close and collapsed rail width/visibility; `branch-promotion-backlink.test.tsx` asserts responsive drawer width classes and component modal sizing; existing `responsive-shell`/`shell-verification` cover shell breakpoints structurally. |
+| Back/forward route state and List⇄Canvas switching | `chat-container.test.tsx` rerenders route-driven view/chat state across chat→canvas→chat→workspace landing, verifies canonical `buildChatUrl`/`buildCanvasUrl`/`buildWorkspaceUrl` pushes and roadmap List⇄Canvas anchor routing; `roadmap-header.test.tsx` covers keyboard Enter/Space round-trip and asserts `replace` is not used. `routing-and-state.test.tsx` continues to assert zero direct `history.pushState`/`replaceState` calls and legacy redirects. |
+| Permissions, failure recovery, rapid switching, deletion/anchor | `chat-container.test.tsx`: read-only hides creation/edit/send-promotion controls; stale chat-tree response rejected during rapid chat switching; last visible chat deletion returns to roadmap landing without touching the protected anchor (sidebar excludes anchor); assistant persistence failure surfaces "Response save failed" and recovers on retry; root save failure and stream error retry/dismiss remain covered. Existing hooks tests cover late roadmap/lesson response rejection (`useRoadmap`, `useTopicSession`). |
+| Ordinary workspaces, duplicate roots, placeholders, persistence | `chat-container.test.tsx` verifies ordinary workspace New Chat navigates without roadmap composer or modal and has no roadmap sidebar entry; existing `test_general_workspaces.py` covers ordinary workspace lifecycle and absence; existing creation/retry tests and `test_end_to_end.py` cover durable roots/response persistence. |
+| Deterministic mocked research/generation evaluation | `apps/api/tests/roadmap/test_end_to_end.py` explicitly labels the journey scripted/mocked (no live provider/search/network calls) and now asserts persisted usage (`searches == 1`, `unique_fetches == 2`, positive model calls), immutable successful tool receipts (one `search_web`, two `fetch_source`), and published inspected source provenance (`evidenceJobId`, scripted fixture marker, evidence text). This is plumbing/provenance evidence only, not live research quality. |
+
+### Commands and results
+
+- Focused frontend verification (9 files listed below): **9 files passed, 68 tests passed**.
+
+  ```sh
+  pnpm --filter @graphmind/web exec vitest run \
+    src/components/chat/__tests__/chat-container.test.tsx \
+    src/components/chat/__tests__/chat-sidebar.test.tsx \
+    src/components/chat/__tests__/new-workspace-chat-modal.test.tsx \
+    src/components/roadmap/__tests__/branch-promotion-backlink.test.tsx \
+    src/components/roadmap/__tests__/roadmap-header.test.tsx \
+    src/components/ui/__tests__/modal.test.tsx \
+    src/components/ui/__tests__/drawer.test.tsx \
+    src/components/ui/__tests__/design-tokens.test.ts \
+    src/components/layout/__tests__/routing-and-state.test.tsx
+  ```
+
+- Full web Vitest suite: **130 files passed, 717 tests passed**.
+
+  ```sh
+  pnpm --filter @graphmind/web test
+  ```
+
+- Web TypeScript typecheck: **passed** (`pnpm --filter @graphmind/web typecheck`).
+- Shared-package Vitest suite: **1 file passed, 16 tests passed** (`pnpm --filter @graphmind/shared test`).
+- Production build: **passed** (`pnpm build`; shared `tsc` then Next.js production build succeeded with existing lint warnings only).
+- Focused backend roadmap suites (end-to-end, branch promotion, general workspaces,
+  curriculum API, tutor, refinement, publication): **60 passed in 15.39s**.
+
+  ```sh
+  ENVIRONMENT=test DATABASE_URL="postgresql:///graphmind_codex_roadmap_test" \
+    .venv/bin/python -m pytest \
+    apps/api/tests/roadmap/test_end_to_end.py \
+    apps/api/tests/roadmap/test_branch_promotion.py \
+    apps/api/tests/roadmap/test_general_workspaces.py \
+    apps/api/tests/roadmap/test_curriculum_api.py \
+    apps/api/tests/roadmap/test_tutor.py \
+    apps/api/tests/roadmap/test_refinement.py \
+    apps/api/tests/roadmap/test_publication.py -q
+  ```
+
+- Broader roadmap + standalone chat backend regression: **465 passed in 86.99s**
+  (`apps/api/tests/roadmap` and `apps/api/tests/test_standalone_chat.py`).
+- Ruff: **passed** for `apps/api/src`, `apps/api/tests/roadmap` and
+  `packages/ai-core/src`. The wider plan command including all `apps/api/tests`
+  reports 3 pre-existing issues in untouched files (`test_branch_integrity.py`
+  import order; `test_standalone_chat.py` import order and unused
+  `GenerationResult`); no new lint issues were introduced by this change.
+
+### Explicit limitations
+
+- jsdom validates accessible roles, focus/Escape behavior, state and canonical URL
+  helpers; it cannot prove real browser CSS breakpoints, pixel layout, scrolling,
+  touch/pointer behavior or visual dark/light appearance. Those visual browser
+  checks remain manual-only beyond the token/contrast/structural assertions above.
+- Real browser history integration is approximated by mocked route rerenders and
+  static checks forbidding direct `history.pushState`/`replaceState`; actual
+  browser back/forward behavior remains a manual-only nuance.
+- Live provider generation, live web search/source fetching and research-quality
+  evaluation were not performed. The scripted provider/search/MockTransport fixture
+  verifies persistence, receipts, provenance and publication boundaries only and
+  must not be cited as live research evidence.

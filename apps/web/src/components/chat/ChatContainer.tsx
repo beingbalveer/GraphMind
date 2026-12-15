@@ -2347,7 +2347,7 @@ export function ChatContainer({
               onStartTopic={startTopic}
               opening={openingTopic}
               actionError={learningError}
-              onSaved={roadmap.updateView}
+              onSaved={roadmap.view.canWrite ? roadmap.updateView : undefined}
               onReload={roadmap.refresh}
             />
             <TopicBriefDrawer
@@ -2355,7 +2355,7 @@ export function ChatContainer({
               topicId={selectedTopicId}
               onClose={() => setSelectedTopicId(null)}
               onProgress={roadmap.updateProgress}
-              onSaved={roadmap.updateView}
+              onSaved={roadmap.view.canWrite ? roadmap.updateView : undefined}
               onReload={roadmap.refresh}
             />
           </>
