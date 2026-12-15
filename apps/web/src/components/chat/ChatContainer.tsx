@@ -2034,6 +2034,35 @@ export function ChatContainer({
     [switchBranch, handleOpenSidePeek],
   );
 
+  // Refresh the tree and select a node created by smart discovery/enrichment
+  const handleDiscoveryNodeCreated = useCallback(
+    async (nodeId: string) => {
+      const workspaceId = currentWorkspace?.id;
+      if (!workspaceId) {
+        switchBranch(nodeId);
+        return;
+      }
+      const rootId = tree?.rootNodeId ?? activeChatId ?? undefined;
+      const snapshot = await fetchGraphSnapshot(workspaceId, rootId);
+      if (snapshot) {
+        const loaded = snapshotToTree(snapshot);
+        if (loaded) {
+          persistedNodeIdsRef.current = new Set(Object.keys(loaded.nodes));
+          loadTree(loaded);
+        }
+      }
+      handleSelectTreeNode(nodeId);
+    },
+    [
+      currentWorkspace,
+      tree?.rootNodeId,
+      activeChatId,
+      loadTree,
+      handleSelectTreeNode,
+      switchBranch,
+    ]
+  );
+
   // Transition smoothly from Canvas view to Chat view focusing on a specific node
   const handleSwitchToChat = useCallback(
     (nodeId: string) => {
@@ -2400,6 +2429,7 @@ export function ChatContainer({
               loading={isLoadingChat}
               isStreaming={isStreaming}
               onSelectNode={handleSelectTreeNode}
+              onDiscoveryNodeCreated={handleDiscoveryNodeCreated}
               onDeleteBranch={(nodeId) =>
                 currentWorkspace && deleteBranch(nodeId, currentWorkspace.id)
               }

@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Brain } from "lucide-react";
-import { getAncestorPath, type ConversationTree, type WorkspaceMasterySummary, type WorkspaceTimelineResponse } from "@graphmind/shared";
+import { getAncestorPath, type ConversationTree, type TreeNode, type WorkspaceMasterySummary, type WorkspaceTimelineResponse } from "@graphmind/shared";
 import { projectConversation, filterConversationByTime } from "@/lib/canvas/conversationProjection";
 import { canvasTopologyKey, layoutSpine } from "@/lib/canvas/spineLayout";
 import { reconcilePositions } from "@/lib/canvas/layoutState";
@@ -12,6 +12,9 @@ import { CanvasSurface } from "./CanvasSurface";
 import { ConversationCanvasCard, type ThreadMasteryInfo } from "./ThreadGraphNode";
 import { TimelineReplayBar } from "./TimelineReplayBar";
 import { KnowledgeSignalsPanel } from "./KnowledgeSignalsPanel";
+import { GhostSuggestions } from "./GhostSuggestions";
+import { CrossWorkspaceNotice } from "./CrossWorkspaceNotice";
+import { EnrichNodeAction } from "./EnrichNodeAction";
 import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -25,6 +28,8 @@ export interface GraphCanvasProps {
   onExploreBranch?: (nodeId: string, contextText?: string) => void;
   onSwitchToChat?: (nodeId: string) => void;
   onDeleteBranch?: (nodeId: string) => void;
+  /** Refresh the tree and select a newly persisted discovery/enrichment node. */
+  onDiscoveryNodeCreated?: (nodeId: string) => void | Promise<void>;
   onRetry?: () => void;
   onFitViewRef?: React.MutableRefObject<(() => void) | null>;
   onCenterActiveRef?: React.MutableRefObject<(() => void) | null>;
@@ -33,11 +38,13 @@ export interface GraphCanvasProps {
 }
 
 export function GraphCanvas({ tree, workspaceId, chatId, isStreaming = false, loading = false, onSelectNode, onDeleteBranch,
-  onFitViewRef, onCenterActiveRef, onAutoLayoutRef, onPaneClick, isSidePeekOpen = false }: GraphCanvasProps) {
+  onDiscoveryNodeCreated, onFitViewRef, onCenterActiveRef, onAutoLayoutRef, onPaneClick, isSidePeekOpen = false }: GraphCanvasProps) {
   const [showMinimap, setShowMinimap] = useState(false);
   const [showMastery, setShowMastery] = useState(false);
   const [showSignals, setShowSignals] = useState(false);
   const [replay, setReplay] = useState(false);
+  const [enrichTarget, setEnrichTarget] = useState<{ nodeId: string; token: number } | null>(null);
+  const enrichToken = useRef(0);
   const [mastery, setMastery] = useState<WorkspaceMasterySummary | null>(null);
   const [timeline, setTimeline] = useState<WorkspaceTimelineResponse | null>(null);
   const [eventIndex, setEventIndex] = useState(0);
@@ -101,6 +108,28 @@ export function GraphCanvas({ tree, workspaceId, chatId, isStreaming = false, lo
   const setLayout = replay ? setReplayLayout : stored.setLayout;
   const lineage = useMemo(() => new Set(tree ? getAncestorPath(tree, tree.activeNodeId).map(node => node.id) : []), [tree]);
   const activeItems = useMemo(() => new Set(graph.items.filter(item => item.itemIds.some(id => lineage.has(id))).map(item => item.id)), [graph, lineage]);
+  const activeAssistantNodeId = useMemo(() => {
+    if (!tree) return null;
+    let current: TreeNode | undefined = tree.nodes[tree.activeNodeId];
+    const seen = new Set<string>();
+    while (current && !seen.has(current.id)) {
+      seen.add(current.id);
+      if (current.role === "assistant") return current.id;
+      current = current.parentId ? tree.nodes[current.parentId] : undefined;
+    }
+    return null;
+  }, [tree]);
+  const handleDiscoveryNodeCreated = useCallback(async (nodeId: string) => {
+    if (onDiscoveryNodeCreated) {
+      await onDiscoveryNodeCreated(nodeId);
+      return;
+    }
+    onSelectNode(nodeId);
+  }, [onDiscoveryNodeCreated, onSelectNode]);
+  const handleEnrichRequest = useCallback((nodeId: string) => {
+    enrichToken.current += 1;
+    setEnrichTarget({ nodeId, token: enrichToken.current });
+  }, []);
   const renderItem = useCallback((item: CanvasItem) => {
     const concepts = showMastery ? mastery?.concepts.filter(concept => concept.nodeIds?.some(id => item.itemIds.includes(id))) ?? [] : [];
     const evidence: ThreadMasteryInfo | undefined = concepts.length ? {
@@ -109,8 +138,10 @@ export function GraphCanvas({ tree, workspaceId, chatId, isStreaming = false, lo
     } : undefined;
     return <ConversationCanvasCard item={item} selected={activeItems.has(item.id)}
       streaming={isStreaming && item.itemIds.includes(tree?.activeNodeId ?? "")} onSelect={onSelectNode}
-      onDelete={replay ? undefined : onDeleteBranch} mastery={evidence} />;
-  }, [showMastery, mastery, activeItems, isStreaming, tree?.activeNodeId, onSelectNode, onDeleteBranch, replay]);
+      onDelete={replay ? undefined : onDeleteBranch} mastery={evidence}
+      onEnrich={!replay && workspaceId && chatId ? handleEnrichRequest : undefined} />;
+  }, [showMastery, mastery, activeItems, isStreaming, tree?.activeNodeId, onSelectNode, onDeleteBranch, replay, workspaceId, chatId, handleEnrichRequest]);
+  const enrichNodeId = enrichTarget?.nodeId ?? activeAssistantNodeId ?? tree?.activeNodeId ?? null;
   if (loading && !graphReady)
     return (
       <div
@@ -158,6 +189,35 @@ export function GraphCanvas({ tree, workspaceId, chatId, isStreaming = false, lo
         { label: "Knowledge signals", onClick: () => setShowSignals(true) },
         { label: replay ? "Exit timeline" : "Open timeline", onClick: () => setReplay(value => !value) },
       ] : []} />
+    {!replay && workspaceId && chatId && (
+      <div className="pointer-events-none absolute right-4 top-4 z-20 flex max-h-[calc(100%-2rem)] w-80 max-w-[calc(100%-2rem)] flex-col gap-3 overflow-y-auto">
+        {tree?.activeNodeId && (
+          <CrossWorkspaceNotice workspaceId={workspaceId} nodeId={tree.activeNodeId} />
+        )}
+        {activeAssistantNodeId && (
+          <GhostSuggestions
+            key={activeAssistantNodeId}
+            workspaceId={workspaceId}
+            nodeId={activeAssistantNodeId}
+            onAccepted={handleDiscoveryNodeCreated}
+          />
+        )}
+        {enrichNodeId && (
+          <div className="pointer-events-auto flex flex-col gap-2 rounded-2xl border border-border bg-surface p-3 shadow-modal">
+            <p className="text-2xs font-semibold uppercase tracking-wide text-foreground-muted">
+              Grounded enrichment
+            </p>
+            <EnrichNodeAction
+              key={enrichNodeId}
+              workspaceId={workspaceId}
+              nodeId={enrichNodeId}
+              autoRunToken={enrichTarget?.nodeId === enrichNodeId ? enrichTarget.token : 0}
+              onEnriched={handleDiscoveryNodeCreated}
+            />
+          </div>
+        )}
+      </div>
+    )}
     {!replay && (stored.loadError || stored.saveState === "error") && <div role="alert" className="absolute bottom-4 right-4 z-20 flex items-center gap-2 rounded-xl border border-border bg-surface p-3 text-xs text-foreground-muted">
       {stored.loadError ?? (stored.conflict ? "This canvas changed in another tab." : "Your canvas changes haven’t been saved.")}
       <Button size="sm" variant="ghost" onClick={stored.loadError || stored.conflict ? () => { void stored.reload(); } : stored.retrySave}>
