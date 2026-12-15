@@ -3,15 +3,15 @@
 Branch: `agent/coder/bd-107` (targets `stage`). Issue: BD-107.
 
 `origin/stage` advanced during implementation and review (BD-109 teach-back,
-BD-114 code challenges, BD-116 study planner/digest, BD-112 smart discovery).
-`origin/stage` was fetched and merged into this branch; overlapping
-registry/router/canvas/chat/sidebar/header/url conflicts were resolved keeping
-all features. Our additive migration was renamed to unique revision
-`20261215_0013_add_flashcard_review_schedules.py` and re-chained after the
-current `stage` head `20261215_0012_add_study_planner_and_digest.py`
-(`down_revision = "20261215_0012"`), with pinned head assertions in the review,
-challenge, and study-planner migration tests updated to `20261215_0013` (the
-teach-back test remains head-agnostic with `len(heads) == 1`).
+BD-114 code challenges, BD-116 study planner/digest, BD-112 smart discovery,
+BD-113 active learning modes). `origin/stage` (6178ae9) was fetched and merged
+into this branch; overlapping registry/model/chat/url conflicts were resolved
+keeping all features. Our additive migration was renamed to unique revision
+`20261215_0014_add_flashcard_review_schedules.py` and re-chained after the
+current `stage` head `20261215_0013_add_active_learning_modes.py`
+(`down_revision = "20261215_0013"`), with pinned head assertions in the review,
+challenge, study-planner, and teach-back migration tests updated to
+`20261215_0014`.
 
 ## What changed
 
@@ -23,9 +23,9 @@ teach-back test remains head-agnostic with `len(heads) == 1`).
     (`flashcard_reviews`, append-only rating history). Both cascade from
     `flashcards` and `workspaces`; existing `flashcards` columns are untouched.
   - `apps/api/src/models/__init__.py` — registers the new models.
-  - `apps/api/alembic/versions/20261215_0013_add_flashcard_review_schedules.py` —
+  - `apps/api/alembic/versions/20261215_0014_add_flashcard_review_schedules.py` —
     idempotent additive migration re-chained after the merged `stage` migration
-    `20261215_0012_add_study_planner_and_digest.py` (`down_revision = "20261215_0012"`),
+    `20261215_0013_add_active_learning_modes.py` (`down_revision = "20261215_0013"`),
     indexes, check constraint on rating 1–4, and reversible downgrade.
 - **Deterministic FSRS-5 scheduler**
   - `apps/api/src/services/fsrs.py` — pure scheduling module with documented
@@ -100,11 +100,10 @@ teach-back test remains head-agnostic with `len(heads) == 1`).
     `test_standalone_chat.py` had 3 pre-existing ruff import issues fixed so the
     repo-wide lint command passes. `chat-container.test.tsx` now excludes the
     two new review fetches from its persistence-call count assertion.
-  - Merge maintenance: `apps/api/tests/test_teach_back_migration.py` now checks
-    that Alembic has a single linear head instead of pinning a head id, and the
-    pinned head assertions in `test_challenge_migration.py`,
+  - Merge maintenance: pinned head assertions in
+    `test_teach_back_migration.py`, `test_challenge_migration.py`,
     `test_study_planner_migration.py`, and `test_review_migration.py` now expect
-    the single linear head `20261215_0013`.
+    the single linear head `20261215_0014`.
 
 No shared status files (`docs/ROADMAP.md`, `docs/PRD.md`,
 `docs/integration/HANDOFF.md`, `docs/integration/LEARNING_STUDIO_BACKLOG.md`)
@@ -113,31 +112,32 @@ deterministic fixtures/mocks.
 
 ## Commands and results
 
-Review follow-up: merged current `origin/stage` (BD-114/BD-116/BD-112) into the
-task branch, resolved all overlapping hunks keeping both sides, re-chained the
-review migration to `20261215_0013` after `20261215_0012`, and updated the
-three pinned head assertions. Results below are from the merged branch on
-2026-12-15.
+Review follow-up 2: merged current `origin/stage` (6178ae9, BD-113 active
+learning modes) into the task branch, resolved the `models/__init__.py` and
+`test_teach_back_migration.py` conflicts keeping both features, renamed the
+review migration to `20261215_0014` (down `20261215_0013`), and updated all
+four pinned head assertions. Results below are from the merged branch on
+2026-12-15/16.
 
-Backend focused tests (isolated `graphmind_bd107_review2_test`):
+Backend focused tests (isolated `graphmind_bd107_review3_test`):
 
 ```bash
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd107_review2_test" \
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd107_review3_test" \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest \
   apps/api/tests/test_fsrs_scheduler.py apps/api/tests/test_review_model.py \
   apps/api/tests/test_review_endpoints.py apps/api/tests/test_review_migration.py \
   apps/api/tests/test_flashcard_model.py apps/api/tests/test_flashcard_endpoints.py \
   apps/api/tests/test_flashcard_cascade.py apps/api/tests/test_challenge_migration.py \
   apps/api/tests/test_study_planner_migration.py apps/api/tests/test_teach_back_migration.py -q
-# 46 passed, 4 warnings in 7.37s
+# 46 passed, 4 warnings in 11.97s
 ```
 
-Backend full suite (isolated `graphmind_bd107_review2_test`):
+Backend full suite (isolated `graphmind_bd107_review3_test`):
 
 ```bash
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd107_review2_test" \
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd107_review3_test" \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest apps/api -q
-# 728 passed, 13 warnings in 130.96s
+# 737 passed, 14 warnings in 114.18s
 ```
 
 Static checks:
@@ -160,7 +160,10 @@ Frontend tests and production build:
 
 ```bash
 pnpm --filter @graphmind/web test
-# Test Files 145 passed (145); Tests 789 passed (789)
+# Test Files 150 passed (150); Tests 805 passed (805)
+# (An initial full run had one timing flake in the unrelated chat-container
+# "excludes the protected anchor..." test; it passed in isolation and the
+# full suite passed cleanly on rerun.)
 
 pnpm build
 # Next.js production build passed; routes /w/[workspaceId]/review and
@@ -171,22 +174,22 @@ Alembic/migration:
 
 ```bash
 /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m alembic heads
-# 20261215_0013 (head) — single linear head
+# 20261215_0014 (head) — single linear head
 
-# isolated copy of the base migration test DB (was at 20261215_0011)
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd107_review2_mig" \
+# isolated copy of the migration test DB (was at 20261215_0012)
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd107_review3_mig" \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m alembic upgrade head
-# Running upgrade 20261215_0011 -> 20261215_0012
-# Running upgrade 20261215_0012 -> 20261215_0013
+# Running upgrade 20261215_0012 -> 20261215_0013, add active learning modes tables
+# Running upgrade 20261215_0013 -> 20261215_0014, add flashcard review schedules and history
 
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd107_review2_mig" \
-  /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m alembic downgrade 20261215_0012
-# Running downgrade 20261215_0013 -> 20261215_0012
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd107_review3_mig" \
+  /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m alembic downgrade 20261215_0013
+# Running downgrade 20261215_0014 -> 20261215_0013, add flashcard review schedules and history
 
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd107_review2_mig" \
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd107_review3_mig" \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m alembic upgrade head
-# Running upgrade 20261215_0012 -> 20261215_0013
-# alembic current: 20261215_0013 (head)
+# Running upgrade 20261215_0013 -> 20261215_0014, add flashcard review schedules and history
+# alembic current: 20261215_0014 (head)
 ```
 
 Automated tests use mocked providers/time and mocked web APIs; no live browser
