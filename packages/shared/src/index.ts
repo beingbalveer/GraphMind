@@ -281,6 +281,61 @@ export interface AnalogyGenerationConfig {
   baseUrl?: string;
 }
 
+/**
+ * Feynman Mode ("Teach It Back") Domain Types
+ */
+
+export type TeachBackVerdict = 'adequate' | 'needs_revision';
+export type TeachBackSessionStatus = 'active' | 'completed';
+
+export interface TeachBackJargonTerm {
+  term: string;
+  explanation: string;
+}
+
+export interface TeachBackEvaluationPayload {
+  verdict: TeachBackVerdict;
+  strengths: string[];
+  jargonTerms: TeachBackJargonTerm[];
+  gaps: string[];
+  probingQuestions: string[];
+  summary: string;
+}
+
+export interface TeachBackEvaluation {
+  id: string;
+  sessionId: string;
+  revision: number;
+  explanation: string;
+  evaluation: TeachBackEvaluationPayload;
+  adequate: boolean;
+  provider?: string | null;
+  model?: string | null;
+  createdAt: string;
+}
+
+export interface TeachBackSession {
+  id: string;
+  workspaceId: string;
+  nodeId: string;
+  status: TeachBackSessionStatus;
+  completedAt?: string | null;
+  completedByEvaluationId?: string | null;
+  evaluations: TeachBackEvaluation[];
+  latestEvaluation?: TeachBackEvaluation | null;
+  canComplete: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TeachBackEvaluationInput {
+  explanation: string;
+  provider?: string;
+  model?: string;
+  apiKey?: string;
+  baseUrl?: string;
+}
+
 export interface AnalogyItem {
   id: string;
   background: string;

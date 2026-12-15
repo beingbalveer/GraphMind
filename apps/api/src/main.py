@@ -20,6 +20,7 @@ from pydantic import BaseModel
 from routers import (
     auth,
     canvas,
+    challenges,
     chat,
     curator,
     curriculum,
@@ -31,6 +32,7 @@ from routers import (
     public_snapshots,
     roadmap,
     roadmap_jobs,
+    teach_back,
     users,
     workspaces,
 )
@@ -197,6 +199,8 @@ app.include_router(curriculum.router, prefix="/api/v1")
 app.include_router(mastery.router, prefix="/api/v1")
 app.include_router(curator.router, prefix="/api/v1")
 app.include_router(flashcards.router, prefix="/api/v1")
+app.include_router(challenges.router, prefix="/api/v1")
+app.include_router(teach_back.router, prefix="/api/v1")
 app.include_router(learning_modes.analogies_router, prefix="/api/v1")
 app.include_router(learning_modes.comparisons_router, prefix="/api/v1")
 app.include_router(files.router)
