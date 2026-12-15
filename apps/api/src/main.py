@@ -30,6 +30,7 @@ from routers import (
     public_snapshots,
     roadmap,
     roadmap_jobs,
+    study_planner,
     users,
     workspaces,
 )
@@ -200,6 +201,7 @@ app.include_router(files.router)
 app.include_router(public_snapshots.router, prefix="/api/v1")
 app.include_router(public_catalog.router, prefix="/api/v1")
 app.include_router(users.router, prefix="/api/v1")
+app.include_router(study_planner.router, prefix="/api/v1")
 
 
 class HealthCheckResponse(BaseModel):
