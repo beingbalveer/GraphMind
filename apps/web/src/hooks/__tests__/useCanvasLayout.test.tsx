@@ -3,6 +3,7 @@ import { vi, it, expect, beforeEach } from "vitest";
 import { readCanvasLayout, writeCanvasLayout } from "@/lib/canvasApi";
 import { ApiError } from "@/lib/apiClient";
 import { useCanvasLayout } from "@/hooks/useCanvasLayout";
+import { getPendingCanvasWrite } from "@/lib/offline/syncQueue";
 import type { CanvasLayout } from "@/lib/canvas/types";
 
 vi.mock("@/lib/canvasApi", () => ({ readCanvasLayout: vi.fn(), writeCanvasLayout: vi.fn() }));
@@ -135,4 +136,41 @@ it("ignores an older layout format while retaining its write revision", async ()
   act(() => result.current.setLayout(next));
   await waitFor(() => expect(result.current.saveState).toBe("saved"));
   expect(writeCanvasLayout).toHaveBeenCalledWith(workspaceId, "c", "conversation", 3, next);
+});
+
+it("queues a failed layout save offline and clears it after the acknowledged retry", async () => {
+  const key = JSON.stringify([workspaceId, "c", "conversation"]);
+  vi.mocked(writeCanvasLayout).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  const { result } = renderHook(() => useCanvasLayout(workspaceId, "c", "conversation"));
+  await waitFor(() => expect(result.current.ready).toBe(true));
+  act(() => result.current.setLayout(next));
+  await waitFor(() => expect(result.current.saveState).toBe("error"));
+  await waitFor(async () => {
+    expect(await getPendingCanvasWrite(key)).not.toBeNull();
+  });
+  const queued = await getPendingCanvasWrite(key);
+  expect(queued).toMatchObject({ baseRevision: 0, layout: next, conflict: false });
+
+  vi.mocked(writeCanvasLayout).mockResolvedValueOnce({ layout: next, revision: 1 });
+  act(() => result.current.retrySave());
+  await waitFor(() => expect(result.current.saveState).toBe("saved"));
+  await waitFor(async () => {
+    expect(await getPendingCanvasWrite(key)).toBeNull();
+  });
+  expect(result.current.layout).toEqual(next);
+});
+
+it("keeps the local draft and conflict state when the server rejects with 409", async () => {
+  const key = JSON.stringify([workspaceId, "c", "conversation"]);
+  const remote = { ...next, positions: { a: { x: 400, y: 500 } } };
+  vi.mocked(writeCanvasLayout).mockRejectedValueOnce(new ApiError(409, "changed"));
+  vi.mocked(readCanvasLayout).mockResolvedValueOnce({ layout: remote, revision: 2 });
+  const { result } = renderHook(() => useCanvasLayout(workspaceId, "c", "conversation"));
+  await waitFor(() => expect(result.current.ready).toBe(true));
+  act(() => result.current.setLayout(next));
+  await waitFor(() => expect(result.current.conflict).toBe(true));
+  expect(result.current.layout).toEqual(next);
+  expect(await getPendingCanvasWrite(key)).toBeNull();
+  act(() => result.current.retrySave());
+  expect(writeCanvasLayout).toHaveBeenCalledTimes(1);
 });

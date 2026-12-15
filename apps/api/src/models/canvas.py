@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from database import Base
-from sqlalchemy import JSON, CheckConstraint, DateTime, ForeignKey, Integer, String
+from sqlalchemy import JSON, CheckConstraint, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 
@@ -27,7 +27,7 @@ class CanvasLayoutModel(Base):
     layout_version: Mapped[str] = mapped_column(String(32))
     positions: Mapped[dict[str, Any]] = mapped_column(JSON)
     viewport: Mapped[dict[str, float] | None] = mapped_column(JSON, nullable=True)
-    topology_key: Mapped[str] = mapped_column(String(100000))
+    topology_key: Mapped[str] = mapped_column(Text)
     revision: Mapped[int] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
