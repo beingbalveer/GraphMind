@@ -2,7 +2,7 @@
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { Check, ChevronDown, ChevronRight } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Code2 } from "lucide-react";
 import type { CanvasItem } from "@/lib/canvas/types";
 
 interface CanvasCardProps {
@@ -27,10 +27,14 @@ export function CanvasCard({
   completed,
   dimmed = false,
 }: CanvasCardProps) {
+  const isChallenge = item.kind === "challenge";
+  const accessibleLabel = isChallenge
+    ? `Code challenge: ${item.summary || item.title}`.replace(/\s+/g, " ").trim()
+    : item.title.replace(/\s+/g, " ").trim();
   return (
     <Button
       variant="ghost"
-      aria-label={item.title.replace(/\s+/g, " ").trim()}
+      aria-label={accessibleLabel}
       aria-pressed={selected}
       aria-description={item.summary}
       title={compact ? item.summary : undefined}
@@ -46,12 +50,21 @@ export function CanvasCard({
         compact
           ? "h-16 items-center justify-center gap-1 rounded-lg p-2 text-center"
           : "h-32 items-start justify-start gap-2 rounded-xl p-3 text-left shadow-2xs",
-        item.lane === "spine" ? "bg-canvas-milestone" : "bg-canvas-topic",
-        selected ? "border-foreground" : "border-border",
+        isChallenge
+          ? "bg-challenge-bg"
+          : item.lane === "spine"
+            ? "bg-canvas-milestone"
+            : "bg-canvas-topic",
+        selected
+          ? "border-foreground"
+          : isChallenge
+            ? "border-challenge-border"
+            : "border-border",
         dimmed && "opacity-40",
       )}
     >
       <span className="flex w-full items-center justify-center gap-1">
+        {isChallenge && <Code2 aria-hidden="true" className="size-3.5 shrink-0 text-challenge" />}
         <span
           className={cn(
             "line-clamp-2 break-words text-sm font-medium text-foreground",
@@ -84,9 +97,11 @@ export function CanvasCard({
           )}
         >
           <span>
-            {item.kind === "conversation"
-              ? `${item.itemIds.length} ${item.itemIds.length === 1 ? "message" : "messages"}`
-              : (item.metaLabel ?? item.kind)}
+            {isChallenge
+              ? `Code challenge${item.metaLabel ? ` · ${item.metaLabel}` : ""}`
+              : item.kind === "conversation"
+                ? `${item.itemIds.length} ${item.itemIds.length === 1 ? "message" : "messages"}`
+                : (item.metaLabel ?? item.kind)}
           </span>
           {streaming && <span role="status">Writing…</span>}
         </span>

@@ -1,7 +1,7 @@
 /** Domain-neutral visual contracts; source messages/curricula remain authoritative. */
 export interface CanvasItem {
   id: string;
-  kind: "milestone" | "group" | "topic" | "conversation";
+  kind: "milestone" | "group" | "topic" | "conversation" | "challenge";
   title: string;
   summary?: string;
   /** Adapter-owned presentation text; does not change selection or layout. */

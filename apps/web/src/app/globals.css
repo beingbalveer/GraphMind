@@ -66,6 +66,9 @@
   --color-success-bg: var(--success-bg);
   --color-warning: var(--warning);
   --color-warning-bg: var(--warning-bg);
+  --color-challenge: var(--challenge);
+  --color-challenge-bg: var(--challenge-bg);
+  --color-challenge-border: var(--challenge-border);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-destructive-bg: var(--destructive-bg);
@@ -161,6 +164,9 @@
     --success-bg: #ecfdf5;
     --warning: #92400e;
     --warning-bg: #fffbeb;
+    --challenge: #9a3412;
+    --challenge-bg: #fff7ed;
+    --challenge-border: #fdba74;
     --destructive: #be123c;
     --destructive-foreground: #ffffff;
     --destructive-bg: #fff1f2;
@@ -268,6 +274,9 @@
     --success-bg: rgba(16, 185, 129, 0.15);
     --warning: #fbbf24;
     --warning-bg: rgba(245, 158, 11, 0.15);
+    --challenge: #fdba74;
+    --challenge-bg: rgba(251, 146, 60, 0.14);
+    --challenge-border: rgba(251, 146, 60, 0.4);
     --destructive: #fb7185;
     --destructive-foreground: #0b0b0f;
     --destructive-bg: rgba(225, 29, 72, 0.15);
