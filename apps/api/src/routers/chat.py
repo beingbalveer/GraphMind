@@ -2,7 +2,7 @@ import asyncio
 import base64
 import json
 import os
-from typing import Any, AsyncIterator, Dict, List, Optional
+from typing import Any, AsyncIterator, Dict, List, Literal, Optional
 
 import structlog
 from ai_core import (
@@ -45,6 +45,13 @@ from services.roadmap.conversation_context import (
 from services.roadmap.tutor import INITIAL_PROMPT, TutorService
 from services.skill_service import get_skill_registry
 from services.tool_service import get_tool_registry
+from services.tutoring_modes import (
+    has_socratic_prefix,
+    load_persisted_tutor_style,
+    resolve_style,
+    strip_prefix_from_messages,
+    strip_socratic_prefix,
+)
 
 logger = structlog.get_logger()
 router = APIRouter(prefix="/api/v1/chat", tags=["Chat"])
@@ -124,6 +131,13 @@ class ChatStreamRequest(BaseModel):
     max_tool_iterations: Optional[int] = Field(
         default=5, ge=1, le=10, description="Maximum autonomous tool execution loop turns"
     )
+    socratic_mode: Optional[bool] = Field(
+        default=None,
+        description="Explicit Socratic dialogue toggle for this request (overrides persisted preference)",
+    )
+    tutor_style: Optional[Literal["concise", "socratic", "detailed"]] = Field(
+        default=None, description="Optional explicit tutor style for this request"
+    )
 
     @model_validator(mode="after")
     def validate_input(self) -> "ChatStreamRequest":
@@ -143,6 +157,35 @@ class ChatStreamRequest(BaseModel):
 
 # Request alias for completion
 ChatCompletionRequest = ChatStreamRequest
+
+
+def _strip_socratic_command(body: ChatStreamRequest) -> bool:
+    """Detect and remove a leading `/socratic` command from the latest user input."""
+    prefix_detected = False
+    if body.prompt and has_socratic_prefix(body.prompt):
+        body.prompt = strip_socratic_prefix(body.prompt)
+        prefix_detected = True
+    if strip_prefix_from_messages(body.messages):
+        prefix_detected = True
+    return prefix_detected
+
+
+async def _resolve_tutoring_directive(
+    body: ChatStreamRequest, request: Request, prefix_detected: bool
+) -> str:
+    """Resolve the effective tutor style and return its system-prompt directive."""
+    async with get_session_factory()() as session:
+        user = await get_optional_user(request, session)
+        persisted_style = await load_persisted_tutor_style(
+            session, user.id if user else None
+        )
+    resolved = resolve_style(
+        socratic_mode=body.socratic_mode,
+        tutor_style=body.tutor_style,
+        prefix_detected=prefix_detected,
+        persisted_style=persisted_style,
+    )
+    return resolved.directive
 
 
 async def _verified_topic_context(
@@ -639,6 +682,8 @@ async def create_chat_completion(body: ChatCompletionRequest, request: Request) 
     Generate a complete, non-streaming AI response with usage metrics,
     supporting autonomous multi-turn tool execution loops and procedural skills.
     """
+    prefix_detected = _strip_socratic_command(body)
+    tutoring_directive = await _resolve_tutoring_directive(body, request, prefix_detected)
     topic_context, topic_owner, persisted_lineage, roadmap_context = await _verified_topic_context(
         body, request
     )
@@ -727,6 +772,8 @@ async def create_chat_completion(body: ChatCompletionRequest, request: Request) 
         final_sys_prompt += rag_prompt
 
     final_sys_prompt = _bound_system_prompt(final_sys_prompt)
+    if tutoring_directive:
+        final_sys_prompt = final_sys_prompt + "\n\n" + tutoring_directive
 
     model_kwargs: Dict[str, Any] = {
         "model_name": resolved_model,
@@ -850,6 +897,8 @@ async def stream_chat(
     Stream AI completion tokens in real-time as Server-Sent Events (SSE)
     with autonomous multi-turn tool execution and client disconnect monitoring.
     """
+    prefix_detected = _strip_socratic_command(body)
+    tutoring_directive = await _resolve_tutoring_directive(body, request, prefix_detected)
     topic_context, topic_owner, persisted_lineage, roadmap_context = await _verified_topic_context(
         body, request
     )
@@ -951,6 +1000,8 @@ async def stream_chat(
         final_sys_prompt += rag_prompt
 
     final_sys_prompt = _bound_system_prompt(final_sys_prompt)
+    if tutoring_directive:
+        final_sys_prompt = final_sys_prompt + "\n\n" + tutoring_directive
 
     stream_model_kwargs: Dict[str, Any] = {
         "model_name": resolved_model,
