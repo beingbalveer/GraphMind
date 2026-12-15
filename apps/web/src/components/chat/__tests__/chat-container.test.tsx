@@ -218,7 +218,10 @@ describe("ChatContainer canonical composition", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Root save failed");
     expect(sendMessage).not.toHaveBeenCalled();
-    expect(apiFetchMock).toHaveBeenCalledTimes(1);
+    const persistenceCalls = apiFetchMock.mock.calls.filter(
+      ([url]) => !String(url).includes("/reviews/"),
+    );
+    expect(persistenceCalls).toHaveLength(1);
     expect(fetchGraphSnapshot).not.toHaveBeenCalled();
   });
 

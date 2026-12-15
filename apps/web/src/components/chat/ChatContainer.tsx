@@ -36,6 +36,9 @@ import { openTopicSession } from "@/lib/roadmapApi";
 import { useRoadmap } from "@/hooks/useRoadmap";
 import { RoadmapWorkspace } from "@/components/roadmap/RoadmapWorkspace";
 import { RoadmapHeader } from "@/components/roadmap/RoadmapHeader";
+import { ReviewWorkspaceView } from "@/components/reviews/ReviewWorkspaceView";
+import { DecayNudge } from "@/components/reviews/DecayNudge";
+import { useReviewSummary } from "@/hooks/useReviewSummary";
 import { roadmapRouteMode } from "@/lib/urls";
 import { GraphCanvas } from "../canvas/GraphCanvas";
 import { CommandPalette } from "../canvas/CommandPalette";
@@ -62,6 +65,7 @@ import { safeGetItem, safeSetItem } from "@/lib/storage";
 import {
   ChatHeader,
   LibraryHeader,
+  ReviewHeader,
   SettingsHeader,
   ViewMode,
 } from "../layout/Navbar";
@@ -74,6 +78,7 @@ import {
   buildSettingsUrl,
   buildNodeUrl,
   buildBranchUrl,
+  buildReviewUrl,
 } from "@/lib/urls";
 import {
   WorkspaceItem,
@@ -213,6 +218,24 @@ export function ChatContainer({
       router.push(buildWorkspaceUrl(currentWorkspace.id));
     }
   }, [currentWorkspace, router]);
+
+  const handleOpenReview = useCallback(() => {
+    if (currentWorkspace) {
+      router.push(buildReviewUrl(currentWorkspace.id));
+    }
+  }, [currentWorkspace, router]);
+
+  const { summary: reviewSummary, alerts: decayAlerts } = useReviewSummary(
+    currentWorkspace?.id ?? null,
+  );
+  const reviewNodeIds = useMemo(
+    () => new Set((decayAlerts ?? []).map((alert) => alert.nodeId)),
+    [decayAlerts],
+  );
+  const atRiskTopicIds = useMemo(
+    () => new Set((decayAlerts ?? []).flatMap((alert) => alert.topicIds)),
+    [decayAlerts],
+  );
 
   // Notion-Style Side-Peek History Stack State
   const [sidePeekState, setSidePeekState] = useState<{
@@ -645,7 +668,8 @@ export function ChatContainer({
             typeof window !== "undefined" &&
             !targetChatId &&
             viewMode !== "settings" &&
-            viewMode !== "library"
+            viewMode !== "library" &&
+            viewMode !== "review"
           ) {
             // Only replace URL when no chatId is in the path yet
             router.replace(buildWorkspaceUrl(ws.id), { scroll: false });
@@ -653,7 +677,8 @@ export function ChatContainer({
             typeof window !== "undefined" &&
             targetChatId &&
             ws &&
-            viewMode !== "settings"
+            viewMode !== "settings" &&
+            viewMode !== "review"
           ) {
             const url =
               viewMode === "canvas"
@@ -693,7 +718,9 @@ export function ChatContainer({
         ? "library"
         : pathname.endsWith("/settings")
           ? "settings"
-          : "chat";
+          : pathname.endsWith("/review")
+            ? "review"
+            : "chat";
     setViewMode((prev) => (prev !== targetViewMode ? targetViewMode : prev));
 
     // 2. Sync chatId from path: /w/{workspaceId}/chat/{chatId}
@@ -2201,6 +2228,9 @@ export function ChatContainer({
             onNewChat={roadmap.view && !roadmap.view.canWrite ? undefined : handleRequestNewChat}
             onOpenRoadmap={roadmap.view ? handleOpenRoadmap : undefined}
             isRoadmapActive={roadmapMode === "page"}
+            onOpenReview={handleOpenReview}
+            isReviewActive={viewMode === "review"}
+            reviewDueCount={reviewSummary?.dueToday ?? 0}
             onOpenFileLibrary={() => {
               if (currentWorkspace) {
                 router.push(buildLibraryUrl(currentWorkspace.id));
@@ -2221,6 +2251,13 @@ export function ChatContainer({
             />
           ) : viewMode === "settings" ? (
             <SettingsHeader
+              isSidebarOpen={isSidebarOpen}
+              onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
+            />
+          ) : viewMode === "review" ? (
+            <ReviewHeader
+              dueToday={reviewSummary?.dueToday}
+              overdue={reviewSummary?.overdue}
               isSidebarOpen={isSidebarOpen}
               onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
             />
@@ -2314,7 +2351,8 @@ export function ChatContainer({
           activeTopicSessionId ||
           roadmapMode ||
           waitingForRoadmap ||
-          viewMode === "settings" ? undefined : (
+          viewMode === "settings" ||
+          viewMode === "review" ? undefined : (
             <RightSidebar
               isOpen={isRightSidebarOpen}
               onToggle={handleToggleRightSidebar}
@@ -2349,6 +2387,7 @@ export function ChatContainer({
               actionError={learningError}
               onSaved={roadmap.view.canWrite ? roadmap.updateView : undefined}
               onReload={roadmap.refresh}
+              atRiskTopicIds={atRiskTopicIds}
             />
             <TopicBriefDrawer
               view={roadmap.view}
@@ -2359,6 +2398,10 @@ export function ChatContainer({
               onReload={roadmap.refresh}
             />
           </>
+        ) : viewMode === "review" ? (
+          <ReviewWorkspaceView
+            workspaceId={currentWorkspace?.id || initialWorkspaceId || ""}
+          />
         ) : viewMode === "settings" ? (
           <SettingsPage
             config={llmConfig}
@@ -2413,6 +2456,7 @@ export function ChatContainer({
               onAutoLayoutRef={autoLayoutRef}
               onPaneClick={handleCloseSidePeek}
               isSidePeekOpen={isSidePeekOpen}
+              reviewNodeIds={reviewNodeIds}
             />
           </div>
         ) : (
@@ -2633,6 +2677,17 @@ export function ChatContainer({
             </div>
           </div>
         )}
+
+        {currentWorkspace &&
+          viewMode !== "review" &&
+          viewMode !== "settings" &&
+          viewMode !== "library" && (
+            <DecayNudge
+              workspaceId={currentWorkspace.id}
+              alerts={decayAlerts}
+              className="absolute right-4 top-4 z-20"
+            />
+          )}
 
         {/* Interactive Notion-Style Side-Peek Branch Sheet */}
         <SidePeekBranchSheet

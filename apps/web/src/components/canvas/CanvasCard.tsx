@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Check, ChevronDown, ChevronRight } from "lucide-react";
 import type { CanvasItem } from "@/lib/canvas/types";
+import { ReviewBadge } from "@/components/reviews/ReviewBadge";
 
 interface CanvasCardProps {
   item: CanvasItem;
@@ -13,6 +14,7 @@ interface CanvasCardProps {
   compact?: boolean;
   expanded?: boolean;
   completed?: boolean;
+  reviewRequired?: boolean;
 }
 
 /** One accessible selection surface shared by conversation and curriculum nodes. */
@@ -24,6 +26,7 @@ export function CanvasCard({
   compact = false,
   expanded,
   completed,
+  reviewRequired = false,
 }: CanvasCardProps) {
   return (
     <Button
@@ -38,7 +41,7 @@ export function CanvasCard({
         onSelect(item.selectionId);
       }}
       className={cn(
-        "w-full min-w-0 flex-col whitespace-normal border",
+        "relative w-full min-w-0 flex-col whitespace-normal border",
         compact
           ? "h-16 items-center justify-center gap-1 rounded-lg p-2 text-center"
           : "h-32 items-start justify-start gap-2 rounded-xl p-3 text-left shadow-2xs",
@@ -70,6 +73,9 @@ export function CanvasCard({
         <span className="canvas-card-summary line-clamp-2 w-full break-words text-xs font-normal leading-4 text-foreground-muted">
           {item.summary}
         </span>
+      )}
+      {reviewRequired && (
+        <ReviewBadge className="absolute -left-2 -top-2 shadow-2xs" />
       )}
       {(!compact || item.metaLabel) && (
         <span

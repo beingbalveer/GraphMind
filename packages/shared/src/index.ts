@@ -268,4 +268,131 @@ export interface FlashcardUpdateInput {
   answer?: string;
 }
 
+
+/**
+ * Phase 7 FSRS Spaced Repetition, Review Queue & Decay Alerts
+ */
+
+export type ReviewRating = 'again' | 'hard' | 'good' | 'easy';
+
+export interface FlashcardSchedule {
+  flashcardId: string;
+  difficulty: number;
+  stability: number;
+  retrievability: number;
+  dueAt: string;
+  lastReviewAt: string;
+  reps: number;
+  lapses: number;
+  state: string;
+  elapsedDays: number;
+  scheduledDays: number;
+}
+
+export interface ReviewQueueCard {
+  id: string;
+  workspaceId: string;
+  sourceNodeId: string;
+  chatId: string | null;
+  sourceExcerpt: string | null;
+  question: string;
+  answer: string;
+  position: number;
+  createdAt: string;
+  updatedAt: string;
+  isNew: boolean;
+  isDue: boolean;
+  overdueDays: number;
+  dueAt: string | null;
+  schedule: FlashcardSchedule | null;
+}
+
+export interface ReviewQueueResponse {
+  workspaceId: string;
+  items: ReviewQueueCard[];
+  total: number;
+  limit: number;
+  offset: number;
+  dueToday: number;
+  overdue: number;
+  asOf: string;
+}
+
+export interface ReviewSummary {
+  workspaceId: string;
+  dueToday: number;
+  overdue: number;
+  totalCards: number;
+  reviewedToday: number;
+  totalReviews: number;
+  atRisk: number;
+  nextDueAt: string | null;
+  asOf: string;
+}
+
+export interface ReviewGradeResponse {
+  workspaceId: string;
+  flashcardId: string;
+  rating: ReviewRating;
+  reviewedAt: string;
+  nextDueAt: string;
+  intervalDays: number;
+  elapsedDays: number;
+  retrievabilityAtReview: number;
+  schedule: FlashcardSchedule;
+}
+
+export interface RatingDistribution {
+  again: number;
+  hard: number;
+  good: number;
+  easy: number;
+}
+
+export interface UpcomingReviewBucket {
+  date: string;
+  count: number;
+}
+
+export interface ReviewStats {
+  workspaceId: string;
+  totalCards: number;
+  newCards: number;
+  reviewedCards: number;
+  dueToday: number;
+  overdue: number;
+  totalReviews: number;
+  reviewsToday: number;
+  retentionRate: number;
+  ratingDistribution: RatingDistribution;
+  averageDifficulty: number;
+  averageStability: number;
+  upcoming: UpcomingReviewBucket[];
+  asOf: string;
+}
+
+export interface DecayAlert {
+  nodeId: string;
+  chatId: string | null;
+  excerpt: string;
+  minRetrievability: number;
+  daysSinceReview: number;
+  dueCards: number;
+  totalCards: number;
+  atRiskCards: number;
+  topicIds: string[];
+  flashcardIds: string[];
+  isStale: boolean;
+  belowThreshold: boolean;
+  lastReviewAt: string;
+}
+
+export interface DecayAlertsResponse {
+  workspaceId: string;
+  threshold: number;
+  staleDays: number;
+  asOf: string;
+  alerts: DecayAlert[];
+}
+
 export * from './tree-utils';

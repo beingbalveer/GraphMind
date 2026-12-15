@@ -2,18 +2,21 @@
 import { Check, ArrowUpRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { CurriculumItemData, TopicProgressData } from "@/lib/roadmapTypes";
+import { ReviewBadge } from "@/components/reviews/ReviewBadge";
 export function TopicRow({
   topic,
   progress,
   onOpen,
   effortMinutes = topic.estimateMinutes,
   sessionSequence,
+  atRisk = false,
 }: {
   topic: CurriculumItemData;
   progress?: TopicProgressData;
   onOpen?: (id: string) => void;
   effortMinutes?: number | null;
   sessionSequence?: number;
+  atRisk?: boolean;
 }) {
   const content = (
     <>
@@ -28,6 +31,7 @@ export function TopicRow({
       <span className="reading-text min-w-0 flex-1 text-reading-foreground">
         {topic.title}
       </span>
+      {atRisk && <ReviewBadge className="shrink-0" />}
       <span className="shrink-0 text-xs font-normal text-foreground-subtle">
         {effortMinutes ? `${effortMinutes} min` : "Self paced"}
         {sessionSequence !== undefined

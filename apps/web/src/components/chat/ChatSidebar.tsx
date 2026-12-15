@@ -11,9 +11,11 @@ import {
   FolderOpen,
   MessageSquare,
   Map,
+  RotateCcw,
 } from "lucide-react";
 import { ChatItem } from "@/lib/workspaceApi";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { NavigationItem } from "@/components/ui/navigation-item";
 import { Input } from "@/components/ui/input";
 import { LogoBadge } from "@/components/ui/Logo";
@@ -41,6 +43,9 @@ interface ChatSidebarProps {
   onOpenFileLibrary?: () => void;
   onOpenRoadmap?: () => void;
   isRoadmapActive?: boolean;
+  onOpenReview?: () => void;
+  isReviewActive?: boolean;
+  reviewDueCount?: number;
 }
 
 const DEFAULT_WIDTH = 300;
@@ -61,8 +66,11 @@ export function ChatSidebar({
   onNewChat,
   onOpenFileLibrary,
   onOpenRoadmap,
+  onOpenReview,
   isLibraryActive = false,
   isRoadmapActive = false,
+  isReviewActive = false,
+  reviewDueCount,
 }: ChatSidebarProps) {
   const [deletingChatId, setDeletingChatId] = useState<string | null>(null);
   const [renamingChatId, setRenamingChatId] = useState<string | null>(null);
@@ -110,7 +118,7 @@ export function ChatSidebar({
 
   // Shared design-system thread list item
   const renderChatItem = (chat: ChatItem) => {
-    const isActive = !isLibraryActive && chat.id === activeChatId;
+    const isActive = !isLibraryActive && !isReviewActive && chat.id === activeChatId;
     const isRenaming = renamingChatId === chat.id;
     const rawTitle = chat.title?.trim() || "New Chat";
     const formattedTitle = rawTitle.charAt(0).toUpperCase() + rawTitle.slice(1);
@@ -302,6 +310,29 @@ export function ChatSidebar({
               aria-label="Learning Roadmap"
             >
               Learning Roadmap
+            </NavigationItem>
+          )}
+
+          {onOpenReview && (
+            <NavigationItem
+              onClick={onOpenReview}
+              icon={<RotateCcw />}
+              collapsed={!isOpen}
+              active={isReviewActive}
+              title="Review Today"
+              aria-label="Review Today"
+              trailing={
+                typeof reviewDueCount === "number" ? (
+                  <Badge
+                    variant={reviewDueCount > 0 ? "warning" : "secondary"}
+                    aria-label={`${reviewDueCount} cards due today`}
+                  >
+                    {reviewDueCount}
+                  </Badge>
+                ) : undefined
+              }
+            >
+              Review Today
             </NavigationItem>
           )}
         </div>

@@ -12,6 +12,7 @@ import {
   Sparkles,
   Sun,
   BookOpen,
+  RotateCcw,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -22,6 +23,9 @@ export type StudioNavTab = "home" | "learning" | "browse" | "create";
 export interface StudioHeaderProps {
   activeNav?: StudioNavTab;
   onNavigate?: (tab: StudioNavTab) => void;
+  /** Optional daily review destination for signed-in Studio surfaces. */
+  onOpenReview?: () => void;
+  reviewDueCount?: number;
   /**
    * Hide the signed-in Studio navigation for public, anonymous surfaces
    * (e.g. the `/learn` catalog), where those private destinations do not apply.
@@ -46,6 +50,8 @@ export interface StudioHeaderProps {
 export function StudioHeader({
   activeNav = "home",
   onNavigate,
+  onOpenReview,
+  reviewDueCount,
   showNav = true,
   courseTitle,
   isLeftRailOpen = true,
@@ -140,6 +146,23 @@ export function StudioHeader({
             <Plus className="size-3.5" />
             Create
           </Button>
+          {onOpenReview && (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={onOpenReview}
+              className="gap-1.5 text-xs h-7 px-2.5 rounded-lg"
+              aria-label="Review Today"
+            >
+              <RotateCcw className="size-3.5" />
+              Review Today
+              {typeof reviewDueCount === "number" && (
+                <Badge variant={reviewDueCount > 0 ? "warning" : "secondary"}>
+                  {reviewDueCount}
+                </Badge>
+              )}
+            </Button>
+          )}
         </nav>
       )}
 

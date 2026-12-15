@@ -23,6 +23,7 @@ export function RoadmapWorkspace({
   actionError,
   onSaved,
   onReload,
+  atRiskTopicIds,
 }: {
   view: CurriculumView;
   mode: "page" | "canvas";
@@ -32,6 +33,7 @@ export function RoadmapWorkspace({
   actionError?: string | null;
   onSaved?: (view: CurriculumView) => void;
   onReload?: () => Promise<void>;
+  atRiskTopicIds?: ReadonlySet<string>;
 }) {
   const topics = selectedCoreTopics(view);
   const onSave = view.canWrite !== false ? onSaved : undefined;
@@ -68,6 +70,7 @@ export function RoadmapWorkspace({
           topic={item}
           progress={view.progress[item.id]}
           onOpen={onOpenTopic}
+          atRisk={atRiskTopicIds?.has(item.id)}
         />
       );
     const children = curriculumChildren(view, item.id).filter(
@@ -138,6 +141,7 @@ export function RoadmapWorkspace({
                       onOpen={onOpenTopic}
                       effortMinutes={session.minutes}
                       sessionSequence={split ? session.sequence : undefined}
+                      atRisk={atRiskTopicIds?.has(topic.id)}
                     />
                   );
                 })}

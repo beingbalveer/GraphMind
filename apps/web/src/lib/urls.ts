@@ -23,6 +23,10 @@ export const buildLibraryUrl = (
 export const buildSettingsUrl = (workspaceId: string): string =>
   `/w/${workspaceId}/settings`;
 
+/** /w/{workspaceId}/review — Daily FSRS spaced-repetition review queue */
+export const buildReviewUrl = (workspaceId: string): string =>
+  `/w/${workspaceId}/review`;
+
 /** /w/{workspaceId}/chat/{chatId} — Chat / thread view */
 export const buildChatUrl = (
   workspaceId: string,

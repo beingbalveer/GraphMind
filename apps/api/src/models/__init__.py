@@ -1,5 +1,5 @@
 from models.canvas import CanvasLayoutModel
-from models.flashcard import FlashcardModel
+from models.flashcard import FlashcardModel, FlashcardReviewModel, FlashcardReviewStateModel
 from models.public_snapshot import (
     PublicSnapshot,
     PublicSnapshotOrigin,
@@ -76,4 +76,6 @@ __all__ = [
     "ConceptModel",
     "node_concepts",
     "FlashcardModel",
+    "FlashcardReviewStateModel",
+    "FlashcardReviewModel",
 ]
