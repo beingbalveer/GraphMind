@@ -340,6 +340,19 @@ export interface FlashcardUpdateInput {
 }
 
 /**
+ * Active Learning Modes (Analogy Builder, Concept Comparison Challenge)
+ */
+
+export type AnalogyVote = 'resonated' | 'not_resonated';
+
+export interface AnalogyGenerationConfig {
+  provider?: string;
+  model?: string;
+  apiKey?: string;
+  baseUrl?: string;
+}
+
+/**
  * Feynman Mode ("Teach It Back") Domain Types
  */
 
@@ -392,6 +405,78 @@ export interface TeachBackEvaluationInput {
   model?: string;
   apiKey?: string;
   baseUrl?: string;
+}
+
+export interface AnalogyItem {
+  id: string;
+  background: string;
+  title: string;
+  text: string;
+  explanation?: string | null;
+  vote?: AnalogyVote | null;
+}
+
+export interface AnalogySet {
+  nodeId: string;
+  generationId?: string | null;
+  analogies: AnalogyItem[];
+  createdAt?: string | null;
+}
+
+export interface ComparisonDimension {
+  label: string;
+  conceptA: string;
+  conceptB: string;
+}
+
+export interface ComparisonExercise {
+  id: string;
+  prompt: string;
+  hint?: string | null;
+}
+
+export interface ComparisonAttemptResult {
+  exerciseId: string;
+  submitted: string;
+  correct: boolean;
+  correctAnswers: string[];
+  explanation: string;
+}
+
+export interface ComparisonAttempt {
+  id: string;
+  comparisonId: string;
+  clientAttemptId: string;
+  attemptNumber: number;
+  answers: Record<string, string>;
+  results: ComparisonAttemptResult[];
+  correctCount: number;
+  totalCount: number;
+  createdAt: string;
+}
+
+export interface Comparison {
+  id: string;
+  workspaceId: string;
+  nodeAId: string;
+  nodeBId: string;
+  conceptA: string;
+  conceptB: string;
+  summary: string;
+  dimensions: ComparisonDimension[];
+  exercises: ComparisonExercise[];
+  createdAt: string;
+  latestAttempt?: ComparisonAttempt | null;
+}
+
+export interface ComparisonGenerateInput extends AnalogyGenerationConfig {
+  nodeAId: string;
+  nodeBId: string;
+}
+
+export interface ComparisonAttemptInput {
+  attemptId: string;
+  answers: Record<string, string>;
 }
 
 export * from './tree-utils';
