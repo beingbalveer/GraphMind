@@ -25,8 +25,8 @@ from database import get_session_factory
 from dependencies import (
     get_optional_user,
     get_roadmap_user,
+    require_workspace_contribute_base,
     require_workspace_read,
-    require_workspace_write,
 )
 from errors import RoadmapHTTPError
 from fastapi import APIRouter, HTTPException, Request
@@ -165,6 +165,9 @@ async def _verified_topic_context(
                     if user is None:
                         raise HTTPException(401, "Authentication required")
                     await require_workspace_read(body.workspace_id, user, session)
+                    await require_workspace_contribute_base(
+                        body.workspace_id, user, session, branch_node_id=body.parent_node_id
+                    )
                     parent_node = await session.get(NodeModel, body.parent_node_id)
                     if not parent_node or parent_node.workspace_id != body.workspace_id:
                         raise HTTPException(404, "Parent node not found")
@@ -211,8 +214,14 @@ async def _verified_topic_context(
         if not body.workspace_id or user is None:
             raise HTTPException(404, "Conversation not found")
         await require_workspace_read(body.workspace_id, user, session)
+        await require_workspace_contribute_base(
+            body.workspace_id,
+            user,
+            session,
+            branch_node_id=body.parent_node_id or body.tree.root_node_id,
+        )
         if body.roadmap_topic_ids is not None:
-            await require_workspace_write(body.workspace_id, user, session)
+            await require_workspace_contribute_base(body.workspace_id, user, session)
         target_id = body.parent_node_id or body.tree.active_node_id
         if not target_id:
             raise HTTPException(422, "Target node ID is required")
@@ -856,7 +865,13 @@ async def stream_chat(
         async with factory() as session:
             user = await get_optional_user(request, session)
             if user:
-                await require_workspace_write(body.workspace_id, user, session)
+                await require_workspace_contribute_base(
+                    body.workspace_id,
+                    user,
+                    session,
+                    branch_node_id=body.parent_node_id
+                    or (body.tree.root_node_id if body.tree else None),
+                )
 
     logger.info(
         "Received chat stream request",

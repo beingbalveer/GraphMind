@@ -1,7 +1,7 @@
 from typing import Any, Dict, List
 
 from database import get_db
-from dependencies import require_workspace_read, require_workspace_write
+from dependencies import require_workspace_edit, require_workspace_read
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from models.workspace import Workspace
 from schemas.mastery import (
@@ -57,7 +57,7 @@ async def list_workspace_concepts(
 async def create_or_get_concept(
     workspace_id: str,
     data: ConceptCreate,
-    _auth_ws: Workspace = Depends(require_workspace_write),
+    _auth_ws: Workspace = Depends(require_workspace_edit),
     db: AsyncSession = Depends(get_db),
 ) -> ConceptResponse:
     """
@@ -93,7 +93,7 @@ async def update_concept(
     workspace_id: str,
     concept_id: str,
     data: ConceptUpdate,
-    _auth_ws: Workspace = Depends(require_workspace_write),
+    _auth_ws: Workspace = Depends(require_workspace_edit),
     db: AsyncSession = Depends(get_db),
 ) -> ConceptResponse:
     """
@@ -118,7 +118,7 @@ async def update_concept(
 async def delete_concept(
     workspace_id: str,
     concept_id: str,
-    _auth_ws: Workspace = Depends(require_workspace_write),
+    _auth_ws: Workspace = Depends(require_workspace_edit),
     db: AsyncSession = Depends(get_db),
 ) -> Dict[str, Any]:
     """
@@ -139,7 +139,7 @@ async def link_node_concepts(
     workspace_id: str,
     node_id: str,
     data: NodeConceptsLinkRequest,
-    _auth_ws: Workspace = Depends(require_workspace_write),
+    _auth_ws: Workspace = Depends(require_workspace_edit),
     db: AsyncSession = Depends(get_db),
 ) -> List[ConceptResponse]:
     """

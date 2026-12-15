@@ -30,8 +30,10 @@ from routers import (
     public_snapshots,
     roadmap,
     roadmap_jobs,
+    sso,
     teach_back,
     users,
+    workspace_access,
     workspaces,
 )
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -188,6 +190,9 @@ app.add_exception_handler(RoadmapHTTPError, cast(HTTPExceptionHandler, roadmap_e
 
 # Register API Routers
 app.include_router(auth.router)
+app.include_router(sso.auth_router)
+app.include_router(sso.router, prefix="/api/v1")
+app.include_router(workspace_access.router, prefix="/api/v1")
 app.include_router(chat.router)
 app.include_router(workspaces.router, prefix="/api/v1")
 app.include_router(canvas.router, prefix="/api/v1")

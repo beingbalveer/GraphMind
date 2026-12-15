@@ -1,7 +1,7 @@
 from typing import cast
 
 from database import get_db
-from dependencies import require_workspace_read, require_workspace_write
+from dependencies import require_workspace_edit, require_workspace_read
 from fastapi import APIRouter, Depends, HTTPException, status
 from models.workspace import Workspace
 from schemas.flashcard import (
@@ -54,7 +54,7 @@ async def generate_flashcards(
     workspace_id: str,
     node_id: str,
     body: FlashcardGenerateRequest,
-    workspace: Workspace = Depends(require_workspace_write),
+    workspace: Workspace = Depends(require_workspace_edit),
     db: AsyncSession = Depends(get_db),
 ) -> list[FlashcardResponse]:
     try:
@@ -93,7 +93,7 @@ async def update_flashcard(
     node_id: str,
     flashcard_id: str,
     body: FlashcardUpdate,
-    workspace: Workspace = Depends(require_workspace_write),
+    workspace: Workspace = Depends(require_workspace_edit),
     db: AsyncSession = Depends(get_db),
 ) -> FlashcardResponse:
     try:
@@ -116,7 +116,7 @@ async def delete_flashcard(
     workspace_id: str,
     node_id: str,
     flashcard_id: str,
-    workspace: Workspace = Depends(require_workspace_write),
+    workspace: Workspace = Depends(require_workspace_edit),
     db: AsyncSession = Depends(get_db),
 ) -> None:
     try:

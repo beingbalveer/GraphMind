@@ -9,6 +9,7 @@ from models.public_snapshot import (
     PublicSnapshotTopicSource,
 )
 from models.public_snapshot_copy import PublicSnapshotCopy, PublicSnapshotCopyTopic
+from models.rbac import WorkspaceBranchRole
 from models.roadmap import (
     ChoiceSelection,
     CurriculumItem,
@@ -26,6 +27,13 @@ from models.roadmap import (
     WeeklyAssignment,
 )
 from models.roadmap_job import RoadmapJob, RoadmapJobEvent, RoadmapJobReference, RoadmapToolReceipt
+from models.sso import (
+    SsoAuthFlow,
+    SsoConsumedAssertion,
+    SsoDomain,
+    SsoIdentity,
+    SsoProvider,
+)
 from models.teach_back import TeachBackEvaluationModel, TeachBackSessionModel
 from models.user import User, UserPreferences, WorkspaceMember
 from models.workspace import (
@@ -69,6 +77,7 @@ __all__ = [
     "User",
     "UserPreferences",
     "WorkspaceMember",
+    "WorkspaceBranchRole",
     "Workspace",
     "NodeModel",
     "EdgeModel",
@@ -79,4 +88,9 @@ __all__ = [
     "FlashcardModel",
     "TeachBackSessionModel",
     "TeachBackEvaluationModel",
+    "SsoProvider",
+    "SsoDomain",
+    "SsoIdentity",
+    "SsoAuthFlow",
+    "SsoConsumedAssertion",
 ]

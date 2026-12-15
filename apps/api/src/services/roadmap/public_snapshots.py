@@ -59,6 +59,7 @@ from schemas.public import (
     PublicSourceReference,
     PublicTopicSummary,
 )
+from services.rbac import ROLE_ADMIN, get_workspace_role
 from services.roadmap.curriculum_repository import CurriculumRepository
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -439,10 +440,10 @@ class PublicSnapshotService:
         revision_id: str,
     ) -> PublicSnapshotRecord:
         workspace = await self.session.get(Workspace, workspace_id)
-        if workspace is None or workspace.owner_id != actor_id:
+        if workspace is None or await get_workspace_role(self.session, workspace, actor_id) != ROLE_ADMIN:
             raise PublicSnapshotError(
                 "PUBLICATION_FORBIDDEN",
-                "Only the owner of the source workspace may publish it",
+                "Only a workspace owner or admin may publish it",
             )
         roadmap = await self.session.scalar(
             select(Roadmap).where(Roadmap.workspace_id == workspace_id)
@@ -621,11 +622,13 @@ class PublicSnapshotService:
             return
         if origin is not None and origin.source_workspace_id:
             workspace = await self.session.get(Workspace, origin.source_workspace_id)
-            if workspace is not None and workspace.owner_id == actor_id:
+            if workspace is not None and await get_workspace_role(
+                self.session, workspace, actor_id
+            ) == ROLE_ADMIN:
                 return
         raise PublicSnapshotError(
             "PUBLICATION_FORBIDDEN",
-            "Only the publisher or source owner may change this publication",
+            "Only the publisher or a source workspace admin may change this publication",
         )
 
     async def _published_snapshot(

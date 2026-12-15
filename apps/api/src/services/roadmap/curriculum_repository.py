@@ -18,7 +18,6 @@ from models.roadmap import (
     WeeklyAssignment,
     new_id,
 )
-from models.user import WorkspaceMember
 from models.workspace import NodeModel, Workspace
 from schemas.curriculum import (
     ChoiceData,
@@ -37,6 +36,7 @@ from schemas.curriculum import (
     ValidationReport,
     WeeklySession,
 )
+from services.rbac import PERM_CONTENT_EDIT, can_workspace_permission
 from services.roadmap.practice_catalog import get_topic_activity
 from services.roadmap.validation import validate_curriculum
 from sqlalchemy import select
@@ -436,17 +436,10 @@ class CurriculumRepository:
         can_write = False
         if self.reader_id is not None:
             workspace = await self.session.get(Workspace, roadmap.workspace_id)
-            can_write = workspace is not None and workspace.owner_id == self.reader_id
-            if not can_write:
-                can_write = (
-                    await self.session.scalar(
-                        select(WorkspaceMember.id).where(
-                            WorkspaceMember.workspace_id == roadmap.workspace_id,
-                            WorkspaceMember.user_id == self.reader_id,
-                            WorkspaceMember.role.in_(("owner", "editor")),
-                        )
-                    )
-                ) is not None
+            if workspace is not None:
+                can_write = await can_workspace_permission(
+                    self.session, workspace, self.reader_id, PERM_CONTENT_EDIT
+                )
         return CurriculumView(
             roadmap_id=roadmap.id,
             workspace_id=roadmap.workspace_id,

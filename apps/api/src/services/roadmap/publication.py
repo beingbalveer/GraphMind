@@ -11,12 +11,12 @@ from models.roadmap import (
     new_id,
 )
 from models.roadmap_job import RoadmapJobReference
-from models.user import WorkspaceMember
 from models.workspace import NodeModel, Workspace, WorkspaceFile, WorkspaceFileChunk
 from schemas.curriculum import CurriculumCandidate, LearningProfile, SourceData
 from schemas.roadmap_job import Claim, JobCheckpoint, JobResult, ReferenceSection
 from schemas.workspace import WorkspaceCreate
 from services.chunking_service import ChunkingService
+from services.rbac import PERM_CONTENT_EDIT, can_workspace_permission
 from services.roadmap.curriculum_repository import CurriculumRepository
 from services.roadmap.job_repository import JobRepository, JobStateError
 from services.roadmap.validation import validate_curriculum
@@ -170,18 +170,10 @@ class PublicationService:
             existing_workspace = await self.session.scalar(
                 select(Workspace).where(Workspace.id == roadmap.workspace_id).with_for_update()
             )
-            member = await self.session.scalar(
-                select(WorkspaceMember)
-                .where(
-                    WorkspaceMember.workspace_id == roadmap.workspace_id,
-                    WorkspaceMember.user_id == job.owner_id,
-                )
-                .with_for_update()
+            allowed = existing_workspace is not None and await can_workspace_permission(
+                self.session, existing_workspace, job.owner_id, PERM_CONTENT_EDIT
             )
-            if existing_workspace is None or (
-                existing_workspace.owner_id != job.owner_id
-                and (member is None or member.role not in {"owner", "editor"})
-            ):
+            if not allowed:
                 raise JobStateError(
                     "WORKSPACE_FORBIDDEN", "You no longer have permission to refine this roadmap"
                 )

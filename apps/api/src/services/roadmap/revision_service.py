@@ -33,6 +33,7 @@ from schemas.roadmap_edit import (
     RevisionSummary,
 )
 from schemas.roadmap_job import JobCheckpoint, JobSnapshot, PromotionSourceSnapshot
+from services.rbac import PERM_CONTENT_EDIT
 from services.roadmap.curriculum_repository import CurriculumRepository
 from services.roadmap.progress import ProgressService
 from services.roadmap.tutor import TutorService
@@ -68,7 +69,7 @@ class RevisionService:
 
     async def _view(self, workspace_id: str, owner_id: str, write: bool = True) -> CurriculumView:
         if write:
-            await ProgressService(self.session).authorize(workspace_id, owner_id)
+            await ProgressService(self.session).authorize(workspace_id, owner_id, permission=PERM_CONTENT_EDIT)
         else:
             user = await self.session.get(User, owner_id)
             if user is None:
@@ -114,7 +115,7 @@ class RevisionService:
             raise HTTPException(404, "Roadmap not found")
         if roadmap.current_revision_id != base_id:
             raise RevisionConflictError("Roadmap changed; reload before saving edits")
-        await ProgressService(self.session).authorize(view.workspace_id, owner_id)
+        await ProgressService(self.session).authorize(view.workspace_id, owner_id, permission=PERM_CONTENT_EDIT)
         removed = {i.id for i in view.candidate.items if i.participation == "active"} - {
             i.id for i in candidate.items if i.participation == "active"
         }
@@ -294,7 +295,7 @@ class RevisionService:
             raise HistoryRemovalRequiredError(
                 "These changes archive topics with saved learning history"
             )
-        await ProgressService(self.session).authorize(workspace_id, owner_id)
+        await ProgressService(self.session).authorize(workspace_id, owner_id, permission=PERM_CONTENT_EDIT)
         previous = await self.session.get(CurriculumRevision, base_revision_id)
         assert previous is not None
         previous.status = "archived"
