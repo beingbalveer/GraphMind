@@ -2,7 +2,7 @@
 
 import React, { memo, useState } from "react";
 import { Handle, Position, type NodeProps, type Node } from "@xyflow/react";
-import { ChevronDown, ChevronRight, MoreHorizontal, Presentation, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Globe, MoreHorizontal, Presentation, Trash2 } from "lucide-react";
 import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Button } from "@/components/ui/button";
@@ -23,11 +23,12 @@ export interface ThreadNodeData extends Record<string, unknown> {
   masteryInfo?: ThreadMasteryInfo; isHeatmapMode?: boolean;
 }
 
-export function ConversationCanvasCard({ item, selected, streaming, onSelect, onDelete, onTeachBack, mastery,
+export function ConversationCanvasCard({ item, selected, streaming, onSelect, onDelete, onTeachBack, onEnrich, mastery,
   dimmed = false, collapsed = false, hiddenCount = 0, onToggleCollapse }: {
   item: CanvasItem; selected: boolean; streaming: boolean;
   onSelect: (id: string) => void; onDelete?: (id: string) => void;
-  onTeachBack?: (nodeId: string) => void; mastery?: ThreadMasteryInfo;
+  onTeachBack?: (nodeId: string) => void; onEnrich?: (id: string) => void;
+  mastery?: ThreadMasteryInfo;
   dimmed?: boolean; collapsed?: boolean; hiddenCount?: number;
   onToggleCollapse?: (itemId: string) => void;
 }) {
@@ -36,6 +37,9 @@ export function ConversationCanvasCard({ item, selected, streaming, onSelect, on
   const hasDelete = Boolean(onDelete && item.lane === "side");
   const menuItems = [
     ...(onTeachBack ? [{ label: "Teach it back", icon: <Presentation className="size-3.5" />, onClick: () => onTeachBack(item.selectionId) }] : []),
+    ...(onEnrich
+      ? [{ label: "Enrich this node", icon: <Globe className="size-3.5" />, onClick: () => onEnrich(item.selectionId) }]
+      : []),
     ...(hasDelete ? [{ label: "Delete branch", icon: <Trash2 className="size-3.5" />, variant: "destructive" as const, onClick: () => setConfirm(true) }] : []),
   ];
   // Portalled confirmation events still bubble through the React node tree.

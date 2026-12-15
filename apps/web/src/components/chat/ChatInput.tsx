@@ -38,7 +38,8 @@ export interface ChatInputProps {
   onSendMessage: (
     prompt: string,
     attachments?: FileAttachment[],
-    activeSkill?: string | null
+    activeSkill?: string | null,
+    sendOptions?: { socraticMode?: boolean }
   ) => void;
   onStopStreaming: () => void;
   isStreaming: boolean;
@@ -48,6 +49,8 @@ export interface ChatInputProps {
   /** Context-aware prompt chips derived from the current conversation state. */
   suggestions?: PromptSuggestion[];
   onSelectSuggestion?: (suggestion: PromptSuggestion) => void;
+  socraticMode?: boolean;
+  onSocraticModeChange?: (enabled: boolean) => void;
 }
 
 const CODE_EXTENSIONS = new Set([
@@ -99,6 +102,13 @@ const SLASH_COMMANDS: SlashCommand[] = [
     description: "Interactive Socratic learning checks",
     icon: GraduationCap,
   },
+  {
+    id: "socratic_mode",
+    command: "/socratic",
+    label: "Socratic Mode",
+    description: "Guided questions instead of direct answers",
+    icon: Sparkles,
+  },
 ];
 
 export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput({
@@ -110,8 +120,19 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
   onClearBranch,
   suggestions = [],
   onSelectSuggestion,
+  socraticMode,
+  onSocraticModeChange,
 }: ChatInputProps, ref) {
   const [prompt, setPrompt] = useState("");
+  const [localSocraticMode, setLocalSocraticMode] = useState(false);
+  const isSocraticActive = socraticMode ?? localSocraticMode;
+  const setSocraticActive = useCallback(
+    (enabled: boolean) => {
+      setLocalSocraticMode(enabled);
+      onSocraticModeChange?.(enabled);
+    },
+    [onSocraticModeChange]
+  );
   const [attachments, setAttachments] = useState<FileAttachment[]>([]);
   const [isUploading, setIsUploading] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
@@ -310,9 +331,22 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
     e.preventDefault();
     let cleanPrompt = prompt.trim();
     let effectiveSkill = selectedSkill;
+    let socraticOverride: boolean | undefined;
+
+    // "/socratic" activates guided-question mode and is stripped from the prompt.
+    if (/^\/socratic(?:\s|$)/i.test(cleanPrompt)) {
+      cleanPrompt = cleanPrompt.replace(/^\/socratic(?:\s+|$)/i, "").trim();
+      socraticOverride = true;
+      setSocraticActive(true);
+      if (!cleanPrompt && attachments.length === 0) {
+        setPrompt("");
+        return;
+      }
+    }
 
     // Smart slash command parsing, e.g. "/research quantum computing"
     for (const cmd of SLASH_COMMANDS) {
+      if (cmd.id === "socratic_mode") continue;
       if (cleanPrompt.startsWith(cmd.command + " ")) {
         effectiveSkill = cmd.id;
         cleanPrompt = cleanPrompt.slice(cmd.command.length + 1).trim();
@@ -324,11 +358,13 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
       return;
     }
 
-    onSendMessage(
-      cleanPrompt,
-      attachments,
-      effectiveSkill
-    );
+    if (socraticOverride) {
+      onSendMessage(cleanPrompt, attachments, effectiveSkill, {
+        socraticMode: true,
+      });
+    } else {
+      onSendMessage(cleanPrompt, attachments, effectiveSkill);
+    }
     setPrompt("");
     setAttachments([]);
     if (textareaRef.current) {
@@ -352,7 +388,11 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
         e.preventDefault();
         const selected = matchingSlashCommands[slashIndex] || matchingSlashCommands[0];
         if (selected) {
-          setSelectedSkill(selected.id);
+          if (selected.id === "socratic_mode") {
+            setSocraticActive(true);
+          } else {
+            setSelectedSkill(selected.id);
+          }
           setPrompt("");
           if (textareaRef.current) {
             textareaRef.current.focus();
@@ -420,7 +460,11 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
                 icon: <Icon className="w-4 h-4 stroke-[1.75]" />,
                 active: idx === slashIndex,
                 onClick: () => {
-                  setSelectedSkill(cmd.id);
+                  if (cmd.id === "socratic_mode") {
+                    setSocraticActive(true);
+                  } else {
+                    setSelectedSkill(cmd.id);
+                  }
                   setPrompt("");
                   textareaRef.current?.focus();
                 },
@@ -608,6 +652,26 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
                 ]}
               />
             </div>
+
+            {/* Socratic Dialogue Mode Toggle */}
+            <Button
+              type="button"
+              variant={isSocraticActive ? "secondary" : "ghost"}
+              size="xs"
+              aria-pressed={isSocraticActive}
+              aria-label="Socratic mode"
+              title="Ask guided questions instead of direct answers"
+              disabled={isStreaming}
+              onClick={() => setSocraticActive(!isSocraticActive)}
+              className={`rounded-full border ${
+                isSocraticActive
+                  ? "border-primary/50 text-foreground"
+                  : "border-border-subtle text-foreground-muted"
+              }`}
+            >
+              <Sparkles aria-hidden="true" className="size-3" />
+              <span>{isSocraticActive ? "Socratic on" : "Socratic"}</span>
+            </Button>
 
             {/* Active Mode Compact Chip */}
             {selectedSkill && (

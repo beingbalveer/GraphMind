@@ -17,7 +17,7 @@ MIGRATION_PATH = (
     Path(__file__).parents[1]
     / "alembic"
     / "versions"
-    / "20261215_0012_add_canvas_view_state.py"
+    / "20261215_0014_add_canvas_view_state.py"
 )
 
 
@@ -82,10 +82,10 @@ async def _columns(connection: AsyncConnection) -> set[str]:
     }
 
 
-async def test_migration_chains_after_code_challenges() -> None:
+async def test_migration_chains_after_active_learning_modes() -> None:
     migration = _migration()
-    assert migration.revision == "20261215_0012"
-    assert migration.down_revision == "20261215_0011"
+    assert migration.revision == "20261215_0014"
+    assert migration.down_revision == "20261215_0013"
 
 
 @pytest.mark.asyncio
