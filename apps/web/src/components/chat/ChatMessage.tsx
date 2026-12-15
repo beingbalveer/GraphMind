@@ -21,6 +21,8 @@ import {
   FileSpreadsheet,
   BookOpen,
   ExternalLink,
+  GitCompare,
+  Lightbulb,
   MapPlus,
   Loader2,
   Presentation,
@@ -28,6 +30,8 @@ import {
 import { FlashcardModal } from "@/components/flashcards/FlashcardModal";
 import { TeachBackModal } from "@/components/teachback/TeachBackModal";
 import type { FlashcardGenerationConfig } from "@/lib/flashcardApi";
+import { AnalogyModal } from "@/components/learning/AnalogyModal";
+import { ComparisonModal } from "@/components/learning/ComparisonModal";
 import { CodeChallengeCard } from "@/components/challenges/CodeChallengeCard";
 import {
   generateCodeChallenge,
@@ -357,6 +361,8 @@ export function ChatMessage({
   const [isEditing, setIsEditing] = useState(false);
   const [editContent, setEditContent] = useState(message.content);
   const [isFlashcardModalOpen, setIsFlashcardModalOpen] = useState(false);
+  const [isAnalogyModalOpen, setIsAnalogyModalOpen] = useState(false);
+  const [isComparisonModalOpen, setIsComparisonModalOpen] = useState(false);
   const [isCreatingChallenge, setIsCreatingChallenge] = useState(false);
   const [challengeError, setChallengeError] = useState<string | null>(null);
   const [isTeachBackModalOpen, setIsTeachBackModalOpen] = useState(false);
@@ -1032,6 +1038,34 @@ export function ChatMessage({
                   </IconButton>
                 )}
 
+                {/* Explain with an Analogy */}
+                {canHaveFlashcards && (
+                  <IconButton
+                    variant="ghost"
+                    label="Explain with an analogy"
+                    onClick={() => setIsAnalogyModalOpen(true)}
+                    className="opacity-100 sm:opacity-0 text-foreground-subtle hover:text-foreground transition-opacity sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 shadow-none"
+                    title="Explain with an analogy"
+                    data-testid={`analogy-trigger-${message.id}`}
+                  >
+                    <Lightbulb aria-hidden="true" className="size-3.5 stroke-[1.75]" />
+                  </IconButton>
+                )}
+
+                {/* Compare this concept with another */}
+                {canHaveFlashcards && (
+                  <IconButton
+                    variant="ghost"
+                    label="Compare with another concept"
+                    onClick={() => setIsComparisonModalOpen(true)}
+                    className="opacity-100 sm:opacity-0 text-foreground-subtle hover:text-foreground transition-opacity sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 shadow-none"
+                    title="Compare with another concept"
+                    data-testid={`comparison-trigger-${message.id}`}
+                  >
+                    <GitCompare aria-hidden="true" className="size-3.5 stroke-[1.75]" />
+                  </IconButton>
+                )}
+
                 {/* Create a Code Challenge */}
                 {canCreateChallenge && (
                   <Button
@@ -1211,6 +1245,45 @@ export function ChatMessage({
               {viewingRagSnippet.snippet || "No snippet content available."}
             </ModalBody>
           </Modal>
+        )}
+
+        {/* Analogy Builder Modal */}
+        {canHaveFlashcards && effectiveWorkspaceId && (
+          <AnalogyModal
+            isOpen={isAnalogyModalOpen}
+            onClose={() => setIsAnalogyModalOpen(false)}
+            workspaceId={effectiveWorkspaceId}
+            nodeId={message.id}
+            sourcePreview={message.content}
+            generationConfig={flashcardGenerationConfig}
+            canEdit={canEdit}
+          />
+        )}
+
+        {/* Concept Comparison Challenge Modal */}
+        {canHaveFlashcards && effectiveWorkspaceId && (
+          <ComparisonModal
+            isOpen={isComparisonModalOpen}
+            onClose={() => setIsComparisonModalOpen(false)}
+            workspaceId={effectiveWorkspaceId}
+            nodeId={message.id}
+            sourcePreview={message.content}
+            candidates={
+              tree
+                ? Object.values(tree.nodes).map((node) => ({
+                    id: node.id,
+                    content: node.content,
+                    role: node.role,
+                    title:
+                      typeof node.metadata?.title === "string"
+                        ? node.metadata.title
+                        : undefined,
+                  }))
+                : []
+            }
+            generationConfig={flashcardGenerationConfig}
+            canEdit={canEdit}
+          />
         )}
 
         {/* Flashcard Modal */}

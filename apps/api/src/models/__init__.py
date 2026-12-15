@@ -1,6 +1,12 @@
 from models.canvas import CanvasLayoutModel
 from models.challenge import ChallengeSubmissionModel, CodeChallengeModel
 from models.flashcard import FlashcardModel
+from models.learning_modes import (
+    AnalogyModel,
+    AnalogyVoteModel,
+    ComparisonAttemptModel,
+    ComparisonModel,
+)
 from models.public_snapshot import (
     PublicSnapshot,
     PublicSnapshotOrigin,
@@ -33,6 +39,12 @@ from models.social_learning import (
     StudyBuddyPair,
     UserBadge,
     WeeklyChallenge,
+)
+from models.study_planner import (
+    DailyRevisionDigest,
+    DigestOutboxMessage,
+    StudyPlan,
+    StudyPlanItem,
 )
 from models.teach_back import TeachBackEvaluationModel, TeachBackSessionModel
 from models.user import User, UserPreferences, WorkspaceMember
@@ -85,6 +97,10 @@ __all__ = [
     "ConceptModel",
     "node_concepts",
     "FlashcardModel",
+    "StudyPlan",
+    "StudyPlanItem",
+    "DailyRevisionDigest",
+    "DigestOutboxMessage",
     "CodeChallengeModel",
     "ChallengeSubmissionModel",
     "TeachBackSessionModel",
@@ -94,4 +110,8 @@ __all__ = [
     "WeeklyChallenge",
     "ChallengeParticipant",
     "UserBadge",
+    "AnalogyModel",
+    "AnalogyVoteModel",
+    "ComparisonModel",
+    "ComparisonAttemptModel",
 ]

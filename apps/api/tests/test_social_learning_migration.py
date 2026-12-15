@@ -19,7 +19,7 @@ MIGRATION_PATH = (
     Path(__file__).parents[1]
     / "alembic"
     / "versions"
-    / "20261215_0012_add_social_learning.py"
+    / "20261215_0014_add_social_learning.py"
 )
 
 OWNED_TABLES = (
@@ -95,12 +95,12 @@ async def _columns(connection: AsyncConnection, table: str) -> set[str]:
 
 def test_migration_links_to_the_linear_head() -> None:
     migration = _migration()
-    assert migration.revision == "20261215_0012"
-    assert migration.down_revision == "20261215_0011"
+    assert migration.revision == "20261215_0014"
+    assert migration.down_revision == "20261215_0013"
 
     config = Config(str(Path(__file__).parents[3] / "alembic.ini"))
     script = ScriptDirectory.from_config(config)
-    assert script.get_heads() == ["20261215_0012"]
+    assert script.get_heads() == ["20261215_0014"]
 
 
 @pytest.mark.asyncio
