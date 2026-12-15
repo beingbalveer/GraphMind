@@ -2,8 +2,35 @@
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { Check, ChevronDown, ChevronRight } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Circle,
+  Layers,
+  Microscope,
+  Trophy,
+  type LucideIcon,
+} from "lucide-react";
 import type { CanvasItem } from "@/lib/canvas/types";
+import type { ExplorationDepth, NodeHeatmapEntry } from "@graphmind/shared";
+import {
+  DEPTH_LABELS,
+  HEAT_CARD_CLASSES,
+  HEAT_TEXT_CLASSES,
+} from "./masteryHeatmap";
+
+const DEPTH_ICONS: Record<ExplorationDepth, LucideIcon> = {
+  surface: Circle,
+  moderate: Layers,
+  deep: Microscope,
+  mastered: Trophy,
+};
+
+type CardHeatInfo = Pick<
+  NodeHeatmapEntry,
+  "temperature" | "depth" | "heatRationale" | "depthSignals"
+>;
 
 interface CanvasCardProps {
   item: CanvasItem;
@@ -13,6 +40,7 @@ interface CanvasCardProps {
   compact?: boolean;
   expanded?: boolean;
   completed?: boolean;
+  heat?: CardHeatInfo;
 }
 
 /** One accessible selection surface shared by conversation and curriculum nodes. */
@@ -24,15 +52,33 @@ export function CanvasCard({
   compact = false,
   expanded,
   completed,
+  heat,
 }: CanvasCardProps) {
+  const depthLabel = heat ? DEPTH_LABELS[heat.depth] : undefined;
+  const DepthIcon = heat ? DEPTH_ICONS[heat.depth] : undefined;
+  const heatDescription = heat
+    ? `Exploration depth: ${depthLabel}. ${heat.heatRationale}`
+    : undefined;
   return (
     <Button
       variant="ghost"
       aria-label={item.title.replace(/\s+/g, " ").trim()}
       aria-pressed={selected}
-      aria-description={item.summary}
-      title={compact ? item.summary : undefined}
+      aria-description={
+        heatDescription
+          ? [item.summary, heatDescription].filter(Boolean).join(" ")
+          : item.summary
+      }
+      title={
+        heatDescription
+          ? heatDescription
+          : compact
+            ? item.summary
+            : undefined
+      }
       aria-expanded={expanded}
+      data-heat-temperature={heat?.temperature}
+      data-exploration-depth={heat?.depth}
       onClick={(event) => {
         event.stopPropagation();
         onSelect(item.selectionId);
@@ -43,7 +89,9 @@ export function CanvasCard({
           ? "h-16 items-center justify-center gap-1 rounded-lg p-2 text-center"
           : "h-32 items-start justify-start gap-2 rounded-xl p-3 text-left shadow-2xs",
         item.lane === "spine" ? "bg-canvas-milestone" : "bg-canvas-topic",
-        selected ? "border-foreground" : "border-border",
+        heat && HEAT_CARD_CLASSES[heat.temperature],
+        heat ? "transition-colors motion-reduce:transition-none" : null,
+        selected ? "border-foreground" : heat ? null : "border-border",
       )}
     >
       <span className="flex w-full items-center justify-center gap-1">
@@ -71,7 +119,7 @@ export function CanvasCard({
           {item.summary}
         </span>
       )}
-      {(!compact || item.metaLabel) && (
+      {(!compact || item.metaLabel || heat) && (
         <span
           className={cn(
             "canvas-card-meta flex w-full items-center text-2xs font-normal text-foreground-muted",
@@ -83,6 +131,23 @@ export function CanvasCard({
               ? `${item.itemIds.length} ${item.itemIds.length === 1 ? "message" : "messages"}`
               : (item.metaLabel ?? item.kind)}
           </span>
+          {heat && DepthIcon && depthLabel && (
+            <span
+              data-testid="depth-indicator"
+              data-depth={heat.depth}
+              data-temperature={heat.temperature}
+              className={cn(
+                "inline-flex min-w-0 items-center gap-1 font-medium",
+                HEAT_TEXT_CLASSES[heat.temperature],
+              )}
+            >
+              <DepthIcon aria-hidden className="size-3 shrink-0" />
+              <span className="truncate">{depthLabel}</span>
+              <span className="sr-only">
+                {heat.heatRationale}. {heat.depthSignals.join(", ")}
+              </span>
+            </span>
+          )}
           {streaming && <span role="status">Writing…</span>}
         </span>
       )}

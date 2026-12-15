@@ -1,17 +1,26 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Brain } from "lucide-react";
-import { getAncestorPath, type ConversationTree, type WorkspaceMasterySummary, type WorkspaceTimelineResponse } from "@graphmind/shared";
+import { Brain, Flame } from "lucide-react";
+import { getAncestorPath, type ConversationTree, type WorkspaceMasteryHeatmap, type WorkspaceMasterySummary, type WorkspaceTimelineResponse } from "@graphmind/shared";
 import { projectConversation, filterConversationByTime } from "@/lib/canvas/conversationProjection";
 import { canvasTopologyKey, layoutSpine } from "@/lib/canvas/spineLayout";
 import { reconcilePositions } from "@/lib/canvas/layoutState";
-import { getWorkspaceMastery, getWorkspaceTimeline } from "@/lib/workspaceApi";
+import { getWorkspaceMastery, getWorkspaceMasteryHeatmap, getWorkspaceTimeline } from "@/lib/workspaceApi";
 import type { CanvasItem } from "@/lib/canvas/types";
+import { cn } from "@/lib/utils";
 import { CanvasSurface } from "./CanvasSurface";
 import { ConversationCanvasCard, type ThreadMasteryInfo } from "./ThreadGraphNode";
 import { TimelineReplayBar } from "./TimelineReplayBar";
 import { KnowledgeSignalsPanel } from "./KnowledgeSignalsPanel";
+import {
+  HEAT_SHAPE_CUES,
+  HEAT_SWATCH_CLASSES,
+  HEAT_TEMPERATURE_DESCRIPTIONS,
+  HEAT_TEMPERATURE_LABELS,
+  HEAT_TEMPERATURE_ORDER,
+  resolveHeatmapEntry,
+} from "./masteryHeatmap";
 import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -30,26 +39,43 @@ export interface GraphCanvasProps {
   onCenterActiveRef?: React.MutableRefObject<(() => void) | null>;
   onAutoLayoutRef?: React.MutableRefObject<(() => void) | null>;
   onPaneClick?: () => void; isSidePeekOpen?: boolean;
+  /** Start a focused chat prompt from a prioritized gap ("Start exploring"). */
+  onStartTopic?: (
+    prompt: string
+  ) => void | boolean | Promise<void | boolean>;
 }
 
 export function GraphCanvas({ tree, workspaceId, chatId, isStreaming = false, loading = false, onSelectNode, onDeleteBranch,
-  onFitViewRef, onCenterActiveRef, onAutoLayoutRef, onPaneClick, isSidePeekOpen = false }: GraphCanvasProps) {
+  onFitViewRef, onCenterActiveRef, onAutoLayoutRef, onPaneClick, isSidePeekOpen = false, onStartTopic }: GraphCanvasProps) {
   const [showMinimap, setShowMinimap] = useState(false);
   const [showMastery, setShowMastery] = useState(false);
   const [showSignals, setShowSignals] = useState(false);
   const [replay, setReplay] = useState(false);
   const [mastery, setMastery] = useState<WorkspaceMasterySummary | null>(null);
+  const [heatmap, setHeatmap] = useState<WorkspaceMasteryHeatmap | null>(null);
   const [timeline, setTimeline] = useState<WorkspaceTimelineResponse | null>(null);
   const [eventIndex, setEventIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [error, setError] = useState<string | null>(null);
   const request = useRef(0);
+  const heatmapRequest = useRef(0);
   const loadMastery = useCallback(async () => {
     if (!workspaceId) return;
     const id = ++request.current;
     try { const data = await getWorkspaceMastery(workspaceId); if (!data) throw new Error("Mastery unavailable"); if (id === request.current) { setMastery(data); setError(null); } }
     catch { if (id === request.current) setError("Could not load mastery. Try opening it again."); }
+  }, [workspaceId]);
+  const loadHeatmap = useCallback(async () => {
+    if (!workspaceId) return;
+    const id = ++heatmapRequest.current;
+    try {
+      const data = await getWorkspaceMasteryHeatmap(workspaceId);
+      if (!data) throw new Error("Heatmap unavailable");
+      if (id === heatmapRequest.current) { setHeatmap(data); setError(null); }
+    } catch {
+      if (id === heatmapRequest.current) setError("Could not load mastery heatmap. Try opening it again.");
+    }
   }, [workspaceId]);
   const loadTimeline = useCallback(async () => {
     if (!workspaceId) return;
@@ -59,10 +85,11 @@ export function GraphCanvas({ tree, workspaceId, chatId, isStreaming = false, lo
   useEffect(() => {
     if (!showMastery) return;
     void loadMastery();
-    const updated = () => { void loadMastery(); };
+    void loadHeatmap();
+    const updated = () => { void loadMastery(); void loadHeatmap(); };
     window.addEventListener("concept-mastery-updated", updated);
-    return () => { request.current++; window.removeEventListener("concept-mastery-updated", updated); };
-  }, [showMastery, loadMastery]);
+    return () => { request.current++; heatmapRequest.current++; window.removeEventListener("concept-mastery-updated", updated); };
+  }, [showMastery, loadMastery, loadHeatmap]);
   useEffect(() => { if (replay) void loadTimeline(); else setPlaying(false); }, [replay, loadTimeline]);
   useEffect(() => {
     if (!replay) return;
@@ -107,10 +134,11 @@ export function GraphCanvas({ tree, workspaceId, chatId, isStreaming = false, lo
       level: concepts[0].masteryLevel, score: concepts.reduce((sum, concept) => sum + concept.confidenceScore, 0) / concepts.length,
       primaryConcept: concepts[0].name, totalConcepts: concepts.length,
     } : undefined;
+    const heat = showMastery ? resolveHeatmapEntry(heatmap, item) : undefined;
     return <ConversationCanvasCard item={item} selected={activeItems.has(item.id)}
       streaming={isStreaming && item.itemIds.includes(tree?.activeNodeId ?? "")} onSelect={onSelectNode}
-      onDelete={replay ? undefined : onDeleteBranch} mastery={evidence} />;
-  }, [showMastery, mastery, activeItems, isStreaming, tree?.activeNodeId, onSelectNode, onDeleteBranch, replay]);
+      onDelete={replay ? undefined : onDeleteBranch} mastery={evidence} heat={heat} />;
+  }, [showMastery, mastery, heatmap, activeItems, isStreaming, tree?.activeNodeId, onSelectNode, onDeleteBranch, replay]);
   if (loading && !graphReady)
     return (
       <div
@@ -153,6 +181,19 @@ export function GraphCanvas({ tree, workspaceId, chatId, isStreaming = false, lo
       ready={stored.ready && graphReady}
       showMinimap={showMinimap} onToggleMinimap={() => setShowMinimap(value => !value)}
       onFitViewRef={onFitViewRef} onCenterActiveRef={onCenterActiveRef} onAutoLayoutRef={onAutoLayoutRef}
+      advancedControls={workspaceId ? (
+        <Button
+          variant={showMastery ? "secondary" : "ghost"}
+          size="sm"
+          aria-label="Mastery heatmap"
+          aria-pressed={showMastery}
+          className="rounded-xl border border-border bg-surface shadow-2xs"
+          onClick={() => setShowMastery(value => !value)}
+        >
+          <Flame aria-hidden className="size-3.5" />
+          <span>Heatmap</span>
+        </Button>
+      ) : undefined}
       advancedItems={workspaceId ? [
         { label: showMastery ? "Hide mastery" : "Show mastery", onClick: () => setShowMastery(value => !value) },
         { label: "Knowledge signals", onClick: () => setShowSignals(true) },
@@ -167,6 +208,34 @@ export function GraphCanvas({ tree, workspaceId, chatId, isStreaming = false, lo
     {error && <div role="alert" className="absolute bottom-4 left-4 flex items-center gap-2 rounded-xl border border-border bg-surface p-3 text-xs text-foreground-muted">
       {error}<Button size="sm" variant="ghost" onClick={() => setError(null)}>Dismiss</Button>
     </div>}
+    {showMastery && workspaceId && (
+      <div
+        role="group"
+        aria-label="Mastery heatmap legend"
+        className="pointer-events-none absolute bottom-4 left-1/2 z-20 flex max-w-[calc(100%-2rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-xl border border-border bg-surface/95 px-3 py-2 text-2xs text-foreground-muted shadow-2xs"
+      >
+        <span className="font-semibold text-foreground">Mastery heatmap</span>
+        {HEAT_TEMPERATURE_ORDER.map((temperature) => (
+          <span key={temperature} className="inline-flex items-center gap-1">
+            <span
+              aria-hidden
+              className={cn(
+                "inline-flex size-4 items-center justify-center rounded-full border text-2xs leading-none",
+                HEAT_SWATCH_CLASSES[temperature],
+              )}
+            >
+              {HEAT_SHAPE_CUES[temperature]}
+            </span>
+            <span>
+              <span className="font-medium text-foreground">
+                {HEAT_TEMPERATURE_LABELS[temperature]}
+              </span>{" "}
+              {HEAT_TEMPERATURE_DESCRIPTIONS[temperature]}
+            </span>
+          </span>
+        ))}
+      </div>
+    )}
     {replay && <TimelineReplayBar timeline={timeline} currentEventIndex={eventIndex} onSelectEventIndex={setEventIndex}
       isPlaying={playing} onTogglePlay={() => setPlaying(value => !value)} playbackSpeed={speed} onSpeedChange={setSpeed}
       onClose={() => { setReplay(false); setPlaying(false); }} visibleNodeCount={graph.items.length}
@@ -182,7 +251,8 @@ export function GraphCanvas({ tree, workspaceId, chatId, isStreaming = false, lo
       >
         <KnowledgeSignalsPanel
           workspaceId={workspaceId}
-          onSignalsChanged={() => { void loadMastery(); }}
+          onSignalsChanged={() => { void loadMastery(); void loadHeatmap(); }}
+          onStartTopic={onStartTopic}
         />
       </Drawer>
     )}

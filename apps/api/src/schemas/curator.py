@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import Field
+from schemas.mastery import ExplorationDepth
 from schemas.workspace import BaseSchema
 
 KnowledgeGapSeverity = Literal["high", "medium", "low"]
@@ -39,6 +40,25 @@ class KnowledgeGap(BaseSchema):
     prerequisite_ids: List[str] = Field(
         default_factory=list,
         description="Upstream prerequisites for this gap concept",
+    )
+    exploration_depth: ExplorationDepth = Field(
+        default="surface",
+        description="Observed exploration depth for this prerequisite (surface/moderate/deep/mastered)",
+    )
+    priority_score: float = Field(
+        default=0.0,
+        ge=0.0,
+        le=1.0,
+        description="Composite deterministic priority score used for ordering",
+    )
+    priority_rank: int = Field(
+        default=0,
+        ge=0,
+        description="1-based rank in the prioritized focus list",
+    )
+    priority_factors: List[str] = Field(
+        default_factory=list,
+        description="Human-readable factors contributing to this gap's priority",
     )
 
 

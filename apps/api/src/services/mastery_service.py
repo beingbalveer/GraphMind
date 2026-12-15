@@ -1,6 +1,7 @@
 import uuid
+from collections import defaultdict
 from datetime import datetime, timezone
-from typing import List, Optional
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import structlog
 from models.workspace import ConceptModel, NodeModel, Workspace
@@ -9,6 +10,14 @@ from schemas.mastery import (
     ConceptMasteryDistribution,
     ConceptResponse,
     ConceptUpdate,
+    ExplorationDepth,
+    HeatmapDepthLevel,
+    HeatmapLegend,
+    HeatmapScaleBand,
+    HeatmapThresholds,
+    HeatTemperature,
+    NodeHeatmapEntry,
+    WorkspaceMasteryHeatmap,
     WorkspaceMasterySummary,
 )
 from sqlalchemy import func, select
@@ -19,9 +28,487 @@ logger = structlog.get_logger()
 
 DEFAULT_STALENESS_DAYS = 14
 
+# Heatmap temperature thresholds (0..1 heat score)
+HEAT_COLD_MAX = 0.25
+HEAT_COOL_MAX = 0.50
+HEAT_WARM_MAX = 0.70
+
+# Exploration depth thresholds (documented in FEATURE_RESEARCH §4.3)
+SURFACE_MAX_QUESTIONS = 2
+MODERATE_MIN_QUESTIONS = 3
+DEEP_MIN_QUESTIONS = 5
+MODERATE_MIN_BRANCHES = 1
+DEEP_MIN_BRANCHES = 3
+
+# Mastery level weights used inside the deterministic heat score
+MASTERY_LEVEL_WEIGHTS: Dict[str, float] = {
+    "unexplored": 0.0,
+    "explored": 0.45,
+    "quizzed": 0.7,
+    "mastered": 1.0,
+    "stale": 0.2,
+}
+MASTERY_LEVEL_PRIORITY: Dict[str, int] = {
+    "unexplored": 0,
+    "stale": 1,
+    "explored": 2,
+    "quizzed": 3,
+    "mastered": 4,
+}
+DEPTH_RANK: Dict[ExplorationDepth, int] = {
+    "surface": 0,
+    "moderate": 1,
+    "deep": 2,
+    "mastered": 3,
+}
+
 
 def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def _ensure_utc(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
+def _parse_datetime(value: Any) -> Optional[datetime]:
+    if isinstance(value, datetime):
+        return _ensure_utc(value)
+    if isinstance(value, str):
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+        return _ensure_utc(parsed)
+    return None
+
+
+def effective_mastery_level(
+    concept: ConceptModel,
+    now: datetime,
+    staleness_days: int = DEFAULT_STALENESS_DAYS,
+) -> str:
+    """Apply the same staleness rule as the workspace mastery summary."""
+    if (
+        concept.last_reviewed_at is not None
+        and (now - _ensure_utc(concept.last_reviewed_at)).days >= staleness_days
+        and concept.mastery_level in ("mastered", "quizzed", "explored")
+    ):
+        return "stale"
+    return concept.mastery_level
+
+
+def spaced_repetition_signal(
+    metadata: Optional[Dict[str, Any]],
+) -> Tuple[bool, bool, Optional[datetime]]:
+    """
+    Read optional spaced-repetition metadata from a linked concept.
+
+    Contract: concept.metadata.spacedRepetition may contain:
+      - passed: bool (authoritative when present)
+      - lastRating: numeric >= 3 or "good"/"easy" (fallback when passed is absent)
+      - reviewedAt: ISO date/datetime string
+    Missing or malformed metadata degrades to (present=False, passed=False, None).
+    """
+    if not isinstance(metadata, dict):
+        return False, False, None
+    payload = metadata.get("spacedRepetition")
+    if payload is None:
+        payload = metadata.get("spaced_repetition")
+    if not isinstance(payload, dict):
+        return False, False, None
+
+    if "passed" in payload:
+        passed = bool(payload.get("passed"))
+    else:
+        rating = payload.get("lastRating", payload.get("last_rating"))
+        if isinstance(rating, (int, float)) and not isinstance(rating, bool):
+            passed = rating >= 3
+        elif isinstance(rating, str):
+            passed = rating.strip().lower() in {"good", "easy", "3", "4", "5"}
+        else:
+            passed = False
+
+    reviewed_at = _parse_datetime(payload.get("reviewedAt") or payload.get("reviewed_at"))
+    return True, passed, reviewed_at
+
+
+def temperature_for_score(score: float) -> HeatTemperature:
+    if score < HEAT_COLD_MAX:
+        return "cold"
+    if score < HEAT_COOL_MAX:
+        return "cool"
+    if score < HEAT_WARM_MAX:
+        return "warm"
+    return "hot"
+
+
+def compute_exploration_depth(
+    questions_asked: int,
+    branch_count: int,
+    quiz_completed: bool,
+    spaced_repetition_passed: bool,
+) -> ExplorationDepth:
+    """
+    Deterministic depth thresholds from FEATURE_RESEARCH §4.3:
+    - Surface: 1-2 questions
+    - Moderate: 3-5 questions or 1-2 branches
+    - Deep: 5+ questions, 3+ branches, or a completed quiz
+    - Mastered: deep + passed spaced-repetition review
+    """
+    deep = (
+        questions_asked >= DEEP_MIN_QUESTIONS
+        or branch_count >= DEEP_MIN_BRANCHES
+        or quiz_completed
+    )
+    if deep and spaced_repetition_passed:
+        return "mastered"
+    if deep:
+        return "deep"
+    if questions_asked >= MODERATE_MIN_QUESTIONS or branch_count >= MODERATE_MIN_BRANCHES:
+        return "moderate"
+    return "surface"
+
+
+def recency_label(
+    last_interaction_at: Optional[datetime],
+    now: datetime,
+    staleness_days: int = DEFAULT_STALENESS_DAYS,
+) -> str:
+    if last_interaction_at is None:
+        return "no recorded interaction"
+    days = max(0.0, (now - _ensure_utc(last_interaction_at)).total_seconds() / 86400.0)
+    if days <= 3:
+        return "fresh (last 3 days)"
+    if days <= staleness_days:
+        return "recent"
+    return f"stale ({int(days)} days since last interaction)"
+
+
+def recency_factor(
+    last_interaction_at: Optional[datetime],
+    now: datetime,
+    staleness_days: int = DEFAULT_STALENESS_DAYS,
+) -> float:
+    if last_interaction_at is None:
+        return 0.85
+    days = max(0.0, (now - _ensure_utc(last_interaction_at)).total_seconds() / 86400.0)
+    if days <= 3:
+        return 1.0
+    if days <= staleness_days:
+        return 0.9
+    return 0.6
+
+
+def compute_heat_score(
+    *,
+    questions_asked: int,
+    branch_count: int,
+    mastery_component: float,
+    quiz_completed: bool,
+    quiz_accuracy: Optional[float],
+    spaced_repetition_present: bool,
+    spaced_repetition_passed: bool,
+    recency: float,
+) -> float:
+    questions_component = min(1.0, max(0, questions_asked) / 5.0)
+    branch_component = min(1.0, max(0, branch_count) / 2.0)
+    mastery = max(0.0, min(1.0, mastery_component))
+    quiz = 0.0
+    if quiz_completed and quiz_accuracy is not None:
+        quiz = max(0.0, min(1.0, quiz_accuracy))
+    if spaced_repetition_passed:
+        sr_component = 1.0
+    elif spaced_repetition_present:
+        sr_component = 0.5
+    else:
+        sr_component = 0.0
+    base = (
+        0.45 * questions_component
+        + 0.10 * branch_component
+        + 0.15 * mastery
+        + 0.20 * quiz
+        + 0.10 * sr_component
+    )
+    return round(max(0.0, min(1.0, base * recency)), 4)
+
+
+def build_heatmap_legend() -> HeatmapLegend:
+    return HeatmapLegend(
+        scale=[
+            HeatmapScaleBand(
+                temperature="cold",
+                label="Cold",
+                min_score=0.0,
+                max_score=HEAT_COLD_MAX,
+                description="Unexplored — little or no persisted practice yet.",
+            ),
+            HeatmapScaleBand(
+                temperature="cool",
+                label="Cool",
+                min_score=HEAT_COLD_MAX,
+                max_score=HEAT_COOL_MAX,
+                description="Familiar — some questions or early concept exploration.",
+            ),
+            HeatmapScaleBand(
+                temperature="warm",
+                label="Warm",
+                min_score=HEAT_COOL_MAX,
+                max_score=HEAT_WARM_MAX,
+                description="Practiced — repeated exploration, branches, or quiz work.",
+            ),
+            HeatmapScaleBand(
+                temperature="hot",
+                label="Hot",
+                min_score=HEAT_WARM_MAX,
+                max_score=None,
+                description="Mastered — deep exploration with strong quiz/review signals.",
+            ),
+        ],
+        depth_levels=[
+            HeatmapDepthLevel(
+                depth="surface",
+                label="Surface",
+                description="1–2 questions asked in the lineage; still skimming.",
+            ),
+            HeatmapDepthLevel(
+                depth="moderate",
+                label="Moderate",
+                description="3–5 questions or 1–2 branches explored.",
+            ),
+            HeatmapDepthLevel(
+                depth="deep",
+                label="Deep",
+                description="5+ questions, 3+ branches, or a completed quiz.",
+            ),
+            HeatmapDepthLevel(
+                depth="mastered",
+                label="Mastered",
+                description="Deep exploration plus a passed spaced-repetition review.",
+            ),
+        ],
+        thresholds=HeatmapThresholds(
+            cold_max=HEAT_COLD_MAX,
+            cool_max=HEAT_COOL_MAX,
+            warm_max=HEAT_WARM_MAX,
+            surface_max_questions=SURFACE_MAX_QUESTIONS,
+            moderate_min_questions=MODERATE_MIN_QUESTIONS,
+            deep_min_questions=DEEP_MIN_QUESTIONS,
+            moderate_min_branches=MODERATE_MIN_BRANCHES,
+            deep_min_branches=DEEP_MIN_BRANCHES,
+        ),
+    )
+
+
+def _lineage_question_count(
+    node_id: str,
+    nodes_by_id: Dict[str, NodeModel],
+) -> int:
+    count = 0
+    current_id: Optional[str] = node_id
+    visited: set[str] = set()
+    while current_id and current_id not in visited:
+        visited.add(current_id)
+        node = nodes_by_id.get(current_id)
+        if node is None:
+            break
+        if node.role == "user":
+            count += 1
+        current_id = node.parent_id
+    return count
+
+
+def _subtree_branch_counts(
+    children_by_parent: Dict[Optional[str], List[str]],
+) -> Dict[str, int]:
+    """Count distinct child branch edges inside each node's descendant subtree."""
+    memo: Dict[str, int] = {}
+
+    def visit(node_id: str) -> int:
+        if node_id in memo:
+            return memo[node_id]
+        children = children_by_parent.get(node_id, [])
+        total = sum(visit(child_id) for child_id in children)
+        if len(children) >= 2:
+            total += len(children)
+        memo[node_id] = total
+        return total
+
+    for child_ids in children_by_parent.values():
+        for child_id in child_ids:
+            visit(child_id)
+    for root_children in children_by_parent.get(None, []):
+        visit(root_children)
+    return memo
+
+
+def _entry_for_node(
+    node: NodeModel,
+    *,
+    nodes_by_id: Dict[str, NodeModel],
+    branch_counts: Dict[str, int],
+    concepts_by_node: Dict[str, List[ConceptModel]],
+    now: datetime,
+    staleness_days: int,
+) -> NodeHeatmapEntry:
+    linked = concepts_by_node.get(node.id, [])
+    linked_sorted = sorted(linked, key=lambda c: (c.name.lower(), c.id))
+    questions_asked = _lineage_question_count(node.id, nodes_by_id)
+    branch_count = branch_counts.get(node.id, 0)
+
+    concept_ids = [c.id for c in linked_sorted]
+    concept_names = [c.name for c in linked_sorted]
+    times_quizzed = sum(c.times_quizzed or 0 for c in linked_sorted)
+    times_correct = sum(c.times_correct or 0 for c in linked_sorted)
+    quiz_completed = times_quizzed > 0
+    quiz_accuracy = (
+        round(times_correct / times_quizzed, 4) if times_quizzed > 0 else None
+    )
+
+    effective_levels = [
+        effective_mastery_level(c, now, staleness_days) for c in linked_sorted
+    ]
+    if effective_levels:
+        mastery_component = sum(
+            MASTERY_LEVEL_WEIGHTS.get(level, 0.0) for level in effective_levels
+        ) / len(effective_levels)
+        mastery_level: Optional[str] = max(
+            effective_levels,
+            key=lambda level: MASTERY_LEVEL_PRIORITY.get(level, 0),
+        )
+        confidence_score = round(
+            sum(c.confidence_score or 0.0 for c in linked_sorted) / len(linked_sorted),
+            4,
+        )
+    else:
+        mastery_component = 0.0
+        mastery_level = None
+        confidence_score = 0.0
+
+    sr_present = False
+    sr_passed = False
+    last_candidates: List[datetime] = []
+    node_timestamp = node.updated_at or node.created_at
+    if node_timestamp is not None:
+        last_candidates.append(_ensure_utc(node_timestamp))
+    for concept in linked_sorted:
+        present, passed, reviewed_at = spaced_repetition_signal(concept.metadata_payload)
+        sr_present = sr_present or present
+        sr_passed = sr_passed or passed
+        if concept.last_reviewed_at is not None:
+            last_candidates.append(_ensure_utc(concept.last_reviewed_at))
+        if concept.updated_at is not None:
+            last_candidates.append(_ensure_utc(concept.updated_at))
+        if reviewed_at is not None:
+            last_candidates.append(reviewed_at)
+    last_interaction_at = max(last_candidates) if last_candidates else None
+
+    heat_score = compute_heat_score(
+        questions_asked=questions_asked,
+        branch_count=branch_count,
+        mastery_component=mastery_component,
+        quiz_completed=quiz_completed,
+        quiz_accuracy=quiz_accuracy,
+        spaced_repetition_present=sr_present,
+        spaced_repetition_passed=sr_passed,
+        recency=recency_factor(last_interaction_at, now, staleness_days),
+    )
+    temperature = temperature_for_score(heat_score)
+    depth = compute_exploration_depth(
+        questions_asked=questions_asked,
+        branch_count=branch_count,
+        quiz_completed=quiz_completed,
+        spaced_repetition_passed=sr_passed,
+    )
+
+    depth_signals: List[str] = []
+    if questions_asked > 0:
+        suffix = "" if questions_asked == 1 else "s"
+        depth_signals.append(f"{questions_asked} question{suffix} in lineage")
+    if branch_count > 0:
+        branch_word = "branch" if branch_count == 1 else "branches"
+        depth_signals.append(f"{branch_count} {branch_word} explored")
+    if quiz_completed and quiz_accuracy is not None:
+        depth_signals.append(f"quiz completed ({round(quiz_accuracy * 100)}% accuracy)")
+    if sr_passed:
+        depth_signals.append("spaced repetition passed")
+    elif sr_present:
+        depth_signals.append("spaced repetition present (not passed)")
+    if not depth_signals:
+        depth_signals.append("no persisted exploration signals yet")
+
+    if linked_sorted:
+        concept_part = (
+            f"{len(linked_sorted)} linked concept"
+            f"{'' if len(linked_sorted) == 1 else 's'}, "
+            f"{mastery_level or 'unexplored'} at {round(confidence_score * 100)}% confidence"
+        )
+    else:
+        concept_part = "no linked concepts"
+    heat_rationale = (
+        f"{questions_asked} question{'' if questions_asked == 1 else 's'} in lineage, "
+        f"{branch_count} branch{'es' if branch_count != 1 else ''}, "
+        f"{concept_part}, {recency_label(last_interaction_at, now, staleness_days)}; "
+        f"{temperature.capitalize()} ({round(heat_score * 100)}% heat)"
+    )
+
+    return NodeHeatmapEntry(
+        node_id=node.id,
+        temperature=temperature,
+        heat_score=heat_score,
+        depth=depth,
+        questions_asked=questions_asked,
+        branch_count=branch_count,
+        concept_ids=concept_ids,
+        concept_names=concept_names,
+        mastery_level=mastery_level,
+        confidence_score=confidence_score,
+        quiz_completed=quiz_completed,
+        quiz_accuracy=quiz_accuracy,
+        spaced_repetition_present=sr_present,
+        spaced_repetition_passed=sr_passed,
+        last_interaction_at=last_interaction_at,
+        depth_signals=depth_signals,
+        heat_rationale=heat_rationale,
+    )
+
+
+def build_workspace_heatmap_entries(
+    nodes: Sequence[NodeModel],
+    concepts: Sequence[ConceptModel],
+    *,
+    now: datetime,
+    staleness_days: int = DEFAULT_STALENESS_DAYS,
+) -> Dict[str, NodeHeatmapEntry]:
+    """Pure deterministic heatmap/depth aggregation shared by mastery and curator."""
+    nodes_by_id = {node.id: node for node in nodes}
+    children_by_parent: Dict[Optional[str], List[str]] = defaultdict(list)
+    for node in nodes:
+        if node.parent_id and node.parent_id in nodes_by_id:
+            children_by_parent[node.parent_id].append(node.id)
+        else:
+            children_by_parent[None].append(node.id)
+    branch_counts = _subtree_branch_counts(children_by_parent)
+
+    concepts_by_node: Dict[str, List[ConceptModel]] = defaultdict(list)
+    for concept in concepts:
+        for node in concept.nodes or []:
+            if node.id in nodes_by_id:
+                concepts_by_node[node.id].append(concept)
+
+    entries: Dict[str, NodeHeatmapEntry] = {}
+    for node in sorted(nodes, key=lambda n: (n.created_at, n.id)):
+        entries[node.id] = _entry_for_node(
+            node,
+            nodes_by_id=nodes_by_id,
+            branch_counts=branch_counts,
+            concepts_by_node=concepts_by_node,
+            now=now,
+            staleness_days=staleness_days,
+        )
+    return entries
 
 
 def _to_concept_response(concept: ConceptModel) -> ConceptResponse:
@@ -129,6 +616,60 @@ class MasteryService:
             top_mastered=top_mastered,
             needing_review=needing_review,
             concepts=responses,
+        )
+
+    @staticmethod
+    async def get_workspace_heatmap(
+        db: AsyncSession,
+        workspace_id: str,
+        staleness_days: int = DEFAULT_STALENESS_DAYS,
+    ) -> WorkspaceMasteryHeatmap:
+        """
+        Build the persisted per-node mastery heatmap and exploration-depth
+        aggregation for a workspace. Missing nodes/concepts degrade safely to
+        cold/surface defaults rather than failing.
+        """
+        ws_stmt = select(Workspace).where(Workspace.id == workspace_id)
+        ws_res = await db.execute(ws_stmt)
+        if not ws_res.scalar_one_or_none():
+            raise ValueError(f"Workspace '{workspace_id}' not found")
+
+        nodes_stmt = (
+            select(NodeModel)
+            .where(NodeModel.workspace_id == workspace_id)
+            .order_by(NodeModel.created_at.asc(), NodeModel.id.asc())
+        )
+        nodes_res = await db.execute(nodes_stmt)
+        nodes = list(nodes_res.scalars().all())
+
+        concepts_stmt = (
+            select(ConceptModel)
+            .options(selectinload(ConceptModel.nodes))
+            .where(ConceptModel.workspace_id == workspace_id)
+            .order_by(ConceptModel.name.asc())
+        )
+        concepts_res = await db.execute(concepts_stmt)
+        concepts = list(concepts_res.scalars().all())
+
+        now = _utc_now()
+        entries = build_workspace_heatmap_entries(
+            nodes,
+            concepts,
+            now=now,
+            staleness_days=staleness_days,
+        )
+        logger.info(
+            "Computed workspace mastery heatmap",
+            workspace_id=workspace_id,
+            node_count=len(entries),
+            staleness_days=staleness_days,
+        )
+        return WorkspaceMasteryHeatmap(
+            workspace_id=workspace_id,
+            generated_at=now,
+            staleness_days=staleness_days,
+            nodes=entries,
+            legend=build_heatmap_legend(),
         )
 
     @staticmethod
