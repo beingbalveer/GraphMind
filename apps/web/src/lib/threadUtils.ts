@@ -32,7 +32,8 @@ export interface ThreadEdge {
 export function extractConversationThreads(
   tree: ConversationTree | null,
   activeNodeId?: string,
-  isStreaming = false
+  isStreaming = false,
+  branchRootIds?: ReadonlySet<string>
 ): { threads: ConversationThread[]; edges: ThreadEdge[] } {
   if (!tree || !tree.rootNodeId || !tree.nodes[tree.rootNodeId]) {
     return { threads: [], edges: [] };
@@ -148,7 +149,9 @@ export function extractConversationThreads(
         break;
       } else {
         // Find if there is a mainline child (without highlightedContext) to continue this thread
-        const mainlineChildIndex = children.findIndex((c) => !c.highlightedContext);
+        const mainlineChildIndex = children.findIndex(
+          (c) => !c.highlightedContext && !branchRootIds?.has(c.id)
+        );
         const mainlineChild = mainlineChildIndex !== -1 ? children[mainlineChildIndex] : null;
 
         const branchingParentId = currentNode.id;
