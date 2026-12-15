@@ -23,6 +23,35 @@ def test_builtin_skills_discovery() -> None:
     assert "create_subnode" in deep_research.required_tools
 
 
+def test_roadmap_skills_include_progressive_teaching_guidance() -> None:
+    from services.skill_service import SkillRegistry
+
+    registry = SkillRegistry(scope="roadmap")
+    guided = registry.get("guided-tutoring")
+    assert guided is not None
+    guidance = " ".join(guided.content.lower().split())
+    for phrase in [
+        "simplest useful and accurate model",
+        "one conceptual layer at a time",
+        "why it is needed",
+        "how it works",
+        "how it connects",
+        "simplification and its limits",
+        "starting point and pace to the learner's demonstrated knowledge",
+        "worked example or visual",
+        "evolve it as each layer is introduced",
+        "lightweight prediction, explanation, or application checks only",
+        "never claim mastery",
+        "learner controls completion",
+    ]:
+        assert phrase in guidance
+    curriculum = registry.get("curriculum-design")
+    assert curriculum is not None
+    curriculum_content = " ".join(curriculum.content.lower().split())
+    assert "progressive path from the simplest useful, accurate model" in curriculum_content
+    assert "never promise mastery from one" in curriculum_content
+
+
 @pytest.mark.asyncio
 async def test_get_skills_api_endpoint() -> None:
     transport = ASGITransport(app=app)
