@@ -1,0 +1,38 @@
+{
+  "manifest_version": 3,
+  "name": "GraphMind Web Clipper",
+  "version": "1.0.0",
+  "description": "Capture highlighted text into GraphMind and generate learning roadmaps from any page.",
+  "permissions": ["storage", "cookies", "contextMenus"],
+  "host_permissions": [
+    "http://localhost:3300/*",
+    "http://127.0.0.1:3300/*"
+  ],
+  "optional_host_permissions": ["http://*/*", "https://*/*"],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "GraphMind Web Clipper",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "options_page": "options.html",
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
