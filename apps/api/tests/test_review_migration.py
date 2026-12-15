@@ -17,7 +17,7 @@ MIGRATION_PATH = (
     Path(__file__).parents[1]
     / "alembic"
     / "versions"
-    / "20261215_0010_add_flashcard_review_schedules.py"
+    / "20261215_0011_add_flashcard_review_schedules.py"
 )
 
 OWNED_TABLES = ("flashcard_review_states", "flashcard_reviews")
@@ -76,8 +76,8 @@ async def _table_names(connection: AsyncConnection) -> set[str]:
 
 def test_migration_links_to_the_linear_head() -> None:
     migration = _migration()
-    assert migration.revision == "20261215_0010"
-    assert migration.down_revision == "20261016_0009"
+    assert migration.revision == "20261215_0011"
+    assert migration.down_revision == "20261215_0010"
 
 
 def test_alembic_script_has_a_single_linear_head() -> None:

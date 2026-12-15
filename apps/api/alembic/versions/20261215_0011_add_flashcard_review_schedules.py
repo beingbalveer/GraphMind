@@ -1,7 +1,7 @@
 """add flashcard review schedules and history
 
-Revision ID: 20261215_0010
-Revises: 20261016_0009
+Revision ID: 20261215_0011
+Revises: 20261215_0010
 Create Date: 2026-12-15
 """
 
@@ -11,8 +11,8 @@ import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
-revision: str = "20261215_0010"
-down_revision: Union[str, None] = "20261016_0009"
+revision: str = "20261215_0011"
+down_revision: Union[str, None] = "20261215_0010"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

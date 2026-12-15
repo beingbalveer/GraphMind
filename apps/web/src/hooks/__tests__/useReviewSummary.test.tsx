@@ -91,8 +91,8 @@ describe("useReviewSummary", () => {
     expect(getReviewSummary).not.toHaveBeenCalled();
     expect(result.current.summary).toBeNull();
 
-    rerender({ wsId: "ws-2" });
     vi.mocked(getReviewSummary).mockResolvedValueOnce(null as never);
+    rerender({ wsId: "ws-2" });
     await waitFor(() => expect(getReviewSummary).toHaveBeenCalledWith("ws-2"));
     await waitFor(() => expect(result.current.summary).toBeNull());
   });

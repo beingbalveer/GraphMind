@@ -5,6 +5,15 @@ import type { ConversationTree } from "@graphmind/shared";
 import { GraphCanvas } from "../GraphCanvas";
 import { Button } from "@/components/ui/button";
 import { ConversationCanvasCard } from "../ThreadGraphNode";
+import * as teachBackApi from "@/lib/teachBackApi";
+
+vi.mock("@/lib/teachBackApi", () => ({
+  listTeachBackSessions: vi.fn(async () => []),
+  getTeachBackSession: vi.fn(),
+  startTeachBackSession: vi.fn(),
+  evaluateTeachBackSession: vi.fn(),
+  completeTeachBackSession: vi.fn(),
+}));
 
 const camera = vi.hoisted(() => ({fitView:vi.fn(),zoomIn:vi.fn(),zoomOut:vi.fn(),setViewport:vi.fn(),
   setCenter:vi.fn(),getZoom:() => 0.9,getNodes:() => [],zoomTo:vi.fn()}));
@@ -157,5 +166,26 @@ describe("shared conversation canvas", () => {
     fireEvent.click(screen.getByRole("menuitem",{name:"Delete branch"}));
     fireEvent.click(screen.getByRole("button",{name:"Delete branch"}));
     expect(onDelete).toHaveBeenCalledWith("original-root");
+  });
+
+  it("opens teach-back from a canvas node action with the node's workspace and assistant message", async () => {
+    render(<GraphCanvas tree={tree} workspaceId="w" onSelectNode={vi.fn()} />);
+    const actionButtons = screen.getAllByRole("button", { name: /^Actions for / });
+    expect(actionButtons.length).toBeGreaterThan(0);
+    fireEvent.pointerDown(actionButtons[0], { button: 0, ctrlKey: false, pointerType: "mouse" });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Teach it back" }));
+    await waitFor(() =>
+      expect(teachBackApi.listTeachBackSessions).toHaveBeenCalledWith("w", "a", expect.anything())
+    );
+    expect(await screen.findByRole("heading", { name: "Explain this topic in your own words" })).toBeVisible();
+  });
+
+  it("does not offer teach-back on canvas cards during timeline replay", async () => {
+    vi.mocked(teachBackApi.listTeachBackSessions).mockClear();
+    render(<GraphCanvas tree={tree} workspaceId="w" onSelectNode={vi.fn()} />);
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Canvas options" }), { button: 0, ctrlKey: false, pointerType: "mouse" });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Open timeline" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Jump to Start" })).toBeVisible());
+    expect(screen.queryByRole("button", { name: /^Actions for / })).not.toBeInTheDocument();
   });
 });

@@ -2457,6 +2457,7 @@ export function ChatContainer({
               onPaneClick={handleCloseSidePeek}
               isSidePeekOpen={isSidePeekOpen}
               reviewNodeIds={reviewNodeIds}
+              teachBackGenerationConfig={flashcardGenerationConfig}
             />
           </div>
         ) : (

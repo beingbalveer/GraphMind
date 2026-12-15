@@ -2,6 +2,13 @@
 
 Branch: `agent/coder/bd-107` (targets `stage`). Issue: BD-107.
 
+`origin/stage` advanced with BD-109 (`20261215_0010_add_teach_back_sessions.py`)
+during verification. `origin/stage` was fetched and merged into this branch;
+overlapping registry/canvas/chat/shared-type conflicts were resolved keeping both
+features, our migration was renamed to unique revision `20261215_0011` and
+re-chained after `20261215_0010`, and the prior teach-back linear-head test now
+asserts a single head rather than pinning the head id.
+
 ## What changed
 
 - **Persisted additive review state**
@@ -12,8 +19,9 @@ Branch: `agent/coder/bd-107` (targets `stage`). Issue: BD-107.
     (`flashcard_reviews`, append-only rating history). Both cascade from
     `flashcards` and `workspaces`; existing `flashcards` columns are untouched.
   - `apps/api/src/models/__init__.py` — registers the new models.
-  - `apps/api/alembic/versions/20261215_0010_add_flashcard_review_schedules.py` —
-    idempotent additive migration with `down_revision = "20261016_0009"`,
+  - `apps/api/alembic/versions/20261215_0011_add_flashcard_review_schedules.py` —
+    idempotent additive migration re-chained after the merged `stage` migration
+    `20261215_0010_add_teach_back_sessions.py` (`down_revision = "20261215_0010"`),
     indexes, check constraint on rating 1–4, and reversible downgrade.
 - **Deterministic FSRS-5 scheduler**
   - `apps/api/src/services/fsrs.py` — pure scheduling module with documented
@@ -88,6 +96,9 @@ Branch: `agent/coder/bd-107` (targets `stage`). Issue: BD-107.
     `test_standalone_chat.py` had 3 pre-existing ruff import issues fixed so the
     repo-wide lint command passes. `chat-container.test.tsx` now excludes the
     two new review fetches from its persistence-call count assertion.
+  - Merge maintenance: `apps/api/tests/test_teach_back_migration.py` now checks
+    that Alembic has a single linear head instead of requiring head id
+    `20261215_0010`, because this branch chains `20261215_0011` after it.
 
 No shared status files (`docs/ROADMAP.md`, `docs/PRD.md`,
 `docs/integration/HANDOFF.md`, `docs/integration/LEARNING_STUDIO_BACKLOG.md`)
@@ -149,17 +160,17 @@ Alembic/migration:
 ```bash
 PYTHONPATH=apps/api/src:packages/ai-core/src \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m alembic heads
-# 20261215_0010 (head)
+# 20261215_0011 (head)
 
 ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_migration_test" \
   PYTHONPATH=apps/api/src:packages/ai-core/src \
-  /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m alembic downgrade 20261016_0009
-# Running downgrade 20261215_0010 -> 20261016_0009
+  /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m alembic downgrade 20261215_0010
+# Running downgrade 20261215_0011 -> 20261215_0010
 
 ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_migration_test" \
   PYTHONPATH=apps/api/src:packages/ai-core/src \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m alembic upgrade head
-# Running upgrade 20261016_0009 -> 20261215_0010; heads remains single 20261215_0010
+# Running upgrade 20261215_0010 -> 20261215_0011; heads remains single 20261215_0011
 ```
 
 Automated tests use mocked providers/time and mocked web APIs; no live browser
