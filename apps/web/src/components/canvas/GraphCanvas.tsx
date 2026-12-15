@@ -15,6 +15,8 @@ import { KnowledgeSignalsPanel } from "./KnowledgeSignalsPanel";
 import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
 import { Skeleton } from "@/components/ui/skeleton";
+import { TeachBackModal } from "@/components/teachback/TeachBackModal";
+import type { TeachBackGenerationConfig } from "@/lib/teachBackApi";
 import { useCanvasLayout } from "@/hooks/useCanvasLayout";
 
 export interface GraphCanvasProps {
@@ -30,14 +32,17 @@ export interface GraphCanvasProps {
   onCenterActiveRef?: React.MutableRefObject<(() => void) | null>;
   onAutoLayoutRef?: React.MutableRefObject<(() => void) | null>;
   onPaneClick?: () => void; isSidePeekOpen?: boolean;
+  teachBackGenerationConfig?: TeachBackGenerationConfig;
 }
 
 export function GraphCanvas({ tree, workspaceId, chatId, isStreaming = false, loading = false, onSelectNode, onDeleteBranch,
-  onFitViewRef, onCenterActiveRef, onAutoLayoutRef, onPaneClick, isSidePeekOpen = false }: GraphCanvasProps) {
+  onFitViewRef, onCenterActiveRef, onAutoLayoutRef, onPaneClick, isSidePeekOpen = false,
+  teachBackGenerationConfig }: GraphCanvasProps) {
   const [showMinimap, setShowMinimap] = useState(false);
   const [showMastery, setShowMastery] = useState(false);
   const [showSignals, setShowSignals] = useState(false);
   const [replay, setReplay] = useState(false);
+  const [teachBackTarget, setTeachBackTarget] = useState<{ nodeId: string; preview: string } | null>(null);
   const [mastery, setMastery] = useState<WorkspaceMasterySummary | null>(null);
   const [timeline, setTimeline] = useState<WorkspaceTimelineResponse | null>(null);
   const [eventIndex, setEventIndex] = useState(0);
@@ -107,10 +112,22 @@ export function GraphCanvas({ tree, workspaceId, chatId, isStreaming = false, lo
       level: concepts[0].masteryLevel, score: concepts.reduce((sum, concept) => sum + concept.confidenceScore, 0) / concepts.length,
       primaryConcept: concepts[0].name, totalConcepts: concepts.length,
     } : undefined;
+    const teachBackNode = tree
+      ? [...item.itemIds]
+          .reverse()
+          .map((id) => tree.nodes[id])
+          .find((node) => node?.role === "assistant" && node.content?.trim()) ??
+        tree.nodes[item.selectionId]
+      : undefined;
+    const onTeachBack =
+      !replay && workspaceId && teachBackNode
+        ? () => setTeachBackTarget({ nodeId: teachBackNode.id, preview: teachBackNode.content })
+        : undefined;
     return <ConversationCanvasCard item={item} selected={activeItems.has(item.id)}
       streaming={isStreaming && item.itemIds.includes(tree?.activeNodeId ?? "")} onSelect={onSelectNode}
-      onDelete={replay ? undefined : onDeleteBranch} mastery={evidence} />;
-  }, [showMastery, mastery, activeItems, isStreaming, tree?.activeNodeId, onSelectNode, onDeleteBranch, replay]);
+      onDelete={replay ? undefined : onDeleteBranch} onTeachBack={onTeachBack}
+      mastery={evidence} />;
+  }, [showMastery, mastery, activeItems, isStreaming, tree, onSelectNode, onDeleteBranch, replay, workspaceId]);
   if (loading && !graphReady)
     return (
       <div
@@ -185,6 +202,16 @@ export function GraphCanvas({ tree, workspaceId, chatId, isStreaming = false, lo
           onSignalsChanged={() => { void loadMastery(); }}
         />
       </Drawer>
+    )}
+    {workspaceId && teachBackTarget && (
+      <TeachBackModal
+        isOpen
+        onClose={() => setTeachBackTarget(null)}
+        workspaceId={workspaceId}
+        nodeId={teachBackTarget.nodeId}
+        sourcePreview={teachBackTarget.preview}
+        generationConfig={teachBackGenerationConfig}
+      />
     )}
   </div>;
 }

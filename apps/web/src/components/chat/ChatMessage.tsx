@@ -23,8 +23,10 @@ import {
   ExternalLink,
   MapPlus,
   Loader2,
+  Presentation,
 } from "lucide-react";
 import { FlashcardModal } from "@/components/flashcards/FlashcardModal";
+import { TeachBackModal } from "@/components/teachback/TeachBackModal";
 import type { FlashcardGenerationConfig } from "@/lib/flashcardApi";
 import { CodeChallengeCard } from "@/components/challenges/CodeChallengeCard";
 import {
@@ -357,6 +359,7 @@ export function ChatMessage({
   const [isFlashcardModalOpen, setIsFlashcardModalOpen] = useState(false);
   const [isCreatingChallenge, setIsCreatingChallenge] = useState(false);
   const [challengeError, setChallengeError] = useState<string | null>(null);
+  const [isTeachBackModalOpen, setIsTeachBackModalOpen] = useState(false);
   const [lightboxImage, setLightboxImage] = useState<{ src: string; name: string } | null>(null);
 
   const effectiveWorkspaceId =
@@ -377,6 +380,7 @@ export function ChatMessage({
     Boolean(effectiveWorkspaceId) &&
     Boolean(message.content?.trim()) &&
     !message.isStreaming;
+  const canHaveTeachBack = canHaveFlashcards;
 
   const canCreateChallenge =
     !isUser &&
@@ -977,7 +981,15 @@ export function ChatMessage({
                 !message.isStreaming &&
                 isLastAssistantMessage &&
                 onLearningAction && (
-                  <LearningActions onSelect={(action) => onLearningAction(message.id, action)} />
+                  <LearningActions
+                    onSelect={(action) => {
+                      if (action === "teach_back") {
+                        setIsTeachBackModalOpen(true);
+                      } else {
+                        onLearningAction(message.id, action);
+                      }
+                    }}
+                  />
                 )}
             </>
           )}
@@ -1037,6 +1049,19 @@ export function ChatMessage({
                     )}
                     {isCreatingChallenge ? "Creating challenge…" : "Create a code challenge"}
                   </Button>
+                )}
+
+                {canHaveTeachBack && (
+                  <IconButton
+                    variant="ghost"
+                    label="Teach this topic back"
+                    onClick={() => setIsTeachBackModalOpen(true)}
+                    className="opacity-100 sm:opacity-0 text-foreground-subtle hover:text-foreground transition-opacity sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 shadow-none"
+                    title="Teach this topic back"
+                    data-testid={`teach-back-trigger-${message.id}`}
+                  >
+                    <Presentation aria-hidden="true" className="size-3.5 stroke-[1.75]" />
+                  </IconButton>
                 )}
 
                 {/* Response Rating: Thumbs Up */}
@@ -1208,6 +1233,19 @@ export function ChatMessage({
                 }, 60);
               });
             }}
+          />
+        )}
+
+        {/* Feynman Teach-Back Modal */}
+        {canHaveTeachBack && effectiveWorkspaceId && (
+          <TeachBackModal
+            isOpen={isTeachBackModalOpen}
+            onClose={() => setIsTeachBackModalOpen(false)}
+            workspaceId={effectiveWorkspaceId}
+            nodeId={message.id}
+            sourcePreview={message.content}
+            generationConfig={flashcardGenerationConfig}
+            canEdit={canEdit}
           />
         )}
       </div>

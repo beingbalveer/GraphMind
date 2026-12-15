@@ -19,7 +19,7 @@ MIGRATION_PATH = (
     Path(__file__).parents[1]
     / "alembic"
     / "versions"
-    / "20261215_0010_add_code_challenges.py"
+    / "20261215_0011_add_code_challenges.py"
 )
 
 OWNED_TABLES = ("code_challenges", "challenge_submissions")
@@ -72,13 +72,13 @@ async def _table_names(connection: AsyncConnection) -> set[str]:
 
 def test_migration_links_to_the_linear_head() -> None:
     migration = _migration()
-    assert migration.revision == "20261215_0010"
-    assert migration.down_revision == "20261016_0009"
+    assert migration.revision == "20261215_0011"
+    assert migration.down_revision == "20261215_0010"
 
     config = Config(str(Path(__file__).parents[3] / "alembic.ini"))
     script = ScriptDirectory.from_config(config)
     heads = script.get_heads()
-    assert heads == ["20261215_0010"]
+    assert heads == ["20261215_0011"]
 
 
 @pytest.mark.asyncio
