@@ -23,6 +23,7 @@ from routers import (
     chat,
     curator,
     curriculum,
+    debate,
     files,
     flashcards,
     mastery,
@@ -32,6 +33,7 @@ from routers import (
     roadmap_jobs,
     teach_back,
     users,
+    weekly_report,
     workspaces,
 )
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -196,7 +198,9 @@ app.include_router(roadmap_jobs.router, prefix="/api/v1")
 app.include_router(curriculum.router, prefix="/api/v1")
 app.include_router(mastery.router, prefix="/api/v1")
 app.include_router(curator.router, prefix="/api/v1")
+app.include_router(weekly_report.router, prefix="/api/v1")
 app.include_router(flashcards.router, prefix="/api/v1")
+app.include_router(debate.router, prefix="/api/v1")
 app.include_router(teach_back.router, prefix="/api/v1")
 app.include_router(files.router)
 app.include_router(public_snapshots.router, prefix="/api/v1")

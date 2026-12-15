@@ -1,4 +1,5 @@
 from models.canvas import CanvasLayoutModel
+from models.debate import DebateSessionModel, DebateTurnModel
 from models.flashcard import FlashcardModel
 from models.public_snapshot import (
     PublicSnapshot,
@@ -28,6 +29,10 @@ from models.roadmap import (
 from models.roadmap_job import RoadmapJob, RoadmapJobEvent, RoadmapJobReference, RoadmapToolReceipt
 from models.teach_back import TeachBackEvaluationModel, TeachBackSessionModel
 from models.user import User, UserPreferences, WorkspaceMember
+from models.weekly_report import (
+    WeeklyKnowledgeReportItemModel,
+    WeeklyKnowledgeReportModel,
+)
 from models.workspace import (
     ConceptModel,
     EdgeModel,
@@ -79,4 +84,8 @@ __all__ = [
     "FlashcardModel",
     "TeachBackSessionModel",
     "TeachBackEvaluationModel",
+    "DebateSessionModel",
+    "DebateTurnModel",
+    "WeeklyKnowledgeReportModel",
+    "WeeklyKnowledgeReportItemModel",
 ]
