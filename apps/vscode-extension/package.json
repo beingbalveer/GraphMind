@@ -1,0 +1,82 @@
+{
+  "name": "@graphmind/vscode-extension",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Explain selected code or text in GraphMind from VS Code",
+  "main": "./dist/extension.js",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "activationEvents": [
+    "onCommand:graphmind.explainSelection",
+    "onCommand:graphmind.setApiToken",
+    "onCommand:graphmind.clearApiToken"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "graphmind.explainSelection",
+        "title": "GraphMind: Explain in GraphMind",
+        "category": "GraphMind"
+      },
+      {
+        "command": "graphmind.setApiToken",
+        "title": "GraphMind: Set API Token",
+        "category": "GraphMind"
+      },
+      {
+        "command": "graphmind.clearApiToken",
+        "title": "GraphMind: Clear API Token",
+        "category": "GraphMind"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "graphmind.explainSelection",
+          "when": "editorHasSelection",
+          "group": "navigation@100"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "graphmind.explainSelection",
+          "when": "editorHasSelection"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "GraphMind",
+      "properties": {
+        "graphmind.apiBaseUrl": {
+          "type": "string",
+          "default": "http://localhost:8300",
+          "description": "GraphMind API origin (without /api/v1)."
+        },
+        "graphmind.webBaseUrl": {
+          "type": "string",
+          "default": "http://localhost:3300",
+          "description": "GraphMind web app origin used for Open in GraphMind links."
+        },
+        "graphmind.workspaceId": {
+          "type": "string",
+          "default": "",
+          "description": "Target workspace ID. Leave empty to use the first available workspace."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint . --ext .ts,.mjs --max-warnings=0",
+    "test": "vitest run",
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json"
+  },
+  "devDependencies": {
+    "@typescript-eslint/eslint-plugin": "^8.67.0",
+    "@typescript-eslint/parser": "^8.67.0",
+    "eslint": "^8.57.1",
+    "typescript": "^5.7.3",
+    "vitest": "^2.1.9"
+  }
+}
