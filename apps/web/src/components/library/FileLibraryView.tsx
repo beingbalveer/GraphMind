@@ -16,6 +16,7 @@ import {
   AlertCircle,
   ArrowLeft,
   X,
+  FilePlus,
 } from "lucide-react";
 import { FileAttachment } from "@graphmind/shared";
 import {
@@ -36,6 +37,7 @@ import { Modal, ModalHeader, ModalBody } from "@/components/ui/modal";
 import { CodeViewerModal } from "../chat/CodeViewerModal";
 import { PdfViewerModal } from "../chat/PdfViewerModal";
 import { TableViewerModal } from "../chat/TableViewerModal";
+import { ImportSourceModal } from "../workspace/ImportSourceModal";
 
 export interface FileLibraryViewProps {
   workspaceId: string;
@@ -43,6 +45,8 @@ export interface FileLibraryViewProps {
   focusFileId?: string;
   onBack?: () => void;
   onSelectFile?: (file: FileAttachment) => void;
+  /** Refresh the workspace graph/chats after an imported source creates nodes. */
+  onGraphChanged?: () => void | Promise<void>;
 }
 
 export function FileLibraryView({
@@ -50,6 +54,7 @@ export function FileLibraryView({
   focusFileId,
   onBack,
   onSelectFile,
+  onGraphChanged,
 }: FileLibraryViewProps) {
   const [files, setFiles] = useState<FileAttachment[]>([]);
   const [totalFilesCount, setTotalFilesCount] = useState<number>(0);
@@ -63,6 +68,7 @@ export function FileLibraryView({
   const [viewingTabularFile, setViewingTabularFile] = useState<FileAttachment | null>(null);
   const [fileToDelete, setFileToDelete] = useState<FileAttachment | null>(null);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
+  const [isImportOpen, setIsImportOpen] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const focusedCardRef = useRef<HTMLDivElement | null>(null);
@@ -243,6 +249,17 @@ export function FileLibraryView({
             className="hidden"
             onChange={handleFileInputChange}
           />
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setIsImportOpen(true)}
+            disabled={isUploading}
+            className="cursor-pointer shrink-0"
+          >
+            <FilePlus className="size-3.5 mr-1.5" />
+            <span>Import source</span>
+          </Button>
           <Button
             type="button"
             variant="default"
@@ -463,6 +480,16 @@ export function FileLibraryView({
           </div>
         )}
       </div>
+
+      <ImportSourceModal
+        isOpen={isImportOpen}
+        workspaceId={workspaceId}
+        onClose={() => setIsImportOpen(false)}
+        onImported={async () => {
+          await loadFiles();
+          await onGraphChanged?.();
+        }}
+      />
 
       {/* Confirmation Dialog for File Deletion */}
       <ConfirmDialog
