@@ -871,4 +871,45 @@ describe("Unified roadmap workspace verification", () => {
       expect(screen.queryByText("Response save failed")).not.toBeInTheDocument(),
     );
   });
+
+  it("initializes Socratic mode from persisted root metadata and persists toggles", async () => {
+    const treeWithSocraticOff = {
+      id: "tree_socratic",
+      rootNodeId: "root_socratic",
+      activeNodeId: "root_socratic",
+      nodes: {
+        root_socratic: {
+          id: "root_socratic",
+          parentId: null,
+          childrenIds: [],
+          role: "user" as const,
+          content: "Explain indexes",
+          createdAt: "2026-12-15T00:00:00.000Z",
+          metadata: { socraticMode: false, title: "Indexes" },
+        },
+      },
+      createdAt: "2026-12-15T00:00:00.000Z",
+      updatedAt: "2026-12-15T00:00:00.000Z",
+    };
+    mockUseChatStream.mockReturnValue({
+      ...defaultChatStreamState,
+      tree: treeWithSocraticOff,
+    });
+
+    render(<ChatContainer initialWorkspaceId="ws_test" initialViewMode="chat" />);
+    const toggle = await screen.findByRole("button", { name: "Socratic mode" });
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() =>
+      expect(apiFetchMock).toHaveBeenCalledWith(
+        "/workspaces/ws_test/nodes/root_socratic",
+        expect.objectContaining({
+          method: "PATCH",
+          body: JSON.stringify({ metadata: { socraticMode: true } }),
+        }),
+      ),
+    );
+  });
 });

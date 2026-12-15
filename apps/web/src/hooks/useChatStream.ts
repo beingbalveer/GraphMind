@@ -51,6 +51,8 @@ export interface SendMessageOptions {
   enableRag?: boolean;
   ragFileIds?: string[];
   roadmapTopicIds?: string[];
+  socraticMode?: boolean;
+  tutorStyle?: string;
 }
 
 export type ChatResponseState = "pending" | "completed" | "interrupted" | "failed";
@@ -533,15 +535,20 @@ export function useChatStream() {
           }).tree;
       } else if (!currentTree) {
         // 1. Initial Root Prompt
+        const rootMetadata: Record<string, unknown> = {};
+        if (explicitOptions?.attachments) {
+          rootMetadata.attachments = explicitOptions.attachments;
+        }
+        if (typeof explicitOptions?.socraticMode === "boolean") {
+          rootMetadata.socraticMode = explicitOptions.socraticMode;
+        }
         currentTree = createConversationTree({
           role: "user",
           content: prompt.trim(),
           provider,
           model,
           attachments: explicitOptions?.attachments,
-          metadata: explicitOptions?.attachments
-            ? { attachments: explicitOptions.attachments }
-            : {},
+          metadata: rootMetadata,
         });
         userNodeId = currentTree.rootNodeId;
 
@@ -686,6 +693,8 @@ export function useChatStream() {
           enable_rag: explicitOptions?.enableRag,
           rag_file_ids: explicitOptions?.ragFileIds,
           roadmap_topic_ids: explicitOptions?.roadmapTopicIds,
+          socratic_mode: explicitOptions?.socraticMode,
+          tutor_style: explicitOptions?.tutorStyle,
         };
 
         const { body } = await fetchChatStream(payload, abortController.signal);

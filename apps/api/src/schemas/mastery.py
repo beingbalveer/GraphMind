@@ -5,6 +5,8 @@ from pydantic import Field
 from schemas.workspace import BaseSchema
 
 ConceptMasteryLevel = Literal["unexplored", "explored", "quizzed", "mastered", "stale"]
+HeatTemperature = Literal["cold", "cool", "warm", "hot"]
+ExplorationDepth = Literal["surface", "moderate", "deep", "mastered"]
 
 
 class ConceptBase(BaseSchema):
@@ -73,3 +75,65 @@ class WorkspaceMasterySummary(BaseSchema):
     top_mastered: List[ConceptResponse] = Field(default_factory=list)
     needing_review: List[ConceptResponse] = Field(default_factory=list)
     concepts: List[ConceptResponse] = Field(default_factory=list)
+
+
+class HeatmapThresholds(BaseSchema):
+    cold_max: float = Field(default=0.25, description="Scores below this are Cold")
+    cool_max: float = Field(default=0.50, description="Scores below this are Cool")
+    warm_max: float = Field(default=0.70, description="Scores below this are Warm; at/above is Hot")
+    surface_max_questions: int = Field(default=2, description="Surface depth: 1-2 questions")
+    moderate_min_questions: int = Field(default=3, description="Moderate depth: 3-5 questions")
+    deep_min_questions: int = Field(default=5, description="Deep depth: 5+ questions")
+    moderate_min_branches: int = Field(default=1, description="Moderate depth: 1-2 branches")
+    deep_min_branches: int = Field(default=3, description="Deep depth: 3+ branches")
+
+
+class HeatmapScaleBand(BaseSchema):
+    temperature: HeatTemperature
+    label: str
+    min_score: float = Field(..., ge=0.0, le=1.0)
+    max_score: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    description: str
+
+
+class HeatmapDepthLevel(BaseSchema):
+    depth: ExplorationDepth
+    label: str
+    description: str
+
+
+class HeatmapLegend(BaseSchema):
+    scale: List[HeatmapScaleBand] = Field(default_factory=list)
+    depth_levels: List[HeatmapDepthLevel] = Field(default_factory=list)
+    thresholds: HeatmapThresholds = Field(default_factory=HeatmapThresholds)
+
+
+class NodeHeatmapEntry(BaseSchema):
+    node_id: str
+    temperature: HeatTemperature
+    heat_score: float = Field(..., ge=0.0, le=1.0)
+    depth: ExplorationDepth
+    questions_asked: int = Field(default=0, ge=0)
+    branch_count: int = Field(default=0, ge=0)
+    concept_ids: List[str] = Field(default_factory=list)
+    concept_names: List[str] = Field(default_factory=list)
+    mastery_level: Optional[str] = Field(
+        default=None,
+        description="Highest effective mastery level across linked concepts, if any",
+    )
+    confidence_score: float = Field(default=0.0, ge=0.0, le=1.0)
+    quiz_completed: bool = False
+    quiz_accuracy: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    spaced_repetition_present: bool = False
+    spaced_repetition_passed: bool = False
+    last_interaction_at: Optional[datetime] = None
+    depth_signals: List[str] = Field(default_factory=list)
+    heat_rationale: str = ""
+
+
+class WorkspaceMasteryHeatmap(BaseSchema):
+    workspace_id: str
+    generated_at: datetime
+    staleness_days: int = 14
+    nodes: Dict[str, NodeHeatmapEntry] = Field(default_factory=dict)
+    legend: HeatmapLegend = Field(default_factory=HeatmapLegend)
