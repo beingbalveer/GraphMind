@@ -11,6 +11,7 @@ import {
   FolderOpen,
   MessageSquare,
   Map,
+  Smartphone,
 } from "lucide-react";
 import { ChatItem } from "@/lib/workspaceApi";
 import { Button } from "@/components/ui/button";
@@ -41,6 +42,8 @@ interface ChatSidebarProps {
   onOpenFileLibrary?: () => void;
   onOpenRoadmap?: () => void;
   isRoadmapActive?: boolean;
+  onOpenMobileReview?: () => void;
+  isMobileReviewActive?: boolean;
 }
 
 const DEFAULT_WIDTH = 300;
@@ -63,6 +66,8 @@ export function ChatSidebar({
   onOpenRoadmap,
   isLibraryActive = false,
   isRoadmapActive = false,
+  onOpenMobileReview,
+  isMobileReviewActive = false,
 }: ChatSidebarProps) {
   const [deletingChatId, setDeletingChatId] = useState<string | null>(null);
   const [renamingChatId, setRenamingChatId] = useState<string | null>(null);
@@ -302,6 +307,19 @@ export function ChatSidebar({
               aria-label="Learning Roadmap"
             >
               Learning Roadmap
+            </NavigationItem>
+          )}
+
+          {onOpenMobileReview && (
+            <NavigationItem
+              onClick={onOpenMobileReview}
+              icon={<Smartphone />}
+              collapsed={!isOpen}
+              active={isMobileReviewActive}
+              title="Mobile Review"
+              aria-label="Mobile Review"
+            >
+              Mobile Review
             </NavigationItem>
           )}
         </div>

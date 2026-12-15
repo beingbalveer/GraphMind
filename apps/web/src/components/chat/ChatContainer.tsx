@@ -69,6 +69,7 @@ import { WorkspaceShell } from "../layout/WorkspaceShell";
 import {
   buildWorkspaceUrl,
   buildLibraryUrl,
+  buildMobileReviewUrl,
   buildChatUrl,
   buildCanvasUrl,
   buildSettingsUrl,
@@ -2204,6 +2205,11 @@ export function ChatContainer({
             onOpenFileLibrary={() => {
               if (currentWorkspace) {
                 router.push(buildLibraryUrl(currentWorkspace.id));
+              }
+            }}
+            onOpenMobileReview={() => {
+              if (currentWorkspace) {
+                router.push(buildMobileReviewUrl(currentWorkspace.id));
               }
             }}
           />
