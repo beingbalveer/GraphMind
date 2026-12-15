@@ -578,6 +578,11 @@ export function BranchChatPane({
           <input
             ref={inputRef}
             type="text"
+            aria-label={
+              isDraftingNewTab
+                ? "Ask a new sub-branch question"
+                : "Ask follow-up in this tab"
+            }
             value={inputPrompt}
             onChange={(e) => setInputPrompt(e.target.value)}
             placeholder={
