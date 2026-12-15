@@ -1,6 +1,10 @@
 # Prerequisite Gates & Concept Prerequisite Validator — 2026-12-15
 
 Branch: `agent/coder/bd-118` (targets `stage`). Issue: BD-118.
+Before handoff, `origin/stage` advanced to `3c4215a` (BD-109 teach-back
+migration `20261215_0010`); it was merged into this branch and the
+self-assessment migration was re-chained as `20261215_0011` so there is one
+linear Alembic head.
 
 ## What changed
 
@@ -77,6 +81,10 @@ Branch: `agent/coder/bd-118` (targets `stage`). Issue: BD-118.
 - `apps/web/src/components/chat/__tests__/prerequisite-validator.test.tsx` — 3
   web tests for non-blocking chat guidance, selected-topic context, working
   prerequisite action, silent failure degradation, and clearing guidance.
+- `apps/api/tests/test_teach_back_migration.py` — updated the existing linear
+  alembic-head assertion from `20261215_0010` to the new single head
+  `20261215_0011` after merging the `stage` teach-back migration and re-chaining
+  the self-assessment migration after it.
 
 No shared status docs (`docs/ROADMAP.md`, `docs/PRD.md`,
 `docs/integration/HANDOFF.md`, `docs/integration/LEARNING_STUDIO_BACKLOG.md`)
@@ -107,15 +115,16 @@ were edited. No live provider/search calls or external deployment were used.
 Database/migration (isolated test DBs; no live data):
 
 ```bash
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_codex_roadmap_test" \
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd118_roadmap_test" \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m alembic heads
-# 20261215_0010 (head)  — single linear head
+# 20261215_0011 (head)  — single linear head
 ```
 
 Migration create/downgrade/re-upgrade was exercised on a fresh isolated
-`graphmind_bd118_migration_test` database seeded to the previous revision:
-`alembic upgrade head` created `topic_self_assessments`,
-`alembic downgrade -1` dropped it, and re-upgrade returned to `20261215_0010`.
+`graphmind_bd118_migration_test` database seeded to `20261016_0009`:
+`alembic upgrade head` applied `20261215_0010` (teach-back) then
+`20261215_0011` creating `topic_self_assessments`; `alembic downgrade -1`
+dropped only `topic_self_assessments`; re-upgrade returned to `20261215_0011`.
 
 Backend targeted tests:
 
@@ -141,6 +150,25 @@ Full roadmap suite on a fresh isolated `graphmind_bd118_roadmap_test` database
 ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd118_roadmap_test" \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest apps/api/tests/roadmap -q
 # 486 passed
+```
+
+After merging `origin/stage`, post-merge checks were re-run:
+
+```bash
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd118_roadmap_test" \
+  /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest \
+  apps/api/tests/roadmap/test_prerequisites.py apps/api/tests/roadmap/test_progress.py \
+  apps/api/tests/roadmap/test_checks.py apps/api/tests/roadmap/test_curriculum_api.py \
+  apps/api/tests/roadmap/test_tutor.py -q
+# 46 passed
+```
+
+```bash
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd118_roadmap_test" \
+  /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest \
+  apps/api/tests/roadmap/test_prerequisites.py apps/api/tests/test_teach_back_migration.py \
+  apps/api/tests/test_teach_back.py -q
+# 21 passed
 ```
 
 Lint / type checks:
@@ -192,7 +220,10 @@ pnpm --filter @graphmind/web exec vitest run --maxWorkers=1 --minWorkers=1 --ret
 ```
 
 After the final archived-topic guard tweak, the six-file targeted command above
-was re-run and passed (49 tests passed).
+was re-run and passed (49 tests passed). After merging `origin/stage`, the
+roadmap/chat target command plus the newly merged teach-back and canvas test
+files was run serially and passed (8 files, 66 tests passed), and
+`pnpm --filter @graphmind/web typecheck` passed again.
 
 ## Limitations
 
