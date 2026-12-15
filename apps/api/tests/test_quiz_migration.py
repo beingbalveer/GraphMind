@@ -14,7 +14,7 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncTransaction
 
 MIGRATION_PATH = (
-    Path(__file__).parents[1] / "alembic" / "versions" / "20261215_0012_add_quiz_sessions.py"
+    Path(__file__).parents[1] / "alembic" / "versions" / "20261215_0014_add_quiz_sessions.py"
 )
 
 
@@ -65,8 +65,8 @@ async def _table_names(connection: AsyncConnection) -> set[str]:
 
 async def test_quiz_migration_is_linear_after_previous_head() -> None:
     migration = _migration()
-    assert migration.revision == "20261215_0012"
-    assert migration.down_revision == "20261016_0009"
+    assert migration.revision == "20261215_0014"
+    assert migration.down_revision == "20261215_0013"
 
 
 @pytest.mark.asyncio

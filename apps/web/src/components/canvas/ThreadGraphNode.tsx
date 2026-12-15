@@ -2,7 +2,7 @@
 
 import React, { memo, useState } from "react";
 import { Handle, Position, type NodeProps, type Node } from "@xyflow/react";
-import { MoreHorizontal, Presentation, Trash2 } from "lucide-react";
+import { Globe, MoreHorizontal, Presentation, Trash2 } from "lucide-react";
 import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,7 @@ import { CanvasCard } from "./CanvasCard";
 import { isChallengeNode } from "@/lib/canvas/conversationProjection";
 import type { CanvasItem } from "@/lib/canvas/types";
 import type { ConversationThread } from "@/lib/threadUtils";
-import type { ConceptMasteryLevel } from "@graphmind/shared";
+import type { ConceptMasteryLevel, NodeHeatmapEntry } from "@graphmind/shared";
 
 // Retain old projection type exports while its compatibility facade is available.
 export type ZoomMode = "orb" | "capsule" | "detailed";
@@ -20,23 +20,28 @@ export interface ThreadNodeData extends Record<string, unknown> {
   thread: ConversationThread; zoomMode?: ZoomMode;
   onSelectThread?: (threadId: string) => void; onDeleteThread?: (threadId: string) => void;
   onTeachBackThread?: (nodeId: string) => void;
-  masteryInfo?: ThreadMasteryInfo; isHeatmapMode?: boolean;
+  masteryInfo?: ThreadMasteryInfo; isHeatmapMode?: boolean; heat?: NodeHeatmapEntry;
 }
 
-export function ConversationCanvasCard({ item, selected, streaming, onSelect, onDelete, onTeachBack, mastery }: {
+export function ConversationCanvasCard({ item, selected, streaming, onSelect, onDelete, onTeachBack, onEnrich, mastery, heat }: {
   item: CanvasItem; selected: boolean; streaming: boolean;
   onSelect: (id: string) => void; onDelete?: (id: string) => void;
-  onTeachBack?: (nodeId: string) => void; mastery?: ThreadMasteryInfo;
+  onTeachBack?: (nodeId: string) => void;
+  onEnrich?: (id: string) => void; mastery?: ThreadMasteryInfo;
+  heat?: NodeHeatmapEntry;
 }) {
   const [confirm, setConfirm] = useState(false);
   const hasDelete = Boolean(onDelete && item.lane === "side");
   const menuItems = [
     ...(onTeachBack ? [{ label: "Teach it back", icon: <Presentation className="size-3.5" />, onClick: () => onTeachBack(item.selectionId) }] : []),
+    ...(onEnrich
+      ? [{ label: "Enrich this node", icon: <Globe className="size-3.5" />, onClick: () => onEnrich(item.selectionId) }]
+      : []),
     ...(hasDelete ? [{ label: "Delete branch", icon: <Trash2 className="size-3.5" />, variant: "destructive" as const, onClick: () => setConfirm(true) }] : []),
   ];
   // Portalled confirmation events still bubble through the React node tree.
   return <div className="relative" onClick={event => event.stopPropagation()}>
-    <CanvasCard item={item} selected={selected} streaming={streaming} onSelect={onSelect} />
+    <CanvasCard item={item} selected={selected} streaming={streaming} onSelect={onSelect} heat={heat} />
     {menuItems.length > 0 && <div className="nodrag absolute right-1 top-1" onClick={event => event.stopPropagation()}>
       <DropdownMenu trigger={<Button variant="ghost" size="iconSm" aria-label={`Actions for ${item.title}`}><MoreHorizontal /></Button>}
         items={menuItems} />
@@ -77,7 +82,8 @@ export const ThreadGraphNode = memo(function ThreadGraphNode({ data, targetPosit
     <ConversationCanvasCard item={item} selected={thread.isActive} streaming={Boolean(thread.isStreaming)}
       onSelect={id => data.onSelectThread?.(id)} onDelete={data.onDeleteThread}
       onTeachBack={data.onTeachBackThread}
-      mastery={data.isHeatmapMode ? data.masteryInfo : undefined} />
+      mastery={data.isHeatmapMode ? data.masteryInfo : undefined}
+      heat={data.heat} />
     <Handle type="source" position={sourcePosition} className="!size-1 !bg-canvas-connector" />
   </div>;
 });
