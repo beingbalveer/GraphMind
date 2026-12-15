@@ -18,6 +18,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from middleware import RequestTracingMiddleware
 from pydantic import BaseModel
 from routers import (
+    annotations,
     auth,
     canvas,
     chat,
@@ -28,6 +29,7 @@ from routers import (
     mastery,
     public_catalog,
     public_snapshots,
+    reexplain,
     roadmap,
     roadmap_jobs,
     users,
@@ -196,6 +198,8 @@ app.include_router(curriculum.router, prefix="/api/v1")
 app.include_router(mastery.router, prefix="/api/v1")
 app.include_router(curator.router, prefix="/api/v1")
 app.include_router(flashcards.router, prefix="/api/v1")
+app.include_router(annotations.router, prefix="/api/v1")
+app.include_router(reexplain.router, prefix="/api/v1")
 app.include_router(files.router)
 app.include_router(public_snapshots.router, prefix="/api/v1")
 app.include_router(public_catalog.router, prefix="/api/v1")

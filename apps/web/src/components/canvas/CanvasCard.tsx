@@ -1,7 +1,9 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { AnnotationIndicator } from "@/components/annotations/AnnotationIndicator";
 import { cn } from "@/lib/utils";
+import type { NodeAnnotation } from "@/lib/annotationApi";
 import { Check, ChevronDown, ChevronRight } from "lucide-react";
 import type { CanvasItem } from "@/lib/canvas/types";
 
@@ -13,6 +15,7 @@ interface CanvasCardProps {
   compact?: boolean;
   expanded?: boolean;
   completed?: boolean;
+  annotations?: NodeAnnotation[];
 }
 
 /** One accessible selection surface shared by conversation and curriculum nodes. */
@@ -24,6 +27,7 @@ export function CanvasCard({
   compact = false,
   expanded,
   completed,
+  annotations,
 }: CanvasCardProps) {
   return (
     <Button
@@ -55,6 +59,9 @@ export function CanvasCard({
         >
           {item.title}
         </span>
+        {annotations && annotations.length > 0 && (
+          <AnnotationIndicator annotations={annotations} className="shrink-0" />
+        )}
         {completed && (
           <Check aria-hidden className="size-3 shrink-0 text-success" />
         )}

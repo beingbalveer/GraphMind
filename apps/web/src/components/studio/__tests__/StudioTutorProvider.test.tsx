@@ -73,6 +73,7 @@ const baseState = {
   deleteBranch: vi.fn(),
   updateNodeMetadata: vi.fn(),
   loadTree: vi.fn(),
+  insertPersistedNode: vi.fn(),
 };
 
 /**

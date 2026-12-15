@@ -21,9 +21,21 @@ import {
   BookOpen,
   ExternalLink,
   MapPlus,
+  RefreshCw,
+  Loader2,
+  StickyNote,
 } from "lucide-react";
 import { FlashcardModal } from "@/components/flashcards/FlashcardModal";
 import type { FlashcardGenerationConfig } from "@/lib/flashcardApi";
+import { AnnotationIndicator } from "@/components/annotations/AnnotationIndicator";
+import { NodeAnnotations } from "@/components/annotations/NodeAnnotations";
+import {
+  REEXPLAIN_ANGLE_OPTIONS,
+  type CreateAnnotationInput,
+  type NodeAnnotation,
+  type ReexplainAngle,
+  type UpdateAnnotationInput,
+} from "@/lib/annotationApi";
 
 import {
   TreeNode,
@@ -35,6 +47,7 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
+import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import { InlineFeedback } from "@/components/ui/feedback";
 import { IconButton } from "@/components/ui/icon-button";
 import { Modal, ModalHeader, ModalBody } from "@/components/ui/modal";
@@ -75,6 +88,26 @@ interface ChatMessageProps {
   workspaceId?: string;
   flashcardGenerationConfig?: FlashcardGenerationConfig;
   canEdit?: boolean;
+  annotations?: NodeAnnotation[];
+  onCreateAnnotation?: (
+    nodeId: string,
+    input: CreateAnnotationInput
+  ) => Promise<void> | void;
+  onUpdateAnnotation?: (
+    nodeId: string,
+    annotationId: string,
+    input: UpdateAnnotationInput
+  ) => Promise<void> | void;
+  onDeleteAnnotation?: (
+    nodeId: string,
+    annotationId: string
+  ) => Promise<void> | void;
+  onReexplain?: (
+    nodeId: string,
+    angle: ReexplainAngle
+  ) => Promise<string | null | void> | string | null | void;
+  isReexplaining?: boolean;
+  reexplainError?: string | null;
 }
 
 
@@ -336,6 +369,13 @@ export function ChatMessage({
   workspaceId,
   flashcardGenerationConfig,
   canEdit = true,
+  annotations = [],
+  onCreateAnnotation,
+  onUpdateAnnotation,
+  onDeleteAnnotation,
+  onReexplain,
+  isReexplaining = false,
+  reexplainError = null,
 }: ChatMessageProps) {
 
   const isUser = message.role === "user";
@@ -343,7 +383,59 @@ export function ChatMessage({
   const [isEditing, setIsEditing] = useState(false);
   const [editContent, setEditContent] = useState(message.content);
   const [isFlashcardModalOpen, setIsFlashcardModalOpen] = useState(false);
+  const [isAnnotationsOpen, setIsAnnotationsOpen] = useState(false);
   const [lightboxImage, setLightboxImage] = useState<{ src: string; name: string } | null>(null);
+
+  const canToggleAnnotations = Boolean(
+    onCreateAnnotation ||
+      onUpdateAnnotation ||
+      onDeleteAnnotation ||
+      annotations.length > 0
+  );
+  const canReexplain =
+    !isUser &&
+    Boolean(onReexplain) &&
+    Boolean(message.content?.trim()) &&
+    !message.isStreaming &&
+    Boolean(message.parentId);
+
+  const annotationToggle = canToggleAnnotations ? (
+    <IconButton
+      variant="ghost"
+      label={isAnnotationsOpen ? "Hide annotations" : "Annotations"}
+      aria-expanded={isAnnotationsOpen}
+      onClick={() => setIsAnnotationsOpen((open) => !open)}
+      className="shadow-none text-foreground-subtle hover:text-foreground"
+      title="Annotations"
+    >
+      <StickyNote aria-hidden="true" className="size-3.5 stroke-[1.75]" />
+    </IconButton>
+  ) : null;
+
+  const annotationPanel = isAnnotationsOpen ? (
+    <NodeAnnotations
+      nodeId={message.id}
+      annotations={annotations}
+      onCreate={
+        onCreateAnnotation
+          ? (input) => onCreateAnnotation(message.id, input)
+          : undefined
+      }
+      onUpdate={
+        onUpdateAnnotation
+          ? (annotationId, input) =>
+              onUpdateAnnotation(message.id, annotationId, input)
+          : undefined
+      }
+      onDelete={
+        onDeleteAnnotation
+          ? (annotationId) => onDeleteAnnotation(message.id, annotationId)
+          : undefined
+      }
+      canEdit={canEdit}
+      className="w-full max-w-2xl"
+    />
+  ) : null;
 
   const effectiveWorkspaceId =
     workspaceId ||
@@ -735,6 +827,16 @@ export function ChatMessage({
           </Surface>
         </div>
 
+        {canToggleAnnotations && (
+          <div className="mx-auto mt-1.5 flex max-w-[var(--chat-content-max)] flex-col items-end gap-2">
+            <div className="flex items-center gap-1.5">
+              <AnnotationIndicator annotations={annotations} />
+              {annotationToggle}
+            </div>
+            {annotationPanel}
+          </div>
+        )}
+
         {/* In-Page Full Screen Image Lightbox */}
         {lightboxImage && (
           <div
@@ -949,6 +1051,40 @@ export function ChatMessage({
                   </IconButton>
                 )}
 
+                {canReexplain && (
+                  <DropdownMenu
+                    align="left"
+                    trigger={
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 px-2 text-xs text-foreground-muted"
+                        aria-label="Re-explain differently"
+                        title="Re-explain differently"
+                        disabled={isReexplaining}
+                        aria-busy={isReexplaining || undefined}
+                      >
+                        {isReexplaining ? (
+                          <Loader2
+                            aria-hidden="true"
+                            className="size-3.5 animate-spin"
+                          />
+                        ) : (
+                          <RefreshCw aria-hidden="true" className="size-3.5" />
+                        )}
+                        Re-explain differently
+                      </Button>
+                    }
+                    items={REEXPLAIN_ANGLE_OPTIONS.map((option) => ({
+                      label: option.label,
+                      disabled: isReexplaining,
+                      onClick: () => {
+                        void onReexplain?.(message.id, option.id);
+                      },
+                    }))}
+                  />
+                )}
+
                 {/* Response Rating: Thumbs Up */}
                 {onRateResponse && !message.isStreaming && (
                   <IconButton
@@ -1042,6 +1178,25 @@ export function ChatMessage({
               </div>
             ) : null}
           </div>
+
+          {reexplainError ? (
+            <InlineFeedback
+              tone="destructive"
+              title="Could not re-explain this answer"
+            >
+              {reexplainError}
+            </InlineFeedback>
+          ) : null}
+
+          {canToggleAnnotations ? (
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center gap-1.5">
+                <AnnotationIndicator annotations={annotations} />
+                {annotationToggle}
+              </div>
+              {annotationPanel}
+            </div>
+          ) : null}
         </div>
 
         {/* Full-Screen PDF Viewer for Grounded RAG Citation */}

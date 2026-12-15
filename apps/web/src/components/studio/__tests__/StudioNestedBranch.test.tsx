@@ -156,6 +156,7 @@ describe("Nested Branch UI & Canonical Navigation (LSI-016)", () => {
       deleteBranch: vi.fn(),
       updateNodeMetadata: vi.fn(),
       loadTree: mockLoadTree,
+      insertPersistedNode: vi.fn(),
     });
   });
 
@@ -236,6 +237,7 @@ describe("Nested Branch UI & Canonical Navigation (LSI-016)", () => {
       deleteBranch: vi.fn(),
       updateNodeMetadata: vi.fn(),
       loadTree: mockLoadTree,
+      insertPersistedNode: vi.fn(),
     });
 
     const onBranchChange = vi.fn();
@@ -294,6 +296,7 @@ describe("Nested Branch UI & Canonical Navigation (LSI-016)", () => {
       deleteBranch: vi.fn(),
       updateNodeMetadata: vi.fn(),
       loadTree: mockLoadTree,
+      insertPersistedNode: vi.fn(),
     });
 
     render(
@@ -358,6 +361,7 @@ describe("Nested Branch UI & Canonical Navigation (LSI-016)", () => {
       deleteBranch: vi.fn(),
       updateNodeMetadata: vi.fn(),
       loadTree: mockLoadTree,
+      insertPersistedNode: vi.fn(),
     });
 
     const onBranchChange = vi.fn();

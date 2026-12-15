@@ -7,6 +7,8 @@ import { projectConversation, filterConversationByTime } from "@/lib/canvas/conv
 import { canvasTopologyKey, layoutSpine } from "@/lib/canvas/spineLayout";
 import { reconcilePositions } from "@/lib/canvas/layoutState";
 import { getWorkspaceMastery, getWorkspaceTimeline } from "@/lib/workspaceApi";
+import type { NodeAnnotation } from "@/lib/annotationApi";
+import { collectAnnotationsForNodeIds } from "@/components/annotations/AnnotationIndicator";
 import type { CanvasItem } from "@/lib/canvas/types";
 import { CanvasSurface } from "./CanvasSurface";
 import { ConversationCanvasCard, type ThreadMasteryInfo } from "./ThreadGraphNode";
@@ -30,10 +32,11 @@ export interface GraphCanvasProps {
   onCenterActiveRef?: React.MutableRefObject<(() => void) | null>;
   onAutoLayoutRef?: React.MutableRefObject<(() => void) | null>;
   onPaneClick?: () => void; isSidePeekOpen?: boolean;
+  annotationsByNode?: Record<string, NodeAnnotation[]>;
 }
 
 export function GraphCanvas({ tree, workspaceId, chatId, isStreaming = false, loading = false, onSelectNode, onDeleteBranch,
-  onFitViewRef, onCenterActiveRef, onAutoLayoutRef, onPaneClick, isSidePeekOpen = false }: GraphCanvasProps) {
+  onFitViewRef, onCenterActiveRef, onAutoLayoutRef, onPaneClick, isSidePeekOpen = false, annotationsByNode }: GraphCanvasProps) {
   const [showMinimap, setShowMinimap] = useState(false);
   const [showMastery, setShowMastery] = useState(false);
   const [showSignals, setShowSignals] = useState(false);
@@ -107,10 +110,11 @@ export function GraphCanvas({ tree, workspaceId, chatId, isStreaming = false, lo
       level: concepts[0].masteryLevel, score: concepts.reduce((sum, concept) => sum + concept.confidenceScore, 0) / concepts.length,
       primaryConcept: concepts[0].name, totalConcepts: concepts.length,
     } : undefined;
+    const itemAnnotations = collectAnnotationsForNodeIds(annotationsByNode, item.itemIds);
     return <ConversationCanvasCard item={item} selected={activeItems.has(item.id)}
       streaming={isStreaming && item.itemIds.includes(tree?.activeNodeId ?? "")} onSelect={onSelectNode}
-      onDelete={replay ? undefined : onDeleteBranch} mastery={evidence} />;
-  }, [showMastery, mastery, activeItems, isStreaming, tree?.activeNodeId, onSelectNode, onDeleteBranch, replay]);
+      onDelete={replay ? undefined : onDeleteBranch} mastery={evidence} annotations={itemAnnotations} />;
+  }, [showMastery, mastery, activeItems, isStreaming, tree?.activeNodeId, onSelectNode, onDeleteBranch, replay, annotationsByNode]);
   if (loading && !graphReady)
     return (
       <div

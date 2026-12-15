@@ -8,6 +8,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { CanvasCard } from "./CanvasCard";
+import type { NodeAnnotation } from "@/lib/annotationApi";
 import type { CanvasItem } from "@/lib/canvas/types";
 import type { ConversationThread } from "@/lib/threadUtils";
 import type { ConceptMasteryLevel } from "@graphmind/shared";
@@ -21,14 +22,15 @@ export interface ThreadNodeData extends Record<string, unknown> {
   masteryInfo?: ThreadMasteryInfo; isHeatmapMode?: boolean;
 }
 
-export function ConversationCanvasCard({ item, selected, streaming, onSelect, onDelete, mastery }: {
+export function ConversationCanvasCard({ item, selected, streaming, onSelect, onDelete, mastery, annotations }: {
   item: CanvasItem; selected: boolean; streaming: boolean;
   onSelect: (id: string) => void; onDelete?: (id: string) => void; mastery?: ThreadMasteryInfo;
+  annotations?: NodeAnnotation[];
 }) {
   const [confirm, setConfirm] = useState(false);
   // Portalled confirmation events still bubble through the React node tree.
   return <div className="relative" onClick={event => event.stopPropagation()}>
-    <CanvasCard item={item} selected={selected} streaming={streaming} onSelect={onSelect} />
+    <CanvasCard item={item} selected={selected} streaming={streaming} onSelect={onSelect} annotations={annotations} />
     {onDelete && item.lane === "side" && <div className="nodrag absolute right-1 top-1" onClick={event => event.stopPropagation()}>
       <DropdownMenu trigger={<Button variant="ghost" size="iconSm" aria-label={`Actions for ${item.title}`}><MoreHorizontal /></Button>}
         items={[{ label: "Delete branch", icon: <Trash2 className="size-3.5" />, variant: "destructive", onClick: () => setConfirm(true) }]} />

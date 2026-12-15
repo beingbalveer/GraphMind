@@ -54,6 +54,12 @@ import {
   useChatStream,
 } from "@/hooks/useChatStream";
 import { useModelConfig } from "@/hooks/useModelConfig";
+import { useNodeAnnotations } from "@/hooks/useNodeAnnotations";
+import { ApiError } from "@/lib/apiClient";
+import {
+  reexplainNode,
+  type ReexplainAngle,
+} from "@/lib/annotationApi";
 import { usePreferences } from "@/context/PreferencesContext";
 import { useScrollAnchor } from "@/hooks/useScrollAnchor";
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
@@ -137,6 +143,7 @@ export function ChatContainer({
     deleteBranch,
     updateNodeMetadata,
     loadTree,
+    insertPersistedNode,
   } = useChatStream();
 
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
@@ -185,6 +192,22 @@ export function ChatContainer({
   // Two-Tier State: Workspaces (Outer Vault) and Chats (Inner Trees)
   const [currentWorkspace, setCurrentWorkspace] =
     useState<WorkspaceItem | null>(null);
+  const {
+    annotationsByNode,
+    error: annotationsError,
+    clearError: clearAnnotationsError,
+    createAnnotation,
+    updateAnnotation,
+    deleteAnnotation,
+  } = useNodeAnnotations(currentWorkspace?.id);
+  const [reexplainState, setReexplainState] = useState<{
+    nodeId: string;
+    angle: ReexplainAngle;
+  } | null>(null);
+  const [reexplainError, setReexplainError] = useState<{
+    nodeId: string;
+    message: string;
+  } | null>(null);
   const [chats, setChats] = useState<ChatItem[]>([]);
   const [activeChatId, setActiveChatId] = useState<string | null>(
     initialChatId || null,
@@ -1810,6 +1833,73 @@ export function ChatContainer({
     [handleSendBranchStream],
   );
 
+  const handleReexplain = useCallback(
+    async (
+      sourceNodeId: string,
+      angle: ReexplainAngle
+    ): Promise<string | null> => {
+      if (!currentWorkspace || isStreaming) return null;
+      const workspaceId = currentWorkspace.id;
+      setReexplainState({ nodeId: sourceNodeId, angle });
+      setReexplainError(null);
+      try {
+        const result = await reexplainNode(workspaceId, sourceNodeId, {
+          angle,
+          provider: llmConfig.provider,
+          model: llmConfig.model,
+          apiKey: getEffectiveApiKey(llmConfig.provider),
+          baseUrl: getEffectiveBaseUrl(llmConfig.provider),
+        });
+        persistedNodeIdsRef.current.add(result.node.id);
+        insertPersistedNode({
+          id: result.node.id,
+          parentId:
+            result.node.parentId ??
+            tree?.nodes[sourceNodeId]?.parentId ??
+            "",
+          role: result.node.role,
+          content: result.node.content,
+          highlightedContext: result.node.highlightedContext ?? null,
+          provider: result.node.provider ?? llmConfig.provider,
+          model: result.node.model ?? llmConfig.model,
+          metadata: result.node.metadata ?? {},
+          createdAt: result.node.createdAt,
+        });
+        if (currentWorkspaceIdRef.current === workspaceId) {
+          void refreshChats(workspaceId);
+        }
+        return result.node.id;
+      } catch (err) {
+        let message =
+          err instanceof Error
+            ? err.message
+            : "Could not re-explain this answer. Please try again.";
+        if (err instanceof ApiError && err.code === "MODEL_NOT_CONFIGURED") {
+          message =
+            "No model is configured for re-explaining. Add a provider key in Settings or choose the mock provider, then retry.";
+        }
+        if (currentWorkspaceIdRef.current === workspaceId) {
+          setReexplainError({ nodeId: sourceNodeId, message });
+        }
+        return null;
+      } finally {
+        setReexplainState((current) =>
+          current && current.nodeId === sourceNodeId ? null : current
+        );
+      }
+    },
+    [
+      currentWorkspace,
+      isStreaming,
+      llmConfig,
+      getEffectiveApiKey,
+      getEffectiveBaseUrl,
+      insertPersistedNode,
+      refreshChats,
+      tree,
+    ]
+  );
+
   const startInitialLesson = useCallback(async () => {
     if (
       !currentWorkspace ||
@@ -2413,6 +2503,7 @@ export function ChatContainer({
               onAutoLayoutRef={autoLayoutRef}
               onPaneClick={handleCloseSidePeek}
               isSidePeekOpen={isSidePeekOpen}
+              annotationsByNode={annotationsByNode}
             />
           </div>
         ) : (
@@ -2566,11 +2657,42 @@ export function ChatContainer({
                               handleOpenSidePeek(leafId, excerpt)
                             }
                             onRateResponse={handleRateResponse}
+                            annotations={annotationsByNode[node.id] ?? []}
+                            onCreateAnnotation={createAnnotation}
+                            onUpdateAnnotation={updateAnnotation}
+                            onDeleteAnnotation={deleteAnnotation}
+                            onReexplain={handleReexplain}
+                            isReexplaining={reexplainState?.nodeId === node.id}
+                            reexplainError={
+                              reexplainError?.nodeId === node.id
+                                ? reexplainError.message
+                                : null
+                            }
                           />
                         );
                       });
                     })()}
                     <div ref={bottomRef} />
+                  </div>
+                )}
+
+                {annotationsError && (
+                  <div className="pb-4 pt-1">
+                    <InlineFeedback
+                      tone="warning"
+                      title="Annotations unavailable"
+                      action={
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={clearAnnotationsError}
+                        >
+                          Dismiss
+                        </Button>
+                      }
+                    >
+                      {annotationsError}
+                    </InlineFeedback>
                   </div>
                 )}
 
@@ -2641,6 +2763,13 @@ export function ChatContainer({
           tree={tree}
           workspaceId={currentWorkspace?.id}
           flashcardGenerationConfig={flashcardGenerationConfig}
+          annotationsByNode={annotationsByNode}
+          onCreateAnnotation={createAnnotation}
+          onUpdateAnnotation={updateAnnotation}
+          onDeleteAnnotation={deleteAnnotation}
+          onReexplain={handleReexplain}
+          reexplainState={reexplainState}
+          reexplainError={reexplainError}
           historyStack={sidePeekStack}
           historyIndex={sidePeekIndex}
           isStreaming={isStreaming}

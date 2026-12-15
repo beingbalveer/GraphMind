@@ -1,3 +1,4 @@
+from models.annotation import NodeAnnotationModel
 from models.canvas import CanvasLayoutModel
 from models.flashcard import FlashcardModel
 from models.public_snapshot import (
@@ -76,4 +77,5 @@ __all__ = [
     "ConceptModel",
     "node_concepts",
     "FlashcardModel",
+    "NodeAnnotationModel",
 ]

@@ -23,6 +23,7 @@ const defaultChatStreamState = {
   clearMessages: vi.fn(),
   deleteBranch: vi.fn(),
   updateNodeMetadata: vi.fn(),
+  insertPersistedNode: vi.fn(),
   loadTree: vi.fn((tree: unknown) => {
     streamTreeForTest = tree;
   }),

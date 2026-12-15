@@ -33,6 +33,44 @@ it("keeps a long title accessible and selects the real message using Enter", asy
   expect(onSelect).toHaveBeenCalledWith("a");
 });
 
+it("shows annotation indicators on conversation canvas cards", () => {
+  const item: CanvasItem = {
+    id: "segment:a",
+    kind: "conversation",
+    title: "Conversation with notes",
+    summary: "Preview",
+    itemIds: ["a"],
+    selectionId: "a",
+    lane: "spine",
+    parentId: null,
+    originId: null,
+    order: 0,
+  };
+  render(
+    <CanvasCard
+      item={item}
+      selected={false}
+      streaming={false}
+      onSelect={vi.fn()}
+      annotations={[
+        {
+          id: "ann-1",
+          workspaceId: "ws-1",
+          nodeId: "a",
+          userId: "user-1",
+          type: "confusion",
+          content: "Still unclear",
+          createdAt: "2026-12-15T00:00:00Z",
+          updatedAt: "2026-12-15T00:00:00Z",
+        },
+      ]}
+    />,
+  );
+  expect(
+    screen.getByRole("status", { name: "1 annotation: 1 confusion flag" }),
+  ).toBeVisible();
+});
+
 it("keeps compact roadmap boxes readable and exposes detail without filling the canvas with prose", () => {
   const item: CanvasItem = {
     id: "topic",
