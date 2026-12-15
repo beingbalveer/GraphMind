@@ -1,0 +1,264 @@
+{
+  "approved_decision": {
+    "date": "2026-12-15",
+    "decision": "No live provider gate; use deterministic mock functionality where a live provider would be required.",
+    "source": "User decision recorded on BD-101"
+  },
+  "gate_status": "DONE",
+  "integrated_journey": {
+    "checks": [
+      {
+        "name": "http_journey_completed",
+        "passed": true
+      },
+      {
+        "name": "clarification_answer_applied",
+        "passed": true
+      },
+      {
+        "name": "grounded_resources_only_from_recorded_sources",
+        "passed": true
+      },
+      {
+        "name": "expected_subtopics_published",
+        "passed": true
+      },
+      {
+        "name": "tutor_interrupted_stream_resumed",
+        "passed": true
+      },
+      {
+        "name": "no_live_provider_calls",
+        "passed": true
+      }
+    ],
+    "definition": "Mock HTTP/worker journey from creation through clarification, grounded research and publication, followed by an interrupted and resumed scripted tutor stream, with no live provider calls.",
+    "id": "integrated_journey",
+    "observations": {
+      "clarification_answer": "Complete an observed still life",
+      "expected_subtopics_published": [
+        "Line control",
+        "Observation study",
+        "Simple forms"
+      ],
+      "fetch_transport_urls": [
+        "https://example.com/drawing-1",
+        "https://example.com/drawing-2"
+      ],
+      "live_provider_calls": 0,
+      "roadmap_workflow": "create -> clarification -> grounded research -> publication",
+      "search_transport_calls": 1,
+      "tutor_stream_calls": 2,
+      "tutor_stream_outcome": "interrupted partial lesson resumed and completed"
+    },
+    "title": "Integrated researched-roadmap and tutor journey",
+    "verdict": "PASS"
+  },
+  "limitations": [
+    "MOCK evaluation only: deterministic scripted providers and mock HTTP/search transports; this is not live provider evidence.",
+    "Live provider quality claims (Gemini, OpenAI, Ollama) remain unverified; the live operator runbook is optional future work.",
+    "No real credentials, external network calls, or API spend were used."
+  ],
+  "live_provider_evidence": false,
+  "metrics": [
+    {
+      "checks": [
+        {
+          "name": "recorded_sources_only",
+          "passed": true
+        },
+        {
+          "name": "excerpts_match_recorded_evidence",
+          "passed": true
+        },
+        {
+          "name": "fabricated_reference_rejected",
+          "passed": true
+        },
+        {
+          "name": "grounding_repair_drops_invented",
+          "passed": true
+        }
+      ],
+      "definition": "Recorded mock references/sources only; resource excerpts match recorded evidence; fabricated references are rejected or dropped.",
+      "id": "grounding",
+      "observations": {
+        "fabricated_reference_rejected": true,
+        "grounding_issues": [],
+        "grounding_repair_accepted": true,
+        "grounding_repair_dropped": 2,
+        "recorded_sources": [
+          "s1",
+          "s2"
+        ],
+        "referenced_sources": [
+          "s1",
+          "s2"
+        ],
+        "resource_count": 6
+      },
+      "title": "Grounding",
+      "verdict": "PASS"
+    },
+    {
+      "checks": [
+        {
+          "name": "all_expected_subtopics_active",
+          "passed": true
+        },
+        {
+          "name": "coverage_issues_empty",
+          "passed": true
+        },
+        {
+          "name": "missing_topic_reported",
+          "passed": true
+        },
+        {
+          "name": "invented_topic_rejected",
+          "passed": true
+        }
+      ],
+      "definition": "Mock researched curriculum covers every expected fixture subtopic and rejects invented or missing topics.",
+      "id": "coverage",
+      "observations": {
+        "active_topics": [
+          "t1",
+          "t2",
+          "t3"
+        ],
+        "coverage_issues": [],
+        "expected_subtopics": [
+          "t1",
+          "t2",
+          "t3"
+        ],
+        "invented_topic_rejected": true,
+        "missing_topic_reported": true
+      },
+      "title": "Coverage",
+      "verdict": "PASS"
+    },
+    {
+      "checks": [
+        {
+          "name": "question_queued_for_input",
+          "passed": true
+        },
+        {
+          "name": "answer_requeues_job",
+          "passed": true
+        },
+        {
+          "name": "stale_question_answer_rejected",
+          "passed": true
+        },
+        {
+          "name": "duplicate_answer_rejected",
+          "passed": true
+        },
+        {
+          "name": "different_answers_change_output",
+          "passed": true
+        }
+      ],
+      "definition": "Question round trip queues input, answers change the saved profile/output, and stale or duplicate answers are rejected without mutation.",
+      "id": "clarification",
+      "observations": {
+        "answer_changed_profile": true,
+        "answer_rejection_code": "QUESTION_MISMATCH",
+        "answer_status_after_post": "queued",
+        "duplicate_answer_status": 409,
+        "question_status": "awaiting_input",
+        "stale_answer_status": 409
+      },
+      "title": "Clarification",
+      "verdict": "PASS"
+    },
+    {
+      "checks": [
+        {
+          "name": "cancel_stops_publication",
+          "passed": true
+        },
+        {
+          "name": "late_result_discarded",
+          "passed": true
+        },
+        {
+          "name": "stale_checkpoint_fenced",
+          "passed": true
+        },
+        {
+          "name": "stale_publish_fenced",
+          "passed": true
+        }
+      ],
+      "definition": "Cancel stops publication, late results are discarded, and stale leases/fences cannot checkpoint or publish.",
+      "id": "cancellation",
+      "observations": {
+        "cancel_http_status": 200,
+        "canceled_job_result": null,
+        "late_checkpoint_completed_stages": [],
+        "published_workspaces": 0,
+        "stale_checkpoint_rejected": true,
+        "stale_publish_rejected": true,
+        "status_after_cancel": "canceled"
+      },
+      "title": "Cancellation",
+      "verdict": "PASS"
+    },
+    {
+      "checks": [
+        {
+          "name": "recoverable_failure_preserves_checkpoint",
+          "passed": true
+        },
+        {
+          "name": "retry_requeues_from_saved_stage",
+          "passed": true
+        },
+        {
+          "name": "saved_receipt_reused_on_resume",
+          "passed": true
+        },
+        {
+          "name": "resume_does_not_repeat_completed_stage",
+          "passed": true
+        }
+      ],
+      "definition": "A recoverable failure keeps the saved checkpoint; retry resumes with saved profile, budgets, usage and receipts without repeating completed stages.",
+      "id": "recovery",
+      "observations": {
+        "completed_stages_after_resume": [
+          "understand",
+          "research"
+        ],
+        "failure_recoverable": true,
+        "resumed_stage": "compose",
+        "saved_limits_preserved": true,
+        "saved_profile_preserved": true,
+        "saved_receipt_reused": true,
+        "saved_usage_searches": 1
+      },
+      "title": "Recovery",
+      "verdict": "PASS"
+    }
+  ],
+  "mode": "MOCK",
+  "redaction": {
+    "probe_redacted": {
+      "api_key": "[REDACTED]",
+      "authorization": "[REDACTED]",
+      "coverage_percent": 100,
+      "google_key": "[REDACTED]",
+      "note": "Mock learner m***@example.invalid",
+      "token_count": 42
+    },
+    "probe_type": "synthetic placeholders only; never real keys",
+    "redaction_verified": true,
+    "tool": "apps/api/src/evaluation/redact.py"
+  },
+  "schema_version": 1,
+  "ticket": "LSI-048"
+}
