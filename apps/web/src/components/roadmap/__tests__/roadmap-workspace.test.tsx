@@ -109,6 +109,19 @@ it("continues the next in-progress topic even when nothing is marked completed",
   ).toBeVisible();
 });
 
+it("hides the start-learning CTA for read-only roadmap views", () => {
+  const view = { ...curriculumFixture(), canWrite: false };
+  const start = vi.fn();
+  render(<RoadmapWorkspace view={view} mode="page" onStartTopic={start} />);
+  expect(
+    screen.queryByRole("button", { name: "Continue learning" }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "Start learning" }),
+  ).not.toBeInTheDocument();
+  expect(start).not.toHaveBeenCalled();
+});
+
 it("shows capacity warnings without opening plan details", () => {
   const view = curriculumFixture();
   view.validation.issues = [

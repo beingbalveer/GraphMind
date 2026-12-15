@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
 const defaultChatStreamState = {
@@ -36,11 +37,21 @@ vi.mock("@/hooks/useChatStream", () => ({
 
 const mockPush = vi.fn();
 const mockReplace = vi.fn();
+const searchParamsCache = vi.hoisted(() => ({
+  key: "",
+  params: new URLSearchParams(),
+}));
 
 vi.mock("next/navigation", () => ({
   usePathname: () => roadmapState.path,
   useRouter: () => ({ push: mockPush, replace: mockReplace }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => {
+    if (searchParamsCache.key !== roadmapState.search) {
+      searchParamsCache.key = roadmapState.search;
+      searchParamsCache.params = new URLSearchParams(roadmapState.search);
+    }
+    return searchParamsCache.params;
+  },
 }));
 
 vi.mock("@/context/AuthContext", () => ({
@@ -60,6 +71,7 @@ vi.mock("@/lib/workspaceApi", async (importOriginal) => {
       workspace: { id: "ws_test", name: "Test workspace" },
     })),
     fetchWorkspaceChats: vi.fn(async () => []),
+    deleteWorkspaceChat: vi.fn(async () => true),
   };
 });
 
@@ -68,9 +80,15 @@ vi.mock("@/lib/apiClient", () => ({ apiFetch: apiFetchMock }));
 
 import { ChatContainer } from "../ChatContainer";
 import { curriculumFixture } from "@/components/roadmap/__tests__/fixtures";
-import { fetchGraphSnapshot } from "@/lib/workspaceApi";
+import { buildCanvasUrl, buildChatUrl, buildWorkspaceUrl } from "@/lib/urls";
+import {
+  deleteWorkspaceChat,
+  fetchGraphSnapshot,
+  fetchWorkspaceChats,
+} from "@/lib/workspaceApi";
 const roadmapState = vi.hoisted(() => ({
   path: "/w/ws_test",
+  search: "",
   view: null as import("@/lib/roadmapTypes").CurriculumView | null,
   loading: false,
   error: null as Error | null,
@@ -84,6 +102,9 @@ vi.mock("@/hooks/useRoadmap", () => ({
 }));
 vi.mock("@/components/roadmap/RoadmapCanvas", () => ({
   RoadmapCanvas: () => <div>Curriculum canvas</div>,
+}));
+vi.mock("@/components/canvas/GraphCanvas", () => ({
+  GraphCanvas: () => <div>Conversation canvas</div>,
 }));
 
 describe("ChatContainer canonical composition", () => {
@@ -449,5 +470,404 @@ describe("LSI-017 Standalone workspace chats", () => {
 
     expect(options.topicSessionId).toBeUndefined();
     expect(options.lessonStart).toBeUndefined();
+  });
+});
+
+describe("Unified roadmap workspace verification", () => {
+  const workspace = {
+    id: "ws_test",
+    name: "Test workspace",
+    createdAt: "2026-01-01T00:00:00Z",
+    updatedAt: "2026-01-01T00:00:00Z",
+  };
+  const snapshot = (chatId: string, content: string) => ({
+    workspace,
+    rootNodeId: chatId,
+    nodes: [
+      {
+        id: chatId,
+        workspaceId: "ws_test",
+        parentId: null,
+        role: "user" as const,
+        content,
+        metadata: {},
+        positionX: 0,
+        positionY: 0,
+        createdAt: "now",
+        updatedAt: "now",
+      },
+    ],
+    edges: [],
+  });
+  const chat = (id: string, title: string) => ({
+    id,
+    workspaceId: "ws_test",
+    title,
+    createdAt: "2026-01-01T00:00:00Z",
+    updatedAt: "2026-01-01T00:00:00Z",
+    nodeCount: 1,
+    pinned: false,
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubEnv("NEXT_PUBLIC_ROADMAP_GENERATOR_ENABLED", "true");
+    mockPush.mockReset();
+    mockReplace.mockReset();
+    streamTreeForTest = null;
+    roadmapState.path = "/w/ws_test";
+    roadmapState.search = "";
+    roadmapState.view = null;
+    roadmapState.loading = false;
+    roadmapState.error = null;
+    mockUseChatStream.mockImplementation(() => ({ ...defaultChatStreamState }));
+    vi.mocked(fetchGraphSnapshot).mockResolvedValue(null as never);
+    vi.mocked(fetchWorkspaceChats).mockResolvedValue([]);
+    vi.mocked(deleteWorkspaceChat).mockResolvedValue(true);
+    apiFetchMock.mockReset();
+  });
+
+  it("syncs route-driven back/forward navigation across chat, canvas, and workspace landing", async () => {
+    const loadTree = vi.fn();
+    const clearMessages = vi.fn();
+    mockUseChatStream.mockImplementation(() => ({
+      ...defaultChatStreamState,
+      loadTree,
+      clearMessages,
+    }));
+    vi.mocked(fetchGraphSnapshot).mockResolvedValue(
+      snapshot("chat-a", "Message A") as never,
+    );
+    roadmapState.path = "/w/ws_test/chat/chat-a";
+
+    const { rerender } = render(
+      <ChatContainer
+        initialWorkspaceId="ws_test"
+        initialChatId="chat-a"
+        initialViewMode="chat"
+      />,
+    );
+    await waitFor(() =>
+      expect(fetchGraphSnapshot).toHaveBeenCalledWith("ws_test", "chat-a"),
+    );
+    await waitFor(() => expect(loadTree).toHaveBeenCalledTimes(1));
+
+    roadmapState.path = "/w/ws_test/chat/chat-a/canvas";
+    rerender(
+      <ChatContainer
+        initialWorkspaceId="ws_test"
+        initialChatId="chat-a"
+        initialViewMode="chat"
+      />,
+    );
+    expect(await screen.findByText("Conversation canvas")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Switch to chat" })).toBeVisible();
+
+    roadmapState.path = "/w/ws_test/chat/chat-a";
+    rerender(
+      <ChatContainer
+        initialWorkspaceId="ws_test"
+        initialChatId="chat-a"
+        initialViewMode="chat"
+      />,
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("chat-composer-shell")).toBeVisible(),
+    );
+
+    roadmapState.path = "/w/ws_test";
+    rerender(
+      <ChatContainer
+        initialWorkspaceId="ws_test"
+        initialChatId="chat-a"
+        initialViewMode="chat"
+      />,
+    );
+    await waitFor(() => expect(clearMessages).toHaveBeenCalled());
+  });
+
+  it("switches chat and canvas through canonical route helpers", async () => {
+    roadmapState.path = "/w/ws_test/chat/chat-a";
+    vi.mocked(fetchGraphSnapshot).mockResolvedValue(
+      snapshot("chat-a", "Message A") as never,
+    );
+    render(
+      <ChatContainer
+        initialWorkspaceId="ws_test"
+        initialChatId="chat-a"
+        initialViewMode="chat"
+      />,
+    );
+    await waitFor(() =>
+      expect(fetchGraphSnapshot).toHaveBeenCalledWith("ws_test", "chat-a"),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Switch to canvas" }));
+    expect(mockPush).toHaveBeenCalledWith(buildCanvasUrl("ws_test", "chat-a"));
+    expect(await screen.findByText("Conversation canvas")).toBeVisible();
+
+    fireEvent.click(screen.getByRole("button", { name: "Switch to chat" }));
+    expect(mockPush).toHaveBeenLastCalledWith(buildChatUrl("ws_test", "chat-a"));
+    await waitFor(() =>
+      expect(screen.getByTestId("chat-composer-shell")).toBeVisible(),
+    );
+  });
+
+  it("switches roadmap List and Canvas views through the published anchor URL", async () => {
+    roadmapState.view = { ...curriculumFixture(), workspaceId: "ws_test" };
+    roadmapState.path = "/w/ws_test";
+    const { rerender } = render(<ChatContainer initialWorkspaceId="ws_test" />);
+
+    expect(await screen.findByRole("heading", { name: "Drawing" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Switch to canvas" }));
+    expect(mockPush).toHaveBeenCalledWith(buildCanvasUrl("ws_test", "anchor"));
+
+    roadmapState.path = "/w/ws_test/chat/anchor/canvas";
+    rerender(
+      <ChatContainer
+        initialWorkspaceId="ws_test"
+        initialChatId="anchor"
+        initialViewMode="canvas"
+      />,
+    );
+    expect(await screen.findByText("Curriculum canvas")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Switch to roadmap" }));
+    expect(mockPush).toHaveBeenLastCalledWith(buildWorkspaceUrl("ws_test"));
+  });
+
+  it("rejects stale chat tree responses during rapid chat switching", async () => {
+    roadmapState.path = "/w/ws_test";
+    vi.mocked(fetchWorkspaceChats).mockResolvedValue([
+      chat("chat-a", "Alpha"),
+      chat("chat-b", "Beta"),
+    ]);
+    const pending: Record<string, (value: unknown) => void> = {};
+    vi.mocked(fetchGraphSnapshot).mockImplementation((_workspaceId, childId) =>
+      new Promise((resolve) => {
+        pending[childId!] = resolve as (value: unknown) => void;
+      }) as never,
+    );
+    const loadTree = vi.fn();
+    mockUseChatStream.mockImplementation(() => ({
+      ...defaultChatStreamState,
+      loadTree,
+    }));
+    render(<ChatContainer initialWorkspaceId="ws_test" />);
+
+    const alpha = (await screen.findByText("Alpha")).closest(
+      "[role='button']",
+    ) as HTMLElement;
+    const beta = screen.getByText("Beta").closest("[role='button']") as HTMLElement;
+    fireEvent.click(alpha);
+    fireEvent.click(beta);
+
+    await waitFor(() => {
+      expect(fetchGraphSnapshot).toHaveBeenCalledWith("ws_test", "chat-a");
+      expect(fetchGraphSnapshot).toHaveBeenCalledWith("ws_test", "chat-b");
+    });
+    await act(async () => {
+      pending["chat-b"](snapshot("chat-b", "Beta message"));
+    });
+    await waitFor(() => expect(loadTree).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      pending["chat-a"](snapshot("chat-a", "Alpha message"));
+    });
+
+    expect(loadTree).toHaveBeenCalledTimes(1);
+    expect((loadTree.mock.calls[0][0] as { rootNodeId: string }).rootNodeId).toBe(
+      "chat-b",
+    );
+  });
+
+  it("excludes the protected anchor and returns to roadmap landing after deleting the last visible chat", async () => {
+    roadmapState.view = { ...curriculumFixture(), workspaceId: "ws_test" };
+    roadmapState.path = "/w/ws_test/chat/chat-a";
+    let visibleChats = [
+      chat("anchor", "Protected anchor"),
+      chat("chat-a", "Only general chat"),
+    ];
+    vi.mocked(fetchWorkspaceChats).mockImplementation(async () => visibleChats);
+    vi.mocked(deleteWorkspaceChat).mockImplementation(async () => {
+      visibleChats = [];
+      return true;
+    });
+    vi.mocked(fetchGraphSnapshot).mockResolvedValue(
+      snapshot("chat-a", "General message") as never,
+    );
+    const clearMessages = vi.fn();
+    mockUseChatStream.mockImplementation(() => ({
+      ...defaultChatStreamState,
+      clearMessages,
+    }));
+
+    const { rerender } = render(
+      <ChatContainer
+        initialWorkspaceId="ws_test"
+        initialChatId="chat-a"
+        initialViewMode="chat"
+      />,
+    );
+    const conversations = await screen.findByRole("region", {
+      name: "Conversations",
+    });
+    expect(within(conversations).getByText("Only general chat")).toBeInTheDocument();
+    expect(screen.queryByText("Protected anchor")).not.toBeInTheDocument();
+
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    await user.click(screen.getByRole("button", { name: "More options" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "Delete conversation",
+    });
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+
+    await waitFor(() =>
+      expect(deleteWorkspaceChat).toHaveBeenCalledWith("ws_test", "chat-a"),
+    );
+    await waitFor(() =>
+      expect(mockPush).toHaveBeenCalledWith(buildWorkspaceUrl("ws_test"), {
+        scroll: false,
+      }),
+    );
+    expect(mockPush).not.toHaveBeenCalledWith(
+      expect.stringContaining("/chat/anchor"),
+      expect.anything(),
+    );
+    expect(clearMessages).toHaveBeenCalled();
+
+    roadmapState.path = "/w/ws_test";
+    rerender(
+      <ChatContainer
+        initialWorkspaceId="ws_test"
+        initialChatId="chat-a"
+        initialViewMode="chat"
+      />,
+    );
+    expect(await screen.findByRole("heading", { name: "Drawing" })).toBeVisible();
+  });
+
+  it("hides roadmap creation and editing controls for read-only roadmap workspaces", async () => {
+    const updateView = vi.fn();
+    (roadmapState as unknown as { updateView: typeof updateView }).updateView = updateView;
+    roadmapState.view = {
+      ...curriculumFixture(),
+      workspaceId: "ws_test",
+      canWrite: false,
+    };
+    roadmapState.path = "/w/ws_test";
+    render(<ChatContainer initialWorkspaceId="ws_test" />);
+
+    expect(await screen.findByRole("heading", { name: "Drawing" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "New Chat" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Roadmap actions" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Topic context" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Start learning" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Continue learning" }),
+    ).not.toBeInTheDocument();
+    expect(apiFetchMock).not.toHaveBeenCalledWith(
+      expect.stringContaining("/topics/"),
+      expect.objectContaining({ method: "POST" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Switch to canvas" }));
+    expect(mockPush).toHaveBeenCalledWith(buildCanvasUrl("ws_test", "anchor"));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    delete (roadmapState as unknown as { updateView?: unknown }).updateView;
+  });
+
+  it("preserves ordinary workspace new-chat navigation without opening the roadmap composer", async () => {
+    roadmapState.view = null;
+    roadmapState.path = "/w/ws_test";
+    render(<ChatContainer initialWorkspaceId="ws_test" />);
+
+    const newChat = await screen.findByRole("button", { name: "New Chat" });
+    expect(
+      screen.queryByRole("button", { name: "Learning Roadmap" }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(newChat);
+    expect(mockPush).toHaveBeenCalledWith(buildWorkspaceUrl("ws_test"), {
+      scroll: false,
+    });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("surfaces an assistant persistence failure and recovers on retry save", async () => {
+    roadmapState.view = { ...curriculumFixture(), workspaceId: "ws_test" };
+    roadmapState.path = "/w/ws_test";
+    let assistantSaves = 0;
+    apiFetchMock.mockImplementation(async (_url: string, options?: RequestInit) => {
+      const body = JSON.parse(String(options?.body ?? "{}"));
+      if (body.role === "assistant") {
+        assistantSaves += 1;
+        if (assistantSaves === 1) throw new Error("Assistant save failed");
+      }
+      return {
+        ...body,
+        id: body.role === "user" ? "new-root" : body.id,
+      };
+    });
+    vi.mocked(fetchGraphSnapshot).mockResolvedValueOnce({
+      workspace,
+      rootNodeId: "new-root",
+      nodes: [
+        {
+          id: "new-root",
+          workspaceId: "ws_test",
+          parentId: null,
+          role: "user",
+          content: "Explain topic one",
+          metadata: {},
+          positionX: 0,
+          positionY: 0,
+          createdAt: "now",
+          updatedAt: "now",
+        },
+      ],
+      edges: [],
+    } as never);
+    const sendMessage = vi.fn(async (...args: unknown[]) => {
+      const options = args[3] as
+        | {
+            onNodeCreated?: (info: {
+              assistantNodeId: string;
+              preparedUserMessage: boolean;
+            }) => Promise<void>;
+          }
+        | undefined;
+      await options?.onNodeCreated?.({
+        assistantNodeId: "answer",
+        preparedUserMessage: true,
+      });
+      return {
+        assistantNodeId: "answer",
+        content: "A useful answer",
+        responseState: "completed" as const,
+      };
+    });
+    mockUseChatStream.mockImplementation(() => ({
+      ...defaultChatStreamState,
+      tree: streamTreeForTest,
+      sendMessage,
+    }));
+
+    render(<ChatContainer initialWorkspaceId="ws_test" />);
+    fireEvent.click(await screen.findByRole("button", { name: "New Chat" }));
+    fireEvent.change(screen.getByLabelText("Your first message"), {
+      target: { value: "Explain topic one" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Start chat" }));
+
+    await waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText("Response save failed")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Retry save" }));
+
+    await waitFor(() => expect(assistantSaves).toBe(2));
+    await waitFor(() =>
+      expect(screen.queryByText("Response save failed")).not.toBeInTheDocument(),
+    );
   });
 });

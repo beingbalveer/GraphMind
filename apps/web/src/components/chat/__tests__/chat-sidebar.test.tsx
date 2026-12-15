@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -282,5 +282,102 @@ describe("ChatSidebar & UserMenu Contract (Scope 3, Task 2)", () => {
     expect(within(conversations).getByText("Quantum Computing Exploration")).toBeInTheDocument();
     expect(screen.queryByText("Vector databases")).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Topic conversations" })).not.toBeInTheDocument();
+  });
+
+  it("supports keyboard selection with Space and keeps nested chat option menus from selecting the row", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    const handleSelectChat = vi.fn();
+    const handleTogglePinChat = vi.fn().mockResolvedValue(undefined);
+
+    render(
+      <ChatSidebar
+        isOpen={true}
+        onToggle={vi.fn()}
+        chats={mockChats}
+        activeChatId="chat-1"
+        onSelectChat={handleSelectChat}
+        onDeleteChat={vi.fn()}
+        onRenameChat={vi.fn().mockResolvedValue(undefined)}
+        onTogglePinChat={handleTogglePinChat}
+      />,
+    );
+
+    const activeChatEl = screen
+      .getByText("Quantum Computing Exploration")
+      .closest("[role='button']") as HTMLElement;
+    activeChatEl.focus();
+    await user.keyboard(" ");
+    expect(handleSelectChat).toHaveBeenCalledWith(mockChats[0]);
+
+    handleSelectChat.mockClear();
+    const optionsButton = within(activeChatEl).getByRole("button", {
+      name: "More options",
+    });
+    optionsButton.focus();
+    await user.keyboard("{Enter}");
+
+    expect(screen.getByRole("menu")).toBeVisible();
+    expect(handleSelectChat).not.toHaveBeenCalled();
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(optionsButton).toHaveFocus();
+    expect(handleSelectChat).not.toHaveBeenCalled();
+
+    await user.keyboard("{ArrowDown}");
+    await user.keyboard("{Enter}");
+    expect(handleTogglePinChat).toHaveBeenCalledWith("chat-1", true);
+    expect(handleSelectChat).not.toHaveBeenCalled();
+  }, 30000);
+
+  it("exposes the mobile backdrop and collapsed sidebar rail with semantic structure", () => {
+    const handleToggle = vi.fn();
+    const { container, rerender } = render(
+      <ChatSidebar
+        isOpen={true}
+        onToggle={handleToggle}
+        chats={mockChats}
+        activeChatId="chat-1"
+        onSelectChat={vi.fn()}
+        onDeleteChat={vi.fn()}
+        onRenameChat={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+
+    const backdrop = container.querySelector(".bg-overlay");
+    expect(backdrop).not.toBeNull();
+    expect(backdrop).toHaveClass("fixed", "inset-0", "z-30", "md:hidden");
+    fireEvent.click(backdrop!);
+    expect(handleToggle).toHaveBeenCalledTimes(1);
+
+    const aside = container.querySelector("aside");
+    expect(aside).toHaveClass(
+      "fixed",
+      "md:relative",
+      "max-w-[calc(100vw-3rem)]",
+      "md:max-w-none",
+      "bg-navigation",
+    );
+    expect(screen.getByRole("button", { name: "Collapse sidebar" })).toBeVisible();
+
+    rerender(
+      <ChatSidebar
+        isOpen={false}
+        onToggle={handleToggle}
+        chats={mockChats}
+        activeChatId="chat-1"
+        onSelectChat={vi.fn()}
+        onDeleteChat={vi.fn()}
+        onRenameChat={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+
+    expect(container.querySelector(".bg-overlay")).toBeNull();
+    expect(screen.getByRole("button", { name: "Expand sidebar" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Threads (2)" })).toBeVisible();
+    expect(
+      screen.getByRole("heading", { name: "Conversations" }).closest(".hidden"),
+    ).not.toBeNull();
+    expect(container.querySelector("aside")).toHaveStyle({ width: "56px" });
   });
 });

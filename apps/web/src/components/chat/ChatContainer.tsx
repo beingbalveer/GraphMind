@@ -405,7 +405,7 @@ export function ChatContainer({
     if (!roadmapMode) setSelectedTopicId(null);
   }, [roadmapMode]);
   const startTopic = async (topicId: string) => {
-    if (!roadmap.view || openingRef.current) return;
+    if (!roadmap.view?.canWrite || openingRef.current) return;
     openingRef.current = true;
     setOpeningTopic(true);
     setLearningError(null);
@@ -2344,10 +2344,10 @@ export function ChatContainer({
               view={roadmap.view}
               mode={roadmapMode}
               onOpenTopic={setSelectedTopicId}
-              onStartTopic={startTopic}
+              onStartTopic={roadmap.view.canWrite ? startTopic : undefined}
               opening={openingTopic}
               actionError={learningError}
-              onSaved={roadmap.updateView}
+              onSaved={roadmap.view.canWrite ? roadmap.updateView : undefined}
               onReload={roadmap.refresh}
             />
             <TopicBriefDrawer
@@ -2355,7 +2355,7 @@ export function ChatContainer({
               topicId={selectedTopicId}
               onClose={() => setSelectedTopicId(null)}
               onProgress={roadmap.updateProgress}
-              onSaved={roadmap.updateView}
+              onSaved={roadmap.view.canWrite ? roadmap.updateView : undefined}
               onReload={roadmap.refresh}
             />
           </>

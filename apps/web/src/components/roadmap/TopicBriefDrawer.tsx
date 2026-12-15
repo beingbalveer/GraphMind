@@ -32,6 +32,8 @@ export function TopicBriefDrawer({
   onReload?: () => Promise<void>;
 }) {
   const [editing, setEditing] = useState(false);
+  const canWrite = view.canWrite !== false;
+  const canEdit = canWrite && Boolean(onSaved);
   const router = useRouter();
   const pathname = usePathname();
   const requestScope = useRef(0);
@@ -104,7 +106,7 @@ export function TopicBriefDrawer({
       return next;
     });
   async function start(fresh = false) {
-    if (!brief || busy.current || (fresh && brief.item.participation === "archived")) return;
+    if (!brief || !canWrite || busy.current || (fresh && brief.item.participation === "archived")) return;
     const scope = requestScope.current;
     busy.current = true;
     setPending(true);
@@ -342,7 +344,7 @@ export function TopicBriefDrawer({
                 onToggle={() => toggle("details")}
               >
                 <div className="space-y-3">
-                  {onSaved && (
+                  {canEdit && onSaved && (
                     <Button
                       variant="ghost"
                       size="sm"
@@ -363,15 +365,17 @@ export function TopicBriefDrawer({
                       <p>{String(brief.latestCheck.result.nextStep ?? "")}</p>
                     </div>
                   )}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={pending || brief.item.participation === "archived"}
-                    aria-label="Start a new lesson conversation"
-                    onClick={() => void start(true)}
-                  >
-                    Start fresh session
-                  </Button>
+                  {canWrite && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={pending || brief.item.participation === "archived"}
+                      aria-label="Start a new lesson conversation"
+                      onClick={() => void start(true)}
+                    >
+                      Start fresh session
+                    </Button>
+                  )}
                 </div>
               </CurriculumGroup>
               {error && (
@@ -382,7 +386,7 @@ export function TopicBriefDrawer({
             </div>
           )}
         </div>
-        {brief && (
+        {brief && canWrite && (
           <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border p-4">
             <TopicProgressControl
               workspaceId={view.workspaceId}
@@ -399,7 +403,7 @@ export function TopicBriefDrawer({
           </footer>
         )}
       </Drawer>
-      {editing && brief && onSaved && (
+      {editing && brief && canEdit && onSaved && (
         <TopicEditor
           view={view}
           topicId={brief.item.id}
