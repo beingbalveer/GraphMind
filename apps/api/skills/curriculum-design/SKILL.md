@@ -13,9 +13,12 @@ Separate containment, prerequisites, alternatives, and presentation order. Keep 
 prerequisites outside mutually exclusive choices; select one viable alternative initially.
 
 Each actionable topic has a concise purpose, measurable objectives, a practical exercise,
-an honest effort estimate, and relevant verified resources. Include practice, projects,
-and review time. Further-learning overview topics still have actionable briefs and
-resources. Never use empty containers or placeholder lessons as a substitute for coverage.
+an honest effort estimate, and relevant verified resources. Briefs should outline a
+progressive path from the simplest useful, accurate model through explained layers, with
+exercises that elicit explanation or application and never promise mastery from one
+lesson. Include practice, projects, and review time. Further-learning overview topics
+still have actionable briefs and resources. Never use empty containers or placeholder
+lessons as a substitute for coverage.
 
 Keep a realistic coherent core and put additional breadth in further-learning branches.
 State the actual achievable outcome when the requested ambition exceeds the budget.
