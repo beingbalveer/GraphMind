@@ -939,9 +939,16 @@ class QuizService:
         quiz_id: str,
         request: QuizSubmitRequest,
     ) -> QuizSessionResponse:
-        stmt = select(QuizSessionModel).where(
-            QuizSessionModel.id == quiz_id,
-            QuizSessionModel.workspace_id == workspace_id,
+        # Lock the attempt row before grading so concurrent/duplicate submits
+        # serialize: the losing request waits, sees the completed attempt, and
+        # returns the persisted result without re-applying mastery updates.
+        stmt = (
+            select(QuizSessionModel)
+            .where(
+                QuizSessionModel.id == quiz_id,
+                QuizSessionModel.workspace_id == workspace_id,
+            )
+            .with_for_update()
         )
         quiz = (await db.execute(stmt)).scalar_one_or_none()
         if not quiz:

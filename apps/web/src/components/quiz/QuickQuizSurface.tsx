@@ -6,6 +6,7 @@ import {
   ArrowRight,
   Brain,
   CheckCircle2,
+  Loader2,
   RefreshCw,
   Sparkles,
   XCircle,
@@ -247,6 +248,28 @@ export function QuickQuizSurface({
   const results = session?.results ?? [];
   const scorePercent = session ? Math.round(session.score * 100) : 0;
 
+  const optionTextFor = (questionId: string, optionId: string): string | null => {
+    const question = session?.questions.find((item) => item.id === questionId);
+    const option = question?.options.find((item) => item.id === optionId);
+    return option?.text ?? null;
+  };
+
+  const displayAnswer = (
+    questionId: string,
+    format: QuizQuestion["format"],
+    answer: string
+  ): string => {
+    if (format === "multiple_choice") {
+      return optionTextFor(questionId, answer) ?? answer;
+    }
+    if (format === "true_false") {
+      const normalized = answer.trim().toLowerCase();
+      if (normalized === "true") return "True";
+      if (normalized === "false") return "False";
+    }
+    return answer;
+  };
+
   const content = (
     <div className="flex min-h-0 flex-1 flex-col">
       {phase === "loading" && (
@@ -300,7 +323,7 @@ export function QuickQuizSurface({
         </div>
       )}
 
-      {phase === "ready" && session && currentQuestion && (
+      {(phase === "ready" || phase === "submitting") && session && currentQuestion && (
         <div className="flex min-h-0 flex-1 flex-col">
           <div className="space-y-3 border-b border-border-subtle p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -372,6 +395,7 @@ export function QuickQuizSurface({
                       type="button"
                       variant="outline"
                       aria-pressed={selected}
+                      disabled={isSubmitting}
                       onClick={() => setAnswer(currentQuestion.id, option.id)}
                       className={`h-auto w-full items-start justify-start whitespace-normal rounded-xl border p-3 text-left text-xs font-normal shadow-none ${
                         selected
@@ -470,6 +494,21 @@ export function QuickQuizSurface({
             )}
           </div>
 
+          {isSubmitting && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="flex items-center gap-2 border-t border-border-subtle bg-background-secondary px-4 py-2 text-2xs font-medium text-foreground-muted sm:px-5"
+              data-testid="quick-quiz-submitting"
+            >
+              <Loader2
+                aria-hidden="true"
+                className="size-3 animate-spin motion-reduce:animate-none"
+              />
+              Grading your answers…
+            </div>
+          )}
+
           <div className="flex items-center justify-between gap-2 border-t border-border bg-surface p-4 sm:p-5">
             <Button
               type="button"
@@ -557,12 +596,14 @@ export function QuickQuizSurface({
                 </div>
                 <p className="text-xs text-foreground-muted">
                   <span className="font-medium text-foreground">Your answer:</span>{" "}
-                  {result.userAnswer || "(no answer)"}
+                  {result.userAnswer
+                    ? displayAnswer(result.questionId, result.format, result.userAnswer)
+                    : "(no answer)"}
                 </p>
                 {!result.isCorrect && (
                   <p className="text-xs text-foreground-muted">
                     <span className="font-medium text-foreground">Correct answer:</span>{" "}
-                    {result.correctAnswer}
+                    {displayAnswer(result.questionId, result.format, result.correctAnswer)}
                   </p>
                 )}
                 {result.explanation && (

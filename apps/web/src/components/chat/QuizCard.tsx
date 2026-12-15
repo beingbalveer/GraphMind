@@ -471,9 +471,7 @@ function SingleQuizCard({
 
             {(openFeedback ?? item.feedback) && (
               <p className="text-xs text-foreground-muted">
-                <span className="font-semibold text-foreground">
-                  {format === "open_ended" ? "AI-graded feedback:" : "Feedback:"}
-                </span>{" "}
+                <span className="font-semibold text-foreground">Feedback:</span>{" "}
                 {openFeedback ?? item.feedback}
               </p>
             )}

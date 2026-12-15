@@ -228,6 +228,55 @@ describe("QuickQuizSurface", () => {
     expect(quizApi.generateQuickQuiz).toHaveBeenCalledTimes(2);
   });
 
+  it("keeps the quiz UI mounted with a loading state while submitting", async () => {
+    const user = userEvent.setup();
+    vi.mocked(quizApi.generateQuickQuiz).mockResolvedValue(inProgressSession);
+    let resolveSubmit: (value: quizApi.QuizSession) => void = () => undefined;
+    vi.mocked(quizApi.submitQuickQuiz).mockImplementation(
+      () =>
+        new Promise<quizApi.QuizSession>((resolve) => {
+          resolveSubmit = resolve;
+        })
+    );
+    render(<QuickQuizSurface workspaceId="ws-1" nodeId="node-1" />);
+
+    await answerAllQuestions(user);
+    await user.click(screen.getByRole("button", { name: "Submit quiz" }));
+
+    expect(await screen.findByTestId("quick-quiz-submitting")).toBeVisible();
+    expect(screen.getByTestId("quick-quiz-submitting")).toHaveTextContent(
+      "Grading your answers…"
+    );
+    expect(screen.getByText(/Explain what crash recovery replays/)).toBeVisible();
+    expect(screen.getByLabelText("Your explanation")).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Submit quiz/ })).toBeDisabled();
+
+    resolveSubmit(completedSession);
+    expect(await screen.findByText("Score: 75%")).toBeVisible();
+  });
+
+  it("shows option text instead of option ids for multiple-choice results", async () => {
+    window.localStorage.setItem("graphmind_quick_quiz_ws-1_node-1", "quiz-completed");
+    vi.mocked(quizApi.getQuickQuiz).mockResolvedValue({
+      ...completedSession,
+      results: [
+        {
+          ...completedSession.results![0],
+          userAnswer: "B",
+          isCorrect: false,
+          correctAnswer: "A",
+        },
+      ],
+    });
+    render(<QuickQuizSurface workspaceId="ws-1" nodeId="node-1" />);
+
+    expect(await screen.findByText("Correct answer:")).toBeInTheDocument();
+    expect(screen.getByText(/Write-Ahead Logging \(WAL\)/)).toBeVisible();
+    expect(screen.getByText(/Browser local storage/)).toBeVisible();
+    expect(screen.queryByText(/Correct answer: A/)).not.toBeInTheDocument();
+    window.localStorage.clear();
+  });
+
   it("keeps answers and allows retrying a failed submit", async () => {
     const user = userEvent.setup();
     vi.mocked(quizApi.generateQuickQuiz).mockResolvedValue(inProgressSession);

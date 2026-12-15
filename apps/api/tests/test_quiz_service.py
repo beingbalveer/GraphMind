@@ -1,3 +1,4 @@
+import asyncio
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -421,6 +422,75 @@ async def test_submit_mixed_answers_and_open_ended_fallback_when_provider_errors
             assert result.results is not None
             assert result.results[3].is_correct is False
             assert "missing key ideas" in (result.results[3].feedback or "")
+
+
+@pytest.mark.asyncio
+async def test_concurrent_duplicate_submit_applies_mastery_once() -> None:
+    session_factory = get_session_factory()
+    ws_id, _, selected_id, _ = await _seed_workspace(session_factory)
+
+    async with session_factory() as session:
+        generated = await QuizService.generate_for_node(
+            session,
+            ws_id,
+            selected_id,
+            QuizGenerateRequest(node_id=selected_id, count=4, provider="mock"),
+        )
+        await session.commit()
+        quiz_id = generated.id
+        model = await session.get(QuizSessionModel, quiz_id)
+        assert model is not None
+        questions = model.questions_payload
+        answers = [
+            {"questionId": question["id"], "answer": str(question["correct_answer"])}
+            for question in questions
+        ]
+
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    class BlockingProvider:
+        async def generate(self, *args, **kwargs):
+            started.set()
+            await release.wait()
+            return GenerationResult(
+                content='{"correct": true, "feedback": "Good."}',
+                role=ChatRole.ASSISTANT,
+                model_name="blocking-provider",
+            )
+
+    async def submit_once():
+        async with session_factory() as session:
+            result = await QuizService.submit_quiz(
+                session,
+                ws_id,
+                quiz_id,
+                QuizSubmitRequest(answers=answers, provider="openai"),
+            )
+            await session.commit()
+            return result
+
+    with patch("services.quiz_service.get_provider", return_value=BlockingProvider()):
+        first_task = asyncio.create_task(submit_once())
+        await asyncio.wait_for(started.wait(), timeout=5)
+        second_task = asyncio.create_task(submit_once())
+        await asyncio.sleep(0.05)
+        assert not second_task.done()
+        release.set()
+        first, second = await asyncio.wait_for(
+            asyncio.gather(first_task, second_task), timeout=10
+        )
+
+    assert first.status == "completed"
+    assert second.status == "completed"
+    assert first.correct_count == 4
+    assert second.correct_count == 4
+
+    async with session_factory() as session:
+        mastery = await MasteryService.get_workspace_mastery_summary(session, ws_id)
+        # Exactly one set of per-question increments was applied.
+        assert sum(concept.times_quizzed for concept in mastery.concepts) == len(questions)
+        assert sum(concept.times_correct for concept in mastery.concepts) == len(questions)
 
 
 @pytest.mark.asyncio

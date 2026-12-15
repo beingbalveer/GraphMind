@@ -109,6 +109,6 @@ describe("QuizCard extended formats", () => {
     );
     await user.click(screen.getByRole("button", { name: "Submit answer" }));
     expect(screen.getByText("Correct! Great retention.")).toBeVisible();
-    expect(screen.getByText(/AI-graded feedback:/)).toBeVisible();
+    expect(screen.getByText(/Feedback:/)).toBeVisible();
   });
 });
