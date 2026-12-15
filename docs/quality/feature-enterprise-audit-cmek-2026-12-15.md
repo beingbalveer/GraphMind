@@ -152,7 +152,7 @@ ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/grap
 
 ```bash
 /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m mypy apps/api
-# 713 errors in 61 files (pre-existing repository baseline; none in the new
+# 730 errors in 69 files (pre-existing repository baseline; none in the new
 # audit/CMEK/security modules or new tests)
 ```
 
