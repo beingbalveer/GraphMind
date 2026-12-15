@@ -9,12 +9,8 @@ import { DropdownMenu } from "../dropdown-menu";
 
 describe("DropdownMenu", () => {
   it("keeps product branch-tab triggers as labelled Button controls", () => {
-    const branchPane = readFileSync(resolve(process.cwd(), "src/components/chat/BranchChatPane.tsx"), "utf8");
     const sidePeekSheet = readFileSync(resolve(process.cwd(), "src/components/chat/SidePeekBranchSheet.tsx"), "utf8");
 
-    expect(branchPane).toMatch(
-      /trigger=\{\s*<Button[\s\S]{0,300}aria-label="Branch tab options"/
-    );
     expect(sidePeekSheet).toMatch(
       /trigger=\{\s*<Button[\s\S]{0,300}aria-label="Side branch tab options"/
     );

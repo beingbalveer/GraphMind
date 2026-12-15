@@ -1,8 +1,9 @@
-import { act, render, renderHook, screen, fireEvent } from "@testing-library/react";
+import { act, render, renderHook, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { SettingsModal } from "../SettingsModal";
+import { SettingsPage } from "../SettingsPage";
 import { useModelConfig } from "@/hooks/useModelConfig";
 import { exportTreeToJson } from "@/lib/exportUtils";
 import type { ConversationTree } from "@graphmind/shared";
@@ -18,13 +19,11 @@ const LLM_STORAGE_KEY = "graphmind:llm-config";
  */
 
 describe("LSI-039 provider matrix settings", () => {
-  it("exposes every supported provider and maps the selection onto the saved config", () => {
-    vi.useFakeTimers();
+  it("exposes every supported provider and maps the selection onto the saved config", async () => {
+    const user = userEvent.setup();
     const onSaveConfig = vi.fn();
     render(
-      <SettingsModal
-        isOpen
-        onClose={vi.fn()}
+      <SettingsPage
         config={{
           provider: "gemini",
           model: "gemini-2.5-flash",
@@ -39,26 +38,28 @@ describe("LSI-039 provider matrix settings", () => {
         }}
         onSaveConfig={onSaveConfig}
         onResetDefaults={vi.fn()}
+        onNavigateBack={vi.fn()}
       />,
     );
 
+    await user.click(screen.getByRole("combobox", { name: "Provider" }));
     for (const name of [
       "Google Gemini",
+      "OpenAI",
       "Anthropic Claude",
-      "OpenAI GPT",
       "DeepSeek",
       "Ollama",
       "Mock Engine",
     ]) {
-      expect(screen.getByText(name)).toBeInTheDocument();
+      expect(await screen.findByRole("option", { name })).toBeInTheDocument();
     }
+    await user.click(screen.getByRole("option", { name: "OpenAI" }));
 
-    fireEvent.click(screen.getByText("OpenAI GPT"));
-    fireEvent.change(screen.getByPlaceholderText("sk-proj-..."), {
-      target: { value: "  sk-live-openai-key  " },
-    });
-    fireEvent.click(screen.getByText("GPT-4o Mini"));
-    fireEvent.click(screen.getByRole("button", { name: /Save changes/i }));
+    await user.click(screen.getByRole("combobox", { name: "Model" }));
+    await user.click(await screen.findByRole("option", { name: "gpt-4o-mini" }));
+
+    await user.type(screen.getByLabelText("OpenAI API Key"), "  sk-live-openai-key  ");
+    await user.click(screen.getByRole("button", { name: /Save changes/i }));
 
     expect(onSaveConfig).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -67,7 +68,6 @@ describe("LSI-039 provider matrix settings", () => {
         openaiApiKey: "sk-live-openai-key",
       }),
     );
-    vi.useRealTimers();
   });
 });
 

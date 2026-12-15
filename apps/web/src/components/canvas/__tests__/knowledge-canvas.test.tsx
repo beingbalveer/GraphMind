@@ -5,7 +5,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { TimelineReplayBar } from "../TimelineReplayBar";
 import { CommandPalette } from "../CommandPalette";
-import { FocusDrawer } from "../FocusDrawer";
 import { ConversationTree, TreeNode } from "@graphmind/shared";
 
 describe("Knowledge Canvas - Primitives & Semantic Tokens Compliance", () => {
@@ -15,10 +14,8 @@ describe("Knowledge Canvas - Primitives & Semantic Tokens Compliance", () => {
     "CanvasSurface.tsx",
     "GraphCanvas.tsx",
     "ThreadGraphNode.tsx",
-    "FocusDrawer.tsx",
     "TimelineReplayBar.tsx",
     "CommandPalette.tsx",
-    "CustomBranchEdge.tsx",
     "MindMapEdge.tsx",
   ];
 
@@ -178,64 +175,5 @@ describe("CommandPalette Component", () => {
     fireEvent.click(fitBtn);
     expect(defaultProps.onFitView).toHaveBeenCalled();
     expect(defaultProps.onClose).toHaveBeenCalled();
-  });
-});
-
-describe("FocusDrawer Component", () => {
-  const dummyTree: ConversationTree = {
-    id: "tree-1",
-    rootNodeId: "root",
-    activeNodeId: "root",
-    createdAt: "2026-09-10T10:00:00.000Z",
-    updatedAt: "2026-09-10T10:00:00.000Z",
-    nodes: {
-      root: {
-        id: "root",
-        role: "user",
-        content: "What is quantum computing?",
-        parentId: null,
-        childrenIds: ["node-1"],
-        createdAt: "2026-09-10T10:00:00.000Z",
-        depth: 0,
-      } as TreeNode,
-      "node-1": {
-        id: "node-1",
-        role: "assistant",
-        content: "Here is the quantum explanation...",
-        parentId: "root",
-        childrenIds: [],
-        createdAt: "2026-09-10T10:01:00.000Z",
-        depth: 1,
-      } as TreeNode,
-    },
-  };
-
-  it("renders node content and branch textarea", () => {
-    const onSendFollowUp = vi.fn();
-    const onClose = vi.fn();
-    const onSelectBranch = vi.fn();
-    const onExploreBranch = vi.fn();
-
-    render(
-      <FocusDrawer
-        node={dummyTree.nodes["node-1"]}
-        tree={dummyTree}
-        isOpen={true}
-        onClose={onClose}
-        onSelectBranch={onSelectBranch}
-        onExploreBranch={onExploreBranch}
-        onSendFollowUp={onSendFollowUp}
-      />
-    );
-
-    expect(screen.getByText("Here is the quantum explanation...")).toBeInTheDocument();
-
-    const input = screen.getByPlaceholderText("Ask follow-up in this thread...");
-    fireEvent.change(input, { target: { value: "Tell me more about superposition" } });
-
-    const submitBtn = screen.getByLabelText("Send follow-up");
-    fireEvent.click(submitBtn);
-
-    expect(onSendFollowUp).toHaveBeenCalledWith("Tell me more about superposition", "node-1");
   });
 });

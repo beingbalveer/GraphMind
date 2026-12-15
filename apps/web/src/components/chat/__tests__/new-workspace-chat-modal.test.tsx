@@ -1,6 +1,8 @@
+import { useState } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
-import { NewWorkspaceChatModal } from "../NewWorkspaceChatModal";
+import { NewWorkspaceChatModal, type NewWorkspaceChatCreated } from "../NewWorkspaceChatModal";
 import { apiFetch } from "@/lib/apiClient";
 
 vi.mock("@/lib/apiClient", () => ({ apiFetch: vi.fn() }));
@@ -118,4 +120,125 @@ it("does not navigate when a pending save completes after cancel", async () => {
   await act(async () => resolveSave({ id: "late-root" }));
   expect(onClose).toHaveBeenCalledTimes(1);
   expect(onCreated).not.toHaveBeenCalled();
+});
+
+function ComposerHarness({
+  onCreated,
+}: {
+  onCreated: (chat: NewWorkspaceChatCreated) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        Open composer
+      </button>
+      <NewWorkspaceChatModal
+        {...baseProps}
+        isOpen={open}
+        onClose={() => setOpen(false)}
+        onCreated={onCreated}
+      />
+    </>
+  );
+}
+
+it("supports keyboard-only composition, submits, and returns focus to its trigger", async () => {
+  const user = userEvent.setup({ pointerEventsCheck: 0 });
+  vi.mocked(apiFetch).mockResolvedValue({ id: "root-keyboard" });
+  const onCreated = vi.fn();
+  render(<ComposerHarness onCreated={onCreated} />);
+
+  const trigger = screen.getByRole("button", { name: "Open composer" });
+  trigger.focus();
+  await user.keyboard("{Enter}");
+  expect(
+    screen.getByRole("dialog", { name: "Start a conversation" }),
+  ).toBeVisible();
+  const prompt = screen.getByLabelText("Your first message");
+  expect(prompt).toHaveFocus();
+  await user.keyboard("Keyboard only question");
+
+  const startChat = screen.getByRole("button", { name: "Start chat" });
+  for (let step = 0; step < 8 && !startChat.matches(":focus"); step += 1) {
+    await user.tab();
+  }
+  expect(startChat).toHaveFocus();
+  await user.keyboard("{Enter}");
+
+  await waitFor(() =>
+    expect(onCreated).toHaveBeenCalledWith(
+      expect.objectContaining({
+        rootNodeId: "root-keyboard",
+        prompt: "Keyboard only question",
+      }),
+    ),
+  );
+  await waitFor(() => expect(trigger).toHaveFocus());
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+it("dismisses with Escape and restores focus to the opener", async () => {
+  const user = userEvent.setup({ pointerEventsCheck: 0 });
+  const onCreated = vi.fn();
+  render(<ComposerHarness onCreated={onCreated} />);
+
+  const trigger = screen.getByRole("button", { name: "Open composer" });
+  trigger.focus();
+  await user.keyboard("{Enter}");
+  expect(screen.getByRole("dialog", { name: "Start a conversation" })).toBeVisible();
+  await user.keyboard("{Escape}");
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(trigger).toHaveFocus();
+  expect(onCreated).not.toHaveBeenCalled();
+  expect(apiFetch).not.toHaveBeenCalled();
+});
+
+it("ignores duplicate submissions while the root save is in flight", async () => {
+  let resolveSave!: (value: { id: string }) => void;
+  vi.mocked(apiFetch).mockReturnValue(
+    new Promise((resolve) => {
+      resolveSave = resolve;
+    }),
+  );
+  const onCreated = vi.fn();
+  render(<NewWorkspaceChatModal {...baseProps} onCreated={onCreated} />);
+  fireEvent.change(screen.getByLabelText("Your first message"), {
+    target: { value: "Only save once" },
+  });
+  const startChat = screen.getByRole("button", { name: "Start chat" });
+  fireEvent.click(startChat);
+  fireEvent.click(startChat);
+
+  expect(apiFetch).toHaveBeenCalledTimes(1);
+  await act(async () => resolveSave({ id: "root-once" }));
+  await waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1));
+});
+
+it("does not hand off a saved root after the active workspace changes", async () => {
+  let resolveSave!: (value: { id: string }) => void;
+  vi.mocked(apiFetch).mockReturnValue(
+    new Promise((resolve) => {
+      resolveSave = resolve;
+    }),
+  );
+  const onCreated = vi.fn();
+  const onClose = vi.fn();
+  render(
+    <NewWorkspaceChatModal
+      {...baseProps}
+      isWorkspaceCurrent={() => false}
+      onClose={onClose}
+      onCreated={onCreated}
+    />,
+  );
+  fireEvent.change(screen.getByLabelText("Your first message"), {
+    target: { value: "Do not hijack navigation" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Start chat" }));
+
+  await act(async () => resolveSave({ id: "late-root" }));
+  expect(onCreated).not.toHaveBeenCalled();
+  expect(onClose).not.toHaveBeenCalled();
 });
