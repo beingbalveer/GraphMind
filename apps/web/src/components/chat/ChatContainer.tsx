@@ -43,6 +43,8 @@ import { RoadmapWorkspace } from "@/components/roadmap/RoadmapWorkspace";
 import { RoadmapHeader } from "@/components/roadmap/RoadmapHeader";
 import { roadmapRouteMode } from "@/lib/urls";
 import { GraphCanvas } from "../canvas/GraphCanvas";
+import { PresenceLayer } from "../canvas/PresenceLayer";
+import { useCollaboration } from "@/hooks/useCollaboration";
 import { CommandPalette } from "../canvas/CommandPalette";
 import { SettingsPage } from "../settings/SettingsPage";
 import { FileLibraryView } from "../library/FileLibraryView";
@@ -229,6 +231,41 @@ export function ChatContainer({
     "saved",
   );
   const [viewMode, setViewMode] = useState<ViewMode>(initialViewMode);
+  const collabPresence = useCollaboration({
+    workspaceId: currentWorkspace?.id,
+    chatId: activeChatId ?? undefined,
+    kind: "conversation",
+    enabled: viewMode === "chat" ? undefined : false,
+    syncLayout: false,
+  });
+  const {
+    enabled: collabEnabled,
+    connected: collabConnected,
+    canWrite: collabCanWrite,
+    actorId: collabActorId,
+    peers: collabPeers,
+    setFocusNode: setCollabFocusNode,
+    setTyping: setCollabTyping,
+  } = collabPresence;
+  const collabClockRef = useRef(0);
+  const nextCollaborationAttribution = useCallback(() => {
+    if (!collabEnabled || !collabConnected || !collabCanWrite) {
+      return undefined;
+    }
+    collabClockRef.current += 1;
+    const clock = collabClockRef.current;
+    return {
+      actorId: collabActorId,
+      clock,
+      opId: `node_${collabActorId}_${clock}_${Math.random()
+        .toString(36)
+        .slice(2, 8)}`,
+    };
+  }, [collabEnabled, collabConnected, collabCanWrite, collabActorId]);
+  useEffect(() => {
+    if (viewMode !== "chat" || !collabEnabled) return;
+    setCollabFocusNode(tree?.activeNodeId ?? null);
+  }, [viewMode, collabEnabled, setCollabFocusNode, tree?.activeNodeId]);
 
   // Socratic Dialogue Mode: persisted in the conversation root node's metadata,
   // falling back to the learner's persisted tutorStyle preference.
@@ -1137,7 +1174,12 @@ export function ChatContainer({
       const current = (previous ?? Promise.resolve())
         .catch(() => undefined)
         .then(async () => {
-          await persistWorkspaceChatNode(workspaceId, payload);
+          const collaboration =
+            payload.collaboration ?? nextCollaborationAttribution();
+          await persistWorkspaceChatNode(workspaceId, {
+            ...payload,
+            ...(collaboration ? { collaboration } : {}),
+          });
         });
       assistantSaveQueueRef.current.set(key, current);
       return current.finally(() => {
@@ -1145,7 +1187,7 @@ export function ChatContainer({
           assistantSaveQueueRef.current.delete(key);
       });
     },
-    [],
+    [nextCollaborationAttribution],
   );
   useEffect(() => {
     const prepared = pendingPreparedChat;
@@ -1515,6 +1557,7 @@ export function ChatContainer({
           }
 
           // Persist and await the user node before ancestry verification starts.
+          const collaboration = nextCollaborationAttribution();
           await persistWorkspaceChatNode(currentWorkspace.id, {
             id: userNodeId,
             parentId: isFirstMessageInNewChat ? null : parentId,
@@ -1530,6 +1573,7 @@ export function ChatContainer({
                 ? { socraticMode: effectiveSocraticMode }
                 : {}),
             },
+            ...(collaboration ? { collaboration } : {}),
           });
           persistedNodeIdsRef.current.add(userNodeId);
           if (
@@ -1626,6 +1670,7 @@ export function ChatContainer({
       refreshChats,
       persistAssistantResponse,
       setUnsavedAssistant,
+      nextCollaborationAttribution,
       router,
       socraticMode,
       learnerPreferences.tutorStyle,
@@ -2001,6 +2046,7 @@ export function ChatContainer({
             );
           }
 
+          const collaboration = nextCollaborationAttribution();
           await persistWorkspaceChatNode(currentWorkspace.id, {
             id: userNodeId,
             parentId: parentNodeId,
@@ -2009,6 +2055,7 @@ export function ChatContainer({
             highlightedContext: highlightedText || null,
             provider,
             model,
+            ...(collaboration ? { collaboration } : {}),
           });
           persistedNodeIdsRef.current.add(userNodeId);
           if (
@@ -2104,6 +2151,7 @@ export function ChatContainer({
       setUnsavedAssistant,
       sendMessage,
       refreshChats,
+      nextCollaborationAttribution,
       persistedSocraticMode,
       socraticMode,
       learnerPreferences.tutorStyle,
@@ -3258,6 +3306,11 @@ export function ChatContainer({
                 </Button>
               )}
 
+              <PresenceLayer
+                peers={collabPeers}
+                variant="inline"
+                className="mx-auto w-full max-w-[var(--chat-content-max)] px-4 pb-1"
+              />
               {prerequisiteGuidance?.needsAttention && roadmap.view && (
                 <div className="mx-auto w-full max-w-[var(--chat-content-max)] px-4 pb-2">
                   <PrerequisiteGuidance
@@ -3283,7 +3336,6 @@ export function ChatContainer({
                   {socraticModeError}
                 </p>
               )}
-
               <ChatInput
                 ref={composerRef}
                 workspaceId={currentWorkspace?.id}
@@ -3292,6 +3344,7 @@ export function ChatContainer({
                 isStreaming={isStreaming}
                 activeBranch={activeBranch}
                 onClearBranch={clearBranchContext}
+                onTypingChange={setCollabTyping}
                 offline={isOffline}
                 suggestions={promptSuggestions}
                 onSelectSuggestion={handleSuggestionSelect}

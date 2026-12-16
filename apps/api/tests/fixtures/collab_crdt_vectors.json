@@ -1,0 +1,279 @@
+{
+  "vectors": [
+    {
+      "expectedCanonical": "{\"clock\":3,\"fields\":{\"positions.segment:r\":{\"actorId\":\"bob\",\"clock\":3,\"deleted\":false,\"opId\":\"op-b1\",\"value\":{\"x\":30,\"y\":40}},\"viewport\":{\"actorId\":\"alice\",\"clock\":2,\"deleted\":false,\"opId\":\"op-a2\",\"value\":{\"x\":1,\"y\":2,\"zoom\":0.9}}},\"seenOpIds\":[\"op-a1\",\"op-a2\",\"op-b1\"]}",
+      "expectedValues": {
+        "positions.segment:r": {
+          "x": 30,
+          "y": 40
+        },
+        "viewport": {
+          "x": 1,
+          "y": 2,
+          "zoom": 0.9
+        }
+      },
+      "name": "concurrent_drag_convergence",
+      "ops": [
+        {
+          "actorId": "alice",
+          "clock": 1,
+          "field": "positions.segment:r",
+          "opId": "op-a1",
+          "type": "set",
+          "value": {
+            "x": 10,
+            "y": 20
+          }
+        },
+        {
+          "actorId": "alice",
+          "clock": 2,
+          "field": "viewport",
+          "opId": "op-a2",
+          "type": "set",
+          "value": {
+            "x": 1,
+            "y": 2,
+            "zoom": 0.9
+          }
+        },
+        {
+          "actorId": "bob",
+          "clock": 3,
+          "field": "positions.segment:r",
+          "opId": "op-b1",
+          "type": "set",
+          "value": {
+            "x": 30,
+            "y": 40
+          }
+        }
+      ]
+    },
+    {
+      "expectedCanonical": "{\"clock\":5,\"fields\":{\"positions.segment:x\":{\"actorId\":\"bob\",\"clock\":5,\"deleted\":false,\"opId\":\"op-z\",\"value\":{\"x\":9,\"y\":9}},\"topologyKey\":{\"actorId\":\"alice\",\"clock\":5,\"deleted\":false,\"opId\":\"op-c\",\"value\":\"topo-c\"}},\"seenOpIds\":[\"op-a\",\"op-b\",\"op-c\",\"op-z\"]}",
+      "expectedValues": {
+        "positions.segment:x": {
+          "x": 9,
+          "y": 9
+        },
+        "topologyKey": "topo-c"
+      },
+      "name": "same_clock_actor_and_op_tiebreak",
+      "ops": [
+        {
+          "actorId": "alice",
+          "clock": 5,
+          "field": "positions.segment:x",
+          "opId": "op-a",
+          "type": "set",
+          "value": {
+            "x": 1,
+            "y": 1
+          }
+        },
+        {
+          "actorId": "bob",
+          "clock": 5,
+          "field": "positions.segment:x",
+          "opId": "op-z",
+          "type": "set",
+          "value": {
+            "x": 9,
+            "y": 9
+          }
+        },
+        {
+          "actorId": "alice",
+          "clock": 5,
+          "field": "topologyKey",
+          "opId": "op-b",
+          "type": "set",
+          "value": "topo-b"
+        },
+        {
+          "actorId": "alice",
+          "clock": 5,
+          "field": "topologyKey",
+          "opId": "op-c",
+          "type": "set",
+          "value": "topo-c"
+        }
+      ]
+    },
+    {
+      "expectedCanonical": "{\"clock\":5,\"fields\":{\"positions.segment:r\":{\"actorId\":\"bob\",\"clock\":3,\"deleted\":true,\"opId\":\"d-2\",\"value\":null},\"positions.segment:z\":{\"actorId\":\"dave\",\"clock\":5,\"deleted\":false,\"opId\":\"d-5\",\"value\":{\"x\":7,\"y\":8}}},\"seenOpIds\":[\"d-1\",\"d-2\",\"d-3\",\"d-4\",\"d-5\"]}",
+      "expectedValues": {
+        "positions.segment:z": {
+          "x": 7,
+          "y": 8
+        }
+      },
+      "name": "delete_tombstones_and_newer_set",
+      "ops": [
+        {
+          "actorId": "alice",
+          "clock": 2,
+          "field": "positions.segment:r",
+          "opId": "d-1",
+          "type": "set",
+          "value": {
+            "x": 1,
+            "y": 2
+          }
+        },
+        {
+          "actorId": "bob",
+          "clock": 3,
+          "field": "positions.segment:r",
+          "opId": "d-2",
+          "type": "delete",
+          "value": null
+        },
+        {
+          "actorId": "carol",
+          "clock": 4,
+          "field": "positions.segment:z",
+          "opId": "d-3",
+          "type": "set",
+          "value": {
+            "x": 5,
+            "y": 6
+          }
+        },
+        {
+          "actorId": "carol",
+          "clock": 4,
+          "field": "positions.segment:z",
+          "opId": "d-4",
+          "type": "delete",
+          "value": null
+        },
+        {
+          "actorId": "dave",
+          "clock": 5,
+          "field": "positions.segment:z",
+          "opId": "d-5",
+          "type": "set",
+          "value": {
+            "x": 7,
+            "y": 8
+          }
+        }
+      ]
+    },
+    {
+      "expectedCanonical": "{\"clock\":3,\"fields\":{\"a\":{\"actorId\":\"bob\",\"clock\":2,\"deleted\":false,\"opId\":\"m-2\",\"value\":{\"n\":2}},\"b\":{\"actorId\":\"dave\",\"clock\":3,\"deleted\":true,\"opId\":\"m-4\",\"value\":null}},\"seenOpIds\":[\"m-1\",\"m-2\",\"m-3\",\"m-4\"]}",
+      "expectedValues": {
+        "a": {
+          "n": 2
+        }
+      },
+      "name": "mixed_idempotent_dedupe",
+      "ops": [
+        {
+          "actorId": "alice",
+          "clock": 1,
+          "field": "a",
+          "opId": "m-1",
+          "type": "set",
+          "value": {
+            "n": 1
+          }
+        },
+        {
+          "actorId": "bob",
+          "clock": 2,
+          "field": "a",
+          "opId": "m-2",
+          "type": "set",
+          "value": {
+            "n": 2
+          }
+        },
+        {
+          "actorId": "carol",
+          "clock": 2,
+          "field": "b",
+          "opId": "m-3",
+          "type": "set",
+          "value": [
+            1,
+            2,
+            3
+          ]
+        },
+        {
+          "actorId": "dave",
+          "clock": 3,
+          "field": "b",
+          "opId": "m-4",
+          "type": "delete",
+          "value": null
+        },
+        {
+          "actorId": "bob",
+          "clock": 2,
+          "field": "a",
+          "opId": "m-2",
+          "type": "set",
+          "value": {
+            "n": 2
+          }
+        }
+      ]
+    },
+    {
+      "expectedCanonical": "{\"clock\":5,\"fields\":{\"positions.segment:x\":{\"actorId\":\"bob\",\"clock\":5,\"deleted\":false,\"opId\":\"op-z\",\"value\":{\"x\":9,\"y\":9}},\"topologyKey\":{\"actorId\":\"alice\",\"clock\":5,\"deleted\":false,\"opId\":\"op-c\",\"value\":\"topo-c\"}},\"seenOpIds\":[\"op-a\",\"op-b\",\"op-c\",\"op-z\"]}",
+      "expectedValues": {
+        "positions.segment:x": {
+          "x": 9,
+          "y": 9
+        },
+        "topologyKey": "topo-c"
+      },
+      "name": "partitioned_ops_converge",
+      "ops": [
+        {
+          "actorId": "alice",
+          "clock": 5,
+          "field": "positions.segment:x",
+          "opId": "op-a",
+          "type": "set",
+          "value": {
+            "x": 1,
+            "y": 1
+          }
+        },
+        {
+          "actorId": "bob",
+          "clock": 5,
+          "field": "positions.segment:x",
+          "opId": "op-z",
+          "type": "set",
+          "value": {
+            "x": 9,
+            "y": 9
+          }
+        },
+        {
+          "actorId": "alice",
+          "clock": 5,
+          "field": "topologyKey",
+          "opId": "op-b",
+          "type": "set",
+          "value": "topo-b"
+        },
+        {
+          "actorId": "alice",
+          "clock": 5,
+          "field": "topologyKey",
+          "opId": "op-c",
+          "type": "set",
+          "value": "topo-c"
+        }
+      ]
+    }
+  ]
+}

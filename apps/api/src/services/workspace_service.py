@@ -1,3 +1,4 @@
+import uuid
 from collections import deque
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -21,6 +22,13 @@ from schemas.workspace import (
     WorkspaceCurriculumSummary,
     WorkspaceResponse,
     WorkspaceUpdate,
+)
+from services.branch_merge import (
+    branch_metadata,
+    finalize_sibling_resolution,
+    make_attribution,
+    merge_existing_attribution,
+    ordered_children,
 )
 from sqlalchemy import func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -374,9 +382,9 @@ class WorkspaceService:
 
         node_map = {n.id: n for n in ws.nodes}
         tree_children_map: dict[str, list[str]] = {}
-        for n in ws.nodes:
-            if n.parent_id:
-                tree_children_map.setdefault(n.parent_id, []).append(n.id)
+        for parent_id, children in ordered_children(list(ws.nodes)).items():
+            if parent_id:
+                tree_children_map[parent_id] = [child.id for child in children]
 
         if root_id:
             # Filter to only the nodes and edges in the specified chat tree
@@ -393,6 +401,28 @@ class WorkspaceService:
             edges = [
                 e for e in ws.edges if e.source_id in subtree_ids and e.target_id in subtree_ids
             ]
+
+        if any(isinstance((n.metadata_payload or {}).get("branchMerge"), dict) for n in nodes):
+            by_id = {n.id: n for n in nodes}
+            grouped = ordered_children(list(nodes))
+            parent_ids = {n.parent_id for n in nodes if n.parent_id}
+            roots = [n for n in nodes if n.parent_id is None or n.parent_id not in by_id]
+            ordered: list[NodeModel] = []
+            stack = list(reversed(roots))
+            visited: set[str] = set()
+            while stack:
+                current = stack.pop()
+                if current.id in visited:
+                    continue
+                visited.add(current.id)
+                ordered.append(current)
+                for child in reversed(grouped.get(current.id, [])):
+                    stack.append(child)
+            for n in nodes:
+                if n.id not in visited:
+                    ordered.append(n)
+            nodes = ordered
+            del parent_ids
 
         node_responses = [
             NodeResponse(
@@ -570,12 +600,12 @@ class WorkspaceService:
                     archived=archived,
                 )
 
-        # Map parent -> children for fast subtree traversal
+        # Map parent -> children in deterministic collaborative order.
         node_map = {n.id: n for n in ws.nodes}
         children_map: dict[str, list[str]] = {}
-        for n in ws.nodes:
-            if n.parent_id:
-                children_map.setdefault(n.parent_id, []).append(n.id)
+        for parent_id, children in ordered_children(list(ws.nodes)).items():
+            if parent_id:
+                children_map[parent_id] = [child.id for child in children]
 
         chats: List[ChatSummary] = []
         for root in root_nodes:
@@ -816,6 +846,7 @@ class WorkspaceService:
         data: NodeCreate,
         *,
         compute_embedding: bool = True,
+        authenticated_actor_id: Optional[str] = None,
     ) -> NodeResponse:
         """
         Add or update a conversation node in a workspace and ensure directed edges and tree integrity.
@@ -837,6 +868,23 @@ class WorkspaceService:
             res = await session.execute(stmt)
             existing_node = res.scalar_one_or_none()
 
+        collaboration = data.collaboration
+        generated_node_id = (
+            data.id or f"node_{uuid.uuid4().hex[:12]}" if collaboration is not None else data.id
+        )
+        collab_attr = None
+        if collaboration is not None:
+            # Authenticated requests derive attribution from the session user so
+            # a client can never spoof another collaborator's provenance.
+            attributed_actor_id = authenticated_actor_id or collaboration.actor_id
+            collab_attr = make_attribution(
+                attributed_actor_id,
+                collaboration.clock,
+                collaboration.op_id,
+                fallback_actor_id=authenticated_actor_id or "anonymous",
+                fallback_op_id=generated_node_id or f"node_{uuid.uuid4().hex[:12]}",
+            )
+
         effective_parent_id = data.parent_id
         root_node: Optional[NodeModel] = None
 
@@ -854,6 +902,17 @@ class WorkspaceService:
                 raise HTTPException(
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail=f"Parent node '{effective_parent_id}' not found in workspace '{workspace_id}'",
+                )
+            if collab_attr is not None:
+                # Serialize collaborative sibling creation per parent before the
+                # new node is inserted so the sibling set remains deterministic.
+                await session.execute(
+                    select(NodeModel.id)
+                    .where(
+                        NodeModel.id == effective_parent_id,
+                        NodeModel.workspace_id == workspace_id,
+                    )
+                    .with_for_update()
                 )
 
             # Ancestor chain validation: cycle detection, max depth, same workspace, find root
@@ -919,48 +978,75 @@ class WorkspaceService:
                         detail="Branch cannot be moved across different conversation roots",
                     )
 
-            existing_node.content = data.content
-            if data.provider:
-                existing_node.provider = data.provider
-            if data.model:
-                existing_node.model = data.model
-            if data.position_x != 0.0:
-                existing_node.position_x = data.position_x
-            if data.position_y != 0.0:
-                existing_node.position_y = data.position_y
-            if data.metadata:
-                existing_node.metadata_payload = data.metadata
-            if data.highlighted_context is not None:
-                existing_node.highlighted_context = data.highlighted_context
+            overwrite_existing = True
+            collab_metadata: Optional[Dict[str, Any]] = None
+            if collab_attr is not None:
+                merged_meta, overwrite_existing, _outcome = merge_existing_attribution(
+                    existing_content=existing_node.content,
+                    existing_metadata=existing_node.metadata_payload,
+                    attr=collab_attr,
+                    incoming_content=data.content,
+                )
+                collab_metadata = merged_meta
 
-            # Update edge if parent changed
-            if effective_parent_id != existing_node.parent_id:
-                if existing_node.parent_id:
-                    old_edge_id = f"{existing_node.parent_id}->{existing_node.id}"
-                    old_edge = await session.get(EdgeModel, old_edge_id)
-                    if old_edge:
-                        await session.delete(old_edge)
-                existing_node.parent_id = effective_parent_id
-                if effective_parent_id:
-                    new_edge_id = f"{effective_parent_id}->{existing_node.id}"
-                    new_edge = EdgeModel(
-                        id=new_edge_id,
-                        workspace_id=workspace_id,
-                        source_id=effective_parent_id,
-                        target_id=existing_node.id,
-                        highlighted_context=data.highlighted_context,
-                    )
-                    session.add(new_edge)
-            elif effective_parent_id and data.highlighted_context is not None:
-                edge_id = f"{effective_parent_id}->{existing_node.id}"
-                edge = await session.get(EdgeModel, edge_id)
-                if edge:
-                    edge.highlighted_context = data.highlighted_context
+            if overwrite_existing:
+                existing_node.content = data.content
+                if data.provider:
+                    existing_node.provider = data.provider
+                if data.model:
+                    existing_node.model = data.model
+                if data.position_x != 0.0:
+                    existing_node.position_x = data.position_x
+                if data.position_y != 0.0:
+                    existing_node.position_y = data.position_y
+                if collab_attr is not None:
+                    merged_payload = dict(existing_node.metadata_payload or {})
+                    if data.metadata:
+                        for meta_key, meta_value in data.metadata.items():
+                            if meta_key != "branchMerge":
+                                merged_payload[meta_key] = meta_value
+                    if collab_metadata and "branchMerge" in collab_metadata:
+                        merged_payload["branchMerge"] = collab_metadata["branchMerge"]
+                    existing_node.metadata_payload = merged_payload
+                elif data.metadata:
+                    existing_node.metadata_payload = data.metadata
+                if data.highlighted_context is not None:
+                    existing_node.highlighted_context = data.highlighted_context
+
+                # Update edge if parent changed
+                if effective_parent_id != existing_node.parent_id:
+                    if existing_node.parent_id:
+                        old_edge_id = f"{existing_node.parent_id}->{existing_node.id}"
+                        old_edge = await session.get(EdgeModel, old_edge_id)
+                        if old_edge:
+                            await session.delete(old_edge)
+                    existing_node.parent_id = effective_parent_id
+                    if effective_parent_id:
+                        new_edge_id = f"{effective_parent_id}->{existing_node.id}"
+                        new_edge = EdgeModel(
+                            id=new_edge_id,
+                            workspace_id=workspace_id,
+                            source_id=effective_parent_id,
+                            target_id=existing_node.id,
+                            highlighted_context=data.highlighted_context,
+                        )
+                        session.add(new_edge)
+                elif effective_parent_id and data.highlighted_context is not None:
+                    edge_id = f"{effective_parent_id}->{existing_node.id}"
+                    edge = await session.get(EdgeModel, edge_id)
+                    if edge:
+                        edge.highlighted_context = data.highlighted_context
+            else:
+                if collab_metadata is not None:
+                    existing_node.metadata_payload = collab_metadata
 
             node = existing_node
         else:
+            node_metadata = dict(data.metadata or {})
+            if collab_attr is not None:
+                node_metadata["branchMerge"] = branch_metadata(collab_attr)
             node = NodeModel(
-                id=data.id,
+                id=generated_node_id,
                 workspace_id=workspace_id,
                 parent_id=effective_parent_id,
                 role=data.role,
@@ -970,7 +1056,7 @@ class WorkspaceService:
                 model=data.model,
                 position_x=data.position_x,
                 position_y=data.position_y,
-                metadata_payload=data.metadata,
+                metadata_payload=node_metadata,
             )
             session.add(node)
         await session.flush()
@@ -997,6 +1083,14 @@ class WorkspaceService:
             session.add(edge)
 
         await session.flush()
+        if collab_attr is not None and effective_parent_id:
+            await finalize_sibling_resolution(
+                session,
+                workspace_id=workspace_id,
+                parent_node_id=effective_parent_id,
+                touched_node_id=node.id,
+            )
+            await session.flush()
         await session.refresh(node)
         return NodeResponse(
             id=node.id,

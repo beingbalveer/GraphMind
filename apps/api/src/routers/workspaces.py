@@ -388,7 +388,12 @@ async def add_node_to_workspace(
         PERM_CONTENT_CONTRIBUTE,
         branch_node_id=data.parent_id,
     )
-    return await WorkspaceService.add_node_and_edge(db, workspace_id, data)
+    return await WorkspaceService.add_node_and_edge(
+        db,
+        workspace_id,
+        data,
+        authenticated_actor_id=current_user.id,
+    )
 
 
 @router.patch(

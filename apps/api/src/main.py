@@ -22,6 +22,7 @@ from routers import (
     canvas,
     challenges,
     chat,
+    collaboration,
     curator,
     curriculum,
     debate,
@@ -209,6 +210,7 @@ app.include_router(workspace_access.router, prefix="/api/v1")
 app.include_router(chat.router)
 app.include_router(workspaces.router, prefix="/api/v1")
 app.include_router(canvas.router, prefix="/api/v1")
+app.include_router(collaboration.router, prefix="/api/v1")
 app.include_router(roadmap.router, prefix="/api/v1")
 app.include_router(roadmap_jobs.router, prefix="/api/v1")
 app.include_router(curriculum.router, prefix="/api/v1")

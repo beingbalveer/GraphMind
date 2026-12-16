@@ -115,6 +115,21 @@ class Settings(BaseSettings):
         "concurrently within a single stage run.",
     )
 
+    # Real-time multiplayer collaboration (Enterprise §3.1), opt-in
+    COLLABORATION_ENABLED: bool = Field(
+        default=False,
+        description="Enable authenticated real-time collaboration REST/WebSocket endpoints",
+    )
+    COLLAB_PRESENCE_TTL_SECONDS: float = Field(default=25.0, ge=0.1, le=300.0)
+    COLLAB_HEARTBEAT_SECONDS: float = Field(default=10.0, ge=0.05, le=60.0)
+    COLLAB_MAX_OP_BYTES: int = Field(default=65536, ge=256, le=1048576)
+    COLLAB_MAX_OPS_PER_FRAME: int = Field(default=100, ge=1, le=500)
+    COLLAB_MAX_CONNECTIONS_PER_ROOM: int = Field(default=50, ge=1, le=1000)
+    COLLAB_RATE_LIMIT_PER_MINUTE: int = Field(default=600, ge=1, le=100000)
+    COLLAB_PRESENCE_RATE_LIMIT_PER_MINUTE: int = Field(default=2400, ge=1, le=100000)
+    COLLAB_OP_LOG_COMPACT_THRESHOLD: int = Field(default=500, ge=50, le=100000)
+    COLLAB_OP_LOG_RETAIN: int = Field(default=200, ge=10, le=5000)
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:

@@ -1,5 +1,6 @@
 from models.canvas import CanvasLayoutModel
 from models.challenge import ChallengeSubmissionModel, CodeChallengeModel
+from models.collaboration import BranchMergeResolution, CollabDocument, CollabOp
 from models.debate import DebateSessionModel, DebateTurnModel
 from models.flashcard import FlashcardModel
 from models.learning_modes import (
@@ -103,6 +104,9 @@ __all__ = [
     "KnowledgeCheck",
     "RevisionSource",
     "CanvasLayoutModel",
+    "CollabDocument",
+    "CollabOp",
+    "BranchMergeResolution",
     "PublicSnapshot",
     "PublicSnapshotPhase",
     "PublicSnapshotTopic",
