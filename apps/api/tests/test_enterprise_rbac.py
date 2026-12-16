@@ -1,8 +1,10 @@
 """Role-based access control matrix, branch overrides and member management tests."""
 
+import json
 import uuid
 
 import pytest
+from ai_core import ChatRole, GenerationResult
 from database import get_session_factory
 from httpx import ASGITransport, AsyncClient
 from main import app
@@ -556,3 +558,100 @@ async def test_stage_social_gallery_and_flashcard_routes_enforce_rbac_roles() ->
         for user in (owner, editor, admin):
             authorized = await service._authorized_workspace(user.id, ws.id)
             assert authorized.id == ws.id
+
+
+class _FakeComparisonProvider:
+    async def generate(self, messages, config, tools=None):  # type: ignore[no-untyped-def]
+        return GenerationResult(
+            content=json.dumps(
+                {
+                    "conceptA": "WAL",
+                    "conceptB": "MVCC",
+                    "summary": "WAL provides durability while MVCC provides snapshots.",
+                    "dimensions": [
+                        {
+                            "label": "Primary goal",
+                            "conceptA": "Durability",
+                            "conceptB": "Concurrency",
+                        },
+                        {
+                            "label": "Mechanism",
+                            "conceptA": "Append-only log",
+                            "conceptB": "Versioned rows",
+                        },
+                    ],
+                    "exercises": [
+                        {
+                            "prompt": "WAL writes to the ____ before data pages.",
+                            "acceptedAnswers": ["log"],
+                            "explanation": "Write-ahead logging is flushed first.",
+                        }
+                    ],
+                }
+            ),
+            role=ChatRole.ASSISTANT,
+            model_name="fake-model",
+        )
+
+
+@pytest.mark.asyncio
+async def test_body_node_routes_enforce_branch_overrides() -> None:
+    owner = await _create_user("bodynode_owner")
+    editor = await _create_user("bodynode_editor")
+    ws = await _create_workspace(owner.id, "Body node branch RBAC")
+    branch = await _add_root_node(ws.id, "Restricted branch content")
+    sibling = await _add_root_node(ws.id, "Editable sibling content")
+    other = await _add_root_node(ws.id, "Other editable content")
+
+    async with _client(owner.id) as admin_client:
+        member = await _add_member_via_api(admin_client, ws.id, editor.email, "editor")
+        restricted = await admin_client.put(
+            f"/api/v1/workspaces/{ws.id}/members/{member['id']}/branches/{branch.id}",
+            json={"role": "viewer"},
+        )
+        assert restricted.status_code == 200
+
+    async with _client(editor.id) as client:
+        # Discovery accept/enrich take the node ID in the body, not the path.
+        accept_restricted = await client.post(
+            f"/api/v1/workspaces/{ws.id}/discovery/related/accept",
+            json={"nodeId": branch.id, "suggestionId": "catalog:not-a-concept"},
+        )
+        assert accept_restricted.status_code == 403
+        accept_allowed = await client.post(
+            f"/api/v1/workspaces/{ws.id}/discovery/related/accept",
+            json={"nodeId": sibling.id, "suggestionId": "catalog:not-a-concept"},
+        )
+        assert accept_allowed.status_code == 404
+
+        enrich_restricted = await client.post(
+            f"/api/v1/workspaces/{ws.id}/discovery/enrich",
+            json={"nodeId": branch.id},
+        )
+        assert enrich_restricted.status_code == 403
+        enrich_allowed = await client.post(
+            f"/api/v1/workspaces/{ws.id}/discovery/enrich",
+            json={"nodeId": sibling.id},
+        )
+        assert enrich_allowed.status_code == 503
+
+        # Comparisons must authorize both referenced nodes.
+        for node_a, node_b in (
+            (branch.id, sibling.id),
+            (sibling.id, branch.id),
+        ):
+            denied = await client.post(
+                f"/api/v1/workspaces/{ws.id}/comparisons",
+                json={"nodeAId": node_a, "nodeBId": node_b},
+            )
+            assert denied.status_code == 403
+        with pytest.MonkeyPatch.context() as mp:
+            mp.setattr(
+                "services.comparison_service.get_provider",
+                lambda *a, **k: _FakeComparisonProvider(),
+            )
+            allowed = await client.post(
+                f"/api/v1/workspaces/{ws.id}/comparisons",
+                json={"nodeAId": sibling.id, "nodeBId": other.id},
+            )
+        assert allowed.status_code == 201, allowed.text

@@ -1,7 +1,12 @@
 from typing import Optional, cast
 
 from database import get_db
-from dependencies import get_current_user, require_workspace_contribute, require_workspace_read
+from dependencies import (
+    get_current_user,
+    require_workspace_contribute,
+    require_workspace_contribute_base,
+    require_workspace_read,
+)
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from models.user import User
 from models.workspace import Workspace
@@ -134,10 +139,15 @@ async def list_comparisons(
 async def generate_comparison(
     workspace_id: str,
     body: ComparisonGenerateRequest,
-    workspace: Workspace = Depends(require_workspace_contribute),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> ComparisonResponse:
+    await require_workspace_contribute_base(
+        workspace_id, current_user, db, branch_node_id=body.node_a_id
+    )
+    await require_workspace_contribute_base(
+        workspace_id, current_user, db, branch_node_id=body.node_b_id
+    )
     try:
         return await ComparisonService.generate(
             db, workspace_id, current_user.id, body
