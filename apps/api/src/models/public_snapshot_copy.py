@@ -60,6 +60,8 @@ class PublicSnapshotCopy(Timestamps, Base):
         String(64), ForeignKey("curriculum_revisions.id", ondelete="CASCADE")
     )
     idempotency_key: Mapped[str] = mapped_column(String(64))
+    source_slug: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    source_title: Mapped[str | None] = mapped_column(String(180), nullable=True)
 
 
 class PublicSnapshotCopyTopic(Base):

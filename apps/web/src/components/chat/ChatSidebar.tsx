@@ -12,6 +12,7 @@ import {
   MessageSquare,
   Map,
   BarChart3,
+  Smartphone,
   CalendarClock,
 } from "lucide-react";
 import { ChatItem } from "@/lib/workspaceApi";
@@ -49,6 +50,8 @@ interface ChatSidebarProps {
   isStatsActive?: boolean;
   onOpenPlanner?: () => void;
   isPlannerActive?: boolean;
+  onOpenMobileReview?: () => void;
+  isMobileReviewActive?: boolean;
 }
 
 const DEFAULT_WIDTH = 300;
@@ -76,6 +79,8 @@ export function ChatSidebar({
   isStatsActive = false,
   onOpenPlanner,
   isPlannerActive = false,
+  onOpenMobileReview,
+  isMobileReviewActive = false,
 }: ChatSidebarProps) {
   const [deletingChatId, setDeletingChatId] = useState<string | null>(null);
   const [renamingChatId, setRenamingChatId] = useState<string | null>(null);
@@ -127,6 +132,7 @@ export function ChatSidebar({
       !isLibraryActive &&
       !isStatsActive &&
       !isPlannerActive &&
+      !isMobileReviewActive &&
       chat.id === activeChatId;
     const isRenaming = renamingChatId === chat.id;
     const rawTitle = chat.title?.trim() || "New Chat";
@@ -348,6 +354,19 @@ export function ChatSidebar({
               aria-label="Study Session Planner"
             >
               Study Planner
+            </NavigationItem>
+          )}
+
+          {onOpenMobileReview && (
+            <NavigationItem
+              onClick={onOpenMobileReview}
+              icon={<Smartphone />}
+              collapsed={!isOpen}
+              active={isMobileReviewActive}
+              title="Mobile Review"
+              aria-label="Mobile Review"
+            >
+              Mobile Review
             </NavigationItem>
           )}
         </div>

@@ -152,6 +152,28 @@ describe("ChatSidebar & UserMenu Contract (Scope 3, Task 2)", () => {
     expect(handleOpenSettings).toHaveBeenCalledTimes(1);
   });
 
+  it("renders a Mobile Review navigation action wired to the workspace route", async () => {
+    const user = userEvent.setup();
+    const handleOpenMobileReview = vi.fn();
+
+    render(
+      <ChatSidebar
+        isOpen={true}
+        onToggle={vi.fn()}
+        chats={mockChats}
+        activeChatId="chat-1"
+        onSelectChat={vi.fn()}
+        onDeleteChat={vi.fn()}
+        onRenameChat={vi.fn().mockResolvedValue(undefined)}
+        onOpenMobileReview={handleOpenMobileReview}
+      />
+    );
+
+    const mobileReviewBtn = screen.getByRole("button", { name: "Mobile Review" });
+    await user.click(mobileReviewBtn);
+    expect(handleOpenMobileReview).toHaveBeenCalledTimes(1);
+  });
+
   it("marks File Library as active and unhighlights chats when isLibraryActive is true", () => {
     render(
       <ChatSidebar

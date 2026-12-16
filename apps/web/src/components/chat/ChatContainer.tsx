@@ -61,6 +61,8 @@ import { useModelConfig } from "@/hooks/useModelConfig";
 import { usePreferences } from "@/context/PreferencesContext";
 import { useScrollAnchor } from "@/hooks/useScrollAnchor";
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
+import { useOfflineStatus } from "@/hooks/useOfflineStatus";
+import { getOfflineStatus } from "@/lib/offline/status";
 import { nearestAssistantNode, selectedContextNodeId } from "@/lib/chatTargets";
 import { buildPromptSuggestions, type PromptSuggestion } from "@/lib/promptSuggestions";
 import { safeGetItem, safeSetItem } from "@/lib/storage";
@@ -77,6 +79,7 @@ import { WorkspaceShell } from "../layout/WorkspaceShell";
 import {
   buildWorkspaceUrl,
   buildLibraryUrl,
+  buildMobileReviewUrl,
   buildChatUrl,
   buildCanvasUrl,
   buildSettingsUrl,
@@ -150,6 +153,8 @@ export function ChatContainer({
     updateNodeMetadata,
     loadTree,
   } = useChatStream();
+  const offlineStatus = useOfflineStatus();
+  const isOffline = !offlineStatus.online;
 
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
   const [isRevisionQueueOpen, setIsRevisionQueueOpen] = useState(false);
@@ -495,6 +500,10 @@ export function ChatContainer({
       if (!currentWorkspace || !activeChatId || !roadmap.view || activeTopicSessionId)
         return;
       if (!roadmap.view.canWrite) return;
+      if (!getOfflineStatus().online) {
+        setRoadmapContextError("You're offline. Reconnect to edit topic context.");
+        return;
+      }
       const next = selected
         ? [...new Set([...selectedRoadmapTopicIds, topicId])]
         : selectedRoadmapTopicIds.filter((id) => id !== topicId);
@@ -559,6 +568,10 @@ export function ChatContainer({
   }, [roadmapMode]);
   const startTopic = async (topicId: string) => {
     if (!roadmap.view?.canWrite || openingRef.current) return;
+    if (!getOfflineStatus().online) {
+      setLearningError("You're offline. Reconnect to open a lesson.");
+      return;
+    }
     openingRef.current = true;
     setOpeningTopic(true);
     setLearningError(null);
@@ -684,6 +697,23 @@ export function ChatContainer({
     },
     [loadTree],
   );
+
+  // Reconnect: refresh cached workspace/chat data once the network returns.
+  const wasOnlineRef = useRef(offlineStatus.online);
+  useEffect(() => {
+    const wasOnline = wasOnlineRef.current;
+    wasOnlineRef.current = offlineStatus.online;
+    if (!wasOnline && offlineStatus.online && currentWorkspace) {
+      void refreshChats(currentWorkspace.id);
+      if (activeChatId) void loadChatTree(currentWorkspace.id, activeChatId);
+    }
+  }, [
+    offlineStatus.online,
+    currentWorkspace,
+    activeChatId,
+    refreshChats,
+    loadChatTree,
+  ]);
 
   // Initialize workspace & load initial chat — runs EXACTLY ONCE on mount.
   useEffect(() => {
@@ -972,6 +1002,10 @@ export function ChatContainer({
   }, [clearMessages, currentWorkspace, router]);
 
   const handleRequestNewChat = useCallback(() => {
+    if (!getOfflineStatus().online) {
+      setLearningError("You're offline. Reconnect to start a new chat.");
+      return;
+    }
     if (roadmap.view && roadmap.view.canWrite && currentWorkspace) {
       newChatOriginRouteRef.current = routeRef.current;
       setIsNewWorkspaceChatOpen(true);
@@ -1224,6 +1258,7 @@ export function ChatContainer({
   const handleDeleteChat = useCallback(
     async (chatId: string) => {
       if (!currentWorkspace) return;
+      if (!getOfflineStatus().online) return;
       await deleteWorkspaceChat(currentWorkspace.id, chatId);
       const remaining = await refreshChats(currentWorkspace.id);
       if (activeChatId === chatId) {
@@ -1255,6 +1290,7 @@ export function ChatContainer({
   const handleRenameChat = useCallback(
     async (chatId: string, newTitle: string) => {
       if (!currentWorkspace || !newTitle.trim()) return;
+      if (!getOfflineStatus().online) return;
       await renameWorkspaceChat(currentWorkspace.id, chatId, newTitle.trim());
       await refreshChats(currentWorkspace.id);
     },
@@ -1265,6 +1301,7 @@ export function ChatContainer({
   const handleTogglePinChat = useCallback(
     async (chatId: string, pinned: boolean) => {
       if (!currentWorkspace) return;
+      if (!getOfflineStatus().online) return;
       await togglePinWorkspaceChat(currentWorkspace.id, chatId, pinned);
       await refreshChats(currentWorkspace.id);
     },
@@ -1274,6 +1311,7 @@ export function ChatContainer({
   // Rename a branch tab — updates local state and persists to backend
   const handleRenameBranch = useCallback(
     async (rootNodeId: string, newTitle: string) => {
+      if (!getOfflineStatus().online) return;
       updateNodeMetadata(rootNodeId, { title: newTitle });
       if (currentWorkspace) {
         await updateWorkspaceNodeMetadata(currentWorkspace.id, rootNodeId, {
@@ -1287,6 +1325,7 @@ export function ChatContainer({
   // Pin or unpin a branch tab — updates local state and persists to backend
   const handleTogglePinBranch = useCallback(
     async (rootNodeId: string, pinned: boolean) => {
+      if (!getOfflineStatus().online) return;
       updateNodeMetadata(rootNodeId, { pinned });
       if (currentWorkspace) {
         await updateWorkspaceNodeMetadata(currentWorkspace.id, rootNodeId, {
@@ -1322,6 +1361,10 @@ export function ChatContainer({
       sendOptions?: { socraticMode?: boolean },
     ) => {
       if (!currentWorkspace) return;
+      if (!getOfflineStatus().online) {
+        setLearningError("You're offline. Reconnect to send messages.");
+        return;
+      }
       const effectiveSocraticMode =
         sendOptions?.socraticMode ?? socraticMode;
 
@@ -1508,6 +1551,10 @@ export function ChatContainer({
 
   const handleResumeSavedRoot = useCallback(async () => {
     if (!currentWorkspace || !tree || !activeChatId || activeTopicSessionId) return;
+    if (!getOfflineStatus().online) {
+      setLearningError("You're offline. Reconnect to send messages.");
+      return;
+    }
     const root = tree.nodes[tree.rootNodeId];
     if (!root || tree.rootNodeId !== activeChatId || root.role !== "user") return;
     const roadmapTopicIds = Array.isArray(root.metadata?.roadmapTopicIds)
@@ -1612,6 +1659,10 @@ export function ChatContainer({
 
   const handleRetryAssistantSave = useCallback(async () => {
     if (!unsavedAssistant) return;
+    if (!getOfflineStatus().online) {
+      setLearningError("You're offline. Reconnect to save this response.");
+      return;
+    }
     const assistantId = unsavedAssistant.id;
     const workspaceId = unsavedAssistant.workspaceId;
     const generationKey = `${workspaceId}:${assistantId}`;
@@ -1817,6 +1868,10 @@ export function ChatContainer({
       },
     ) => {
       if (!currentWorkspace) return;
+      if (!getOfflineStatus().online) {
+        setLearningError("You're offline. Reconnect to send messages.");
+        return;
+      }
 
       let createdUserNodeId: string | null = null;
       let createdAssistantNodeId: string | null = null;
@@ -2180,6 +2235,7 @@ export function ChatContainer({
   // Handle response rating (👍 / 👎) with real-time PostgreSQL persistence
   const handleRateResponse = useCallback(
     async (nodeId: string, rating: "up" | "down" | null) => {
+      if (!getOfflineStatus().online) return;
       updateNodeMetadata(nodeId, { rating });
       if (currentWorkspace) {
         await updateWorkspaceNodeMetadata(currentWorkspace.id, nodeId, {
@@ -2246,6 +2302,10 @@ export function ChatContainer({
 
   const handleEditUserMessage = useCallback(
     async (userNodeId: string, newContent: string) => {
+      if (!getOfflineStatus().online) {
+        setLearningError("You're offline. Reconnect to edit messages.");
+        return;
+      }
       await editUserMessage(userNodeId, newContent);
       if (currentWorkspace) {
         await updateWorkspaceNodeContent(
@@ -2256,6 +2316,17 @@ export function ChatContainer({
       }
     },
     [currentWorkspace, editUserMessage],
+  );
+
+  const handleRegenerateResponse = useCallback(
+    async (assistantNodeId: string) => {
+      if (!getOfflineStatus().online) {
+        setLearningError("You're offline. Reconnect to regenerate responses.");
+        return;
+      }
+      await regenerateResponse(assistantNodeId);
+    },
+    [regenerateResponse],
   );
 
   const handleSendNewSiblingBranch = useCallback(
@@ -2587,6 +2658,18 @@ export function ChatContainer({
 
   return (
     <>
+      {offlineStatus.fromCache && (
+        <div
+          role="status"
+          data-testid="offline-cache-banner"
+          className="fixed left-1/2 top-16 z-40 w-[min(92vw,32rem)] -translate-x-1/2 rounded-xl border border-info bg-info-bg px-3 py-2 text-center text-xs text-info shadow-xs"
+        >
+          Viewing cached workspace data —{" "}
+          {offlineStatus.online
+            ? "refreshing with the latest changes."
+            : "read-only while offline. Reconnect to refresh."}
+        </div>
+      )}
       <WorkspaceShell
         navigation={
           <ChatSidebar
@@ -2614,6 +2697,11 @@ export function ChatContainer({
             onOpenFileLibrary={() => {
               if (currentWorkspace) {
                 router.push(buildLibraryUrl(currentWorkspace.id));
+              }
+            }}
+            onOpenMobileReview={() => {
+              if (currentWorkspace) {
+                router.push(buildMobileReviewUrl(currentWorkspace.id));
               }
             }}
           />
@@ -2669,7 +2757,13 @@ export function ChatContainer({
                   }
                 }
               }}
-              syncStatus={syncStatus}
+              syncStatus={
+                !offlineStatus.online
+                  ? "offline"
+                  : offlineStatus.pendingWrites > 0
+                    ? "syncing"
+                    : syncStatus
+              }
               workspaceName={currentWorkspace?.name || "Main Workspace"}
               onOpenModelConfig={handleOpenSettings}
               onOpenFileLibrary={() => {
@@ -2830,7 +2924,9 @@ export function ChatContainer({
               onSelectNode={handleSelectTreeNode}
               onDiscoveryNodeCreated={handleDiscoveryNodeCreated}
               onDeleteBranch={(nodeId) =>
-                currentWorkspace && deleteBranch(nodeId, currentWorkspace.id)
+                currentWorkspace &&
+                getOfflineStatus().online &&
+                deleteBranch(nodeId, currentWorkspace.id)
               }
               onExploreBranch={(nodeId, text) => {
                 handleOpenSidePeek(nodeId, text || undefined);
@@ -2928,6 +3024,7 @@ export function ChatContainer({
                           <Button
                             key={index}
                             variant="outline"
+                            disabled={isOffline}
                             onClick={() => {
                               handleSendMessage(item.prompt);
                             }}
@@ -3000,7 +3097,7 @@ export function ChatContainer({
                               index === lastAssistantIndex
                             }
                             onRetry={retryCurrentLesson}
-                            onRegenerate={regenerateResponse}
+                            onRegenerate={handleRegenerateResponse}
                             onEditUserMessage={handleEditUserMessage}
                             onSwitchBranch={switchBranch}
                             onExploreBranch={handleExplainBranchFromMain}
@@ -3082,6 +3179,7 @@ export function ChatContainer({
                 isStreaming={isStreaming}
                 activeBranch={activeBranch}
                 onClearBranch={clearBranchContext}
+                offline={isOffline}
                 suggestions={promptSuggestions}
                 onSelectSuggestion={handleSuggestionSelect}
                 socraticMode={socraticMode}
@@ -3116,7 +3214,9 @@ export function ChatContainer({
           onSendNewSiblingBranch={handleSendNewSiblingBranch}
           onSelectSiblingTab={handleSwitchSidePeekSiblingTab}
           onDeleteBranch={(nodeId) =>
-            currentWorkspace && deleteBranch(nodeId, currentWorkspace.id)
+            currentWorkspace &&
+            getOfflineStatus().online &&
+            deleteBranch(nodeId, currentWorkspace.id)
           }
           onRenameBranch={handleRenameBranch}
           onTogglePinBranch={handleTogglePinBranch}
@@ -3128,7 +3228,7 @@ export function ChatContainer({
               { mode: "push" },
             );
           }}
-          onRegenerate={regenerateResponse}
+          onRegenerate={handleRegenerateResponse}
           onEditUserMessage={handleEditUserMessage}
           onSwitchBranch={switchBranch}
           onRateResponse={handleRateResponse}

@@ -71,6 +71,7 @@ class PublicSnapshot(Timestamps, Base):
     outcomes: Mapped[list[str]] = mapped_column(JSON, default=list)
     prerequisites: Mapped[list[str]] = mapped_column(JSON, default=list)
     tags: Mapped[list[str]] = mapped_column(JSON, default=list)
+    author_label: Mapped[str | None] = mapped_column(String(120), nullable=True)
     content_hash: Mapped[str] = mapped_column(String(64))
     status: Mapped[str] = mapped_column(String(16), default="published")
     published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

@@ -3,6 +3,7 @@ from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
+from schemas.curriculum import ForkedFrom
 
 
 class BaseSchema(BaseModel):
@@ -99,6 +100,9 @@ class WorkspaceCurriculumSummary(BaseSchema):
     completed_topics: int = Field(default=0, description="Topics completed by requesting learner")
     progress_percent: float = Field(default=0.0, description="Percentage of curriculum completed")
     source_snapshot_ref: Optional[str] = Field(default=None, description="Template snapshot version reference")
+    forked_from: Optional[ForkedFrom] = Field(
+        default=None, description="Public roadmap provenance when this workspace is a forked copy"
+    )
     origin_job_id: Optional[str] = Field(default=None, description="Original generation job ID if generated")
     updated_at: Optional[datetime] = None
 
