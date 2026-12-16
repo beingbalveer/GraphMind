@@ -283,10 +283,20 @@ class CurriculumTopicOriginData(CurriculumSchema):
     unavailable: bool = False
 
 
+class ForkedFrom(CurriculumSchema):
+    """Durable provenance of a private copy saved from a public roadmap."""
+
+    template_id: str = Field(min_length=1, max_length=64)
+    slug: str = Field(min_length=1, max_length=64)
+    title: str = Field(min_length=1, max_length=180)
+    snapshot_version: str = Field(min_length=1, max_length=32)
+
+
 class CurriculumView(CurriculumSchema):
     roadmap_id: str
     workspace_id: str
     can_write: bool = False
+    is_owner: bool = False
     canvas_anchor_chat_id: str
     revision_id: str
     profile: LearningProfile
@@ -295,6 +305,7 @@ class CurriculumView(CurriculumSchema):
     progress: dict[str, TopicProgressData]
     validation: ValidationReport
     origins: list[CurriculumTopicOriginData] = Field(default_factory=list)
+    forked_from: ForkedFrom | None = None
 
 
 class TopicSessionData(CurriculumSchema):

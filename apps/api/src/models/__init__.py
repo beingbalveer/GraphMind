@@ -33,6 +33,13 @@ from models.roadmap import (
     WeeklyAssignment,
 )
 from models.roadmap_job import RoadmapJob, RoadmapJobEvent, RoadmapJobReference, RoadmapToolReceipt
+from models.social_learning import (
+    ChallengeParticipant,
+    StudyBuddyNote,
+    StudyBuddyPair,
+    UserBadge,
+    WeeklyChallenge,
+)
 from models.study_planner import (
     DailyRevisionDigest,
     DigestOutboxMessage,
@@ -98,6 +105,11 @@ __all__ = [
     "ChallengeSubmissionModel",
     "TeachBackSessionModel",
     "TeachBackEvaluationModel",
+    "StudyBuddyPair",
+    "StudyBuddyNote",
+    "WeeklyChallenge",
+    "ChallengeParticipant",
+    "UserBadge",
     "AnalogyModel",
     "AnalogyVoteModel",
     "ComparisonModel",
