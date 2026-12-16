@@ -15,8 +15,20 @@ from schemas.curator import (
     TopicRecommendation,
     WorkspaceTimelineResponse,
 )
-from schemas.mastery import ConceptCreate, ConceptResponse
-from services.mastery_service import DEFAULT_STALENESS_DAYS, MasteryService
+from schemas.mastery import (
+    ConceptCreate,
+    ConceptResponse,
+    ExplorationDepth,
+    NodeHeatmapEntry,
+)
+from services.mastery_service import (
+    DEFAULT_STALENESS_DAYS,
+    DEPTH_RANK,
+    MasteryService,
+    build_workspace_heatmap_entries,
+    compute_exploration_depth,
+    spaced_repetition_signal,
+)
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -26,6 +38,32 @@ logger = structlog.get_logger()
 
 def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+SEVERITY_PRIORITY_WEIGHTS: Dict[str, float] = {"high": 0.35, "medium": 0.22, "low": 0.10}
+STATUS_WEAKNESS_WEIGHTS: Dict[str, float] = {
+    "weak_retention": 0.22,
+    "stale": 0.20,
+    "unexplored": 0.17,
+    "missing": 0.08,
+}
+DEPTH_WEAKNESS_WEIGHTS: Dict[ExplorationDepth, float] = {
+    "surface": 0.10,
+    "moderate": 0.05,
+    "deep": 0.0,
+    "mastered": 0.0,
+}
+IMPORTANCE_PRIORITY_WEIGHTS: Dict[str, float] = {
+    "foundational": 0.15,
+    "core": 0.08,
+    "specialized": 0.02,
+}
+STATUS_FACTOR_LABELS: Dict[str, str] = {
+    "missing": "missing from workspace",
+    "unexplored": "adopted but unexplored",
+    "stale": "retention stale",
+    "weak_retention": "weak retention",
+}
 
 
 @dataclass
@@ -38,6 +76,85 @@ class DomainConcept:
     importance: str = "core"  # foundational, core, specialized
     description: str = ""
     rationale_template: Optional[str] = None
+
+
+def _exploration_depth_for_gap(
+    matching_concepts: List[ConceptModel],
+    heatmap_entries: Dict[str, NodeHeatmapEntry],
+) -> ExplorationDepth:
+    """Shared depth aggregation for a gap's matching workspace concepts."""
+    if not matching_concepts:
+        return "surface"
+
+    linked_entries = [
+        heatmap_entries[node.id]
+        for concept in matching_concepts
+        for node in (concept.nodes or [])
+        if node.id in heatmap_entries
+    ]
+    if linked_entries:
+        best_entry = max(
+            linked_entries,
+            key=lambda entry: (
+                DEPTH_RANK.get(entry.depth, 0),
+                entry.heat_score,
+                entry.questions_asked,
+                entry.branch_count,
+            ),
+        )
+        return best_entry.depth
+
+    best_concept = max(matching_concepts, key=lambda concept: concept.confidence_score)
+    _, spaced_repetition_passed, _ = spaced_repetition_signal(
+        best_concept.metadata_payload
+    )
+    return compute_exploration_depth(
+        questions_asked=0,
+        branch_count=0,
+        quiz_completed=(best_concept.times_quizzed or 0) > 0,
+        spaced_repetition_passed=spaced_repetition_passed,
+    )
+
+
+def _gap_priority(
+    *,
+    dc: DomainConcept,
+    status: KnowledgeGapStatus,
+    severity: KnowledgeGapSeverity,
+    dependent_count: int,
+    exploration_depth: ExplorationDepth,
+    best_concept: Optional[ConceptModel],
+) -> tuple[float, List[str]]:
+    """Deterministic composite priority: shallow/weak/stale gaps rank above merely missing."""
+    score = SEVERITY_PRIORITY_WEIGHTS.get(severity, 0.10)
+    impact = 0.08 * dependent_count + (0.04 if dependent_count > 1 else 0.0)
+    score += min(0.25, impact)
+    score += STATUS_WEAKNESS_WEIGHTS.get(status, 0.08)
+    score += DEPTH_WEAKNESS_WEIGHTS.get(exploration_depth, 0.0)
+    score += IMPORTANCE_PRIORITY_WEIGHTS.get(dc.importance, 0.08)
+
+    confidence = best_concept.confidence_score if best_concept is not None else None
+    if confidence is not None and confidence < 0.4:
+        score += 0.10 * (1.0 - max(0.0, confidence) / 0.4)
+    if status == "stale":
+        score += 0.08
+
+    factors: List[str] = [
+        STATUS_FACTOR_LABELS.get(status, status),
+        f"{exploration_depth} exploration depth",
+    ]
+    if dependent_count > 0:
+        factors.append(
+            f"blocks {dependent_count} downstream concept"
+            f"{'' if dependent_count == 1 else 's'}"
+        )
+    if confidence is not None:
+        factors.append(f"{round(confidence * 100)}% confidence")
+    if status == "stale":
+        factors.append("overdue for review")
+    factors.append(f"{dc.importance} prerequisite")
+
+    return round(max(0.0, min(1.0, score)), 4), factors
 
 
 # Canonical Domain Dependency Graph (Ontology DAG)
@@ -379,7 +496,21 @@ class CuratorService:
         concepts_res = await db.execute(concepts_stmt)
         workspace_concepts = list(concepts_res.scalars().all())
 
+        nodes_stmt = (
+            select(NodeModel)
+            .where(NodeModel.workspace_id == workspace_id)
+            .order_by(NodeModel.created_at.asc(), NodeModel.id.asc())
+        )
+        nodes_res = await db.execute(nodes_stmt)
+        workspace_nodes = list(nodes_res.scalars().all())
+
         now = _utc_now()
+        heatmap_entries = build_workspace_heatmap_entries(
+            workspace_nodes,
+            workspace_concepts,
+            now=now,
+            staleness_days=staleness_days,
+        )
 
         # Map workspace concepts by matched domain concept ID
         user_domain_matches: Dict[str, List[ConceptModel]] = {}
@@ -490,6 +621,22 @@ class CuratorService:
             else:
                 suggested_action = f"Take a practice quiz on {dc.name} to boost confidence score."
 
+            matching = user_domain_matches.get(gap_id, [])
+            best_concept = (
+                max(matching, key=lambda concept: concept.confidence_score)
+                if matching
+                else None
+            )
+            exploration_depth = _exploration_depth_for_gap(matching, heatmap_entries)
+            priority_score, priority_factors = _gap_priority(
+                dc=dc,
+                status=status,
+                severity=severity,
+                dependent_count=len(dependents),
+                exploration_depth=exploration_depth,
+                best_concept=best_concept,
+            )
+
             gap_items.append(
                 KnowledgeGap(
                     id=dc.id,
@@ -502,19 +649,26 @@ class CuratorService:
                     suggested_action=suggested_action,
                     foundational_importance=dc.importance,
                     prerequisite_ids=dc.prerequisites,
+                    exploration_depth=exploration_depth,
+                    priority_score=priority_score,
+                    priority_factors=priority_factors,
                 )
             )
 
-        # Sort gaps: High severity first, then by number of dependent concepts descending, then name
+        # Sort gaps: composite priority descending (shallow/weak/stale first),
+        # then deterministic tie-breakers for stable ordering.
         severity_weight = {"high": 0, "medium": 1, "low": 2}
         gap_items.sort(
             key=lambda g: (
+                -g.priority_score,
                 severity_weight.get(g.severity, 3),
                 -len(g.dependent_concepts),
                 0 if g.foundational_importance == "foundational" else 1,
                 g.concept_name,
             )
         )
+        for rank, gap in enumerate(gap_items, start=1):
+            gap.priority_rank = rank
 
         high_count = sum(1 for g in gap_items if g.severity == "high")
         med_count = sum(1 for g in gap_items if g.severity == "medium")

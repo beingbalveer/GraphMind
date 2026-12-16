@@ -2,9 +2,37 @@
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { Check, ChevronDown, ChevronRight, Code2 } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Circle,
+  Code2,
+  Layers,
+  Microscope,
+  Trophy,
+  type LucideIcon,
+} from "lucide-react";
 import type { CanvasItem } from "@/lib/canvas/types";
 import { ReviewBadge } from "@/components/reviews/ReviewBadge";
+import type { ExplorationDepth, NodeHeatmapEntry } from "@graphmind/shared";
+import {
+  DEPTH_LABELS,
+  HEAT_CARD_CLASSES,
+  HEAT_TEXT_CLASSES,
+} from "./masteryHeatmap";
+
+const DEPTH_ICONS: Record<ExplorationDepth, LucideIcon> = {
+  surface: Circle,
+  moderate: Layers,
+  deep: Microscope,
+  mastered: Trophy,
+};
+
+type CardHeatInfo = Pick<
+  NodeHeatmapEntry,
+  "temperature" | "depth" | "heatRationale" | "depthSignals"
+>;
 
 interface CanvasCardProps {
   item: CanvasItem;
@@ -15,6 +43,8 @@ interface CanvasCardProps {
   expanded?: boolean;
   completed?: boolean;
   reviewRequired?: boolean;
+  dimmed?: boolean;
+  heat?: CardHeatInfo;
 }
 
 /** One accessible selection surface shared by conversation and curriculum nodes. */
@@ -27,7 +57,14 @@ export function CanvasCard({
   expanded,
   completed,
   reviewRequired = false,
+  dimmed = false,
+  heat,
 }: CanvasCardProps) {
+  const depthLabel = heat ? DEPTH_LABELS[heat.depth] : undefined;
+  const DepthIcon = heat ? DEPTH_ICONS[heat.depth] : undefined;
+  const heatDescription = heat
+    ? `Exploration depth: ${depthLabel}. ${heat.heatRationale}`
+    : undefined;
   const isChallenge = item.kind === "challenge";
   const accessibleLabel = isChallenge
     ? `Code challenge: ${item.summary || item.title}`.replace(/\s+/g, " ").trim()
@@ -37,9 +74,23 @@ export function CanvasCard({
       variant="ghost"
       aria-label={accessibleLabel}
       aria-pressed={selected}
-      aria-description={item.summary}
-      title={compact ? item.summary : undefined}
+      aria-description={
+        heatDescription
+          ? [item.summary, heatDescription].filter(Boolean).join(" ")
+          : item.summary
+      }
+      title={
+        heatDescription
+          ? heatDescription
+          : compact
+            ? item.summary
+            : undefined
+      }
       aria-expanded={expanded}
+      data-canvas-node-card={item.id}
+      data-dimmed={dimmed ? "true" : undefined}
+      data-heat-temperature={heat?.temperature}
+      data-exploration-depth={heat?.depth}
       onClick={(event) => {
         event.stopPropagation();
         onSelect(item.selectionId);
@@ -54,11 +105,16 @@ export function CanvasCard({
           : item.lane === "spine"
             ? "bg-canvas-milestone"
             : "bg-canvas-topic",
+        heat && HEAT_CARD_CLASSES[heat.temperature],
+        heat ? "transition-colors motion-reduce:transition-none" : null,
         selected
           ? "border-foreground"
-          : isChallenge
-            ? "border-challenge-border"
-            : "border-border",
+          : heat
+            ? null
+            : isChallenge
+              ? "border-challenge-border"
+              : "border-border",
+        dimmed && "opacity-40",
       )}
     >
       <span className="flex w-full items-center justify-center gap-1">
@@ -90,7 +146,7 @@ export function CanvasCard({
       {reviewRequired && (
         <ReviewBadge className="absolute -left-2 -top-2 shadow-2xs" />
       )}
-      {(!compact || item.metaLabel) && (
+      {(!compact || item.metaLabel || heat) && (
         <span
           className={cn(
             "canvas-card-meta flex w-full items-center text-2xs font-normal text-foreground-muted",
@@ -104,6 +160,23 @@ export function CanvasCard({
                 ? `${item.itemIds.length} ${item.itemIds.length === 1 ? "message" : "messages"}`
                 : (item.metaLabel ?? item.kind)}
           </span>
+          {heat && DepthIcon && depthLabel && (
+            <span
+              data-testid="depth-indicator"
+              data-depth={heat.depth}
+              data-temperature={heat.temperature}
+              className={cn(
+                "inline-flex min-w-0 items-center gap-1 font-medium",
+                HEAT_TEXT_CLASSES[heat.temperature],
+              )}
+            >
+              <DepthIcon aria-hidden className="size-3 shrink-0" />
+              <span className="truncate">{depthLabel}</span>
+              <span className="sr-only">
+                {heat.heatRationale}. {heat.depthSignals.join(", ")}
+              </span>
+            </span>
+          )}
           {streaming && <span role="status">Writing…</span>}
         </span>
       )}

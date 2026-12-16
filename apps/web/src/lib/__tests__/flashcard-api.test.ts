@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   listNodeFlashcards,
+  listWorkspaceFlashcards,
   generateNodeFlashcards,
   updateNodeFlashcard,
   deleteNodeFlashcard,
@@ -46,6 +47,33 @@ describe("flashcardApi", () => {
         method: "GET",
         credentials: "include",
       })
+    );
+  });
+
+  it("lists workspace flashcards from the workspace-scoped endpoint", async () => {
+    const mockCards = [
+      {
+        id: "card_1",
+        workspaceId: "ws_1",
+        sourceNodeId: "node_1",
+        question: "What is WAL?",
+        answer: "Write-Ahead Logging.",
+        position: 0,
+        createdAt: "2026-09-11T00:00:00Z",
+        updatedAt: "2026-09-11T00:00:00Z",
+      },
+    ];
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => mockCards,
+    });
+
+    const result = await listWorkspaceFlashcards("ws_1");
+    expect(result).toEqual(mockCards);
+    expect(global.fetch).toHaveBeenCalledWith(
+      "/api/v1/workspaces/ws_1/flashcards",
+      expect.objectContaining({ method: "GET", credentials: "include" })
     );
   });
 

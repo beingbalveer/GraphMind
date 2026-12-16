@@ -11,6 +11,7 @@ from models.user import WorkspaceMember
 LAYOUT = {
     "version": "spine-v1", "positions": {"segment:a": {"x": 12, "y": 24}},
     "viewport": {"x": 0, "y": 10, "zoom": 0.8}, "topologyKey": "a",
+    "collapsedNodeIds": [], "focusMode": False, "focusNodeId": None,
 }
 
 
@@ -102,3 +103,66 @@ async def test_canvas_validation_and_concurrent_first_write() -> None:
         ])
         assert sorted(r.status_code for r in results) == [200, 409]
         assert (await client.get(url)).json()["revision"] == 1
+
+
+@pytest.mark.asyncio
+async def test_canvas_persists_collapse_and_focus_view_state() -> None:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        await register(client)
+        wid, cid = await create_chat(client)
+        url = endpoint(wid, cid)
+        legacy = {
+            "version": "spine-v1", "positions": {"segment:a": {"x": 1, "y": 2}},
+            "viewport": None, "topologyKey": "legacy",
+        }
+        created = await client.put(url, json={"baseRevision": 0, "layout": legacy})
+        assert created.status_code == 200
+        assert created.json()["layout"] == {
+            **legacy, "collapsedNodeIds": [], "focusMode": False, "focusNodeId": None,
+        }
+        stored = await client.get(url)
+        assert stored.json()["layout"] == created.json()["layout"]
+
+        view_state = {
+            **LAYOUT,
+            "collapsedNodeIds": ["segment:b", "segment:a", "segment:a"],
+            "focusMode": True,
+            "focusNodeId": "segment:a",
+        }
+        saved = await client.put(url, json={"baseRevision": 1, "layout": view_state})
+        assert saved.status_code == 200
+        assert saved.json()["layout"]["collapsedNodeIds"] == ["segment:b", "segment:a"]
+        assert saved.json()["layout"]["focusMode"] is True
+        assert saved.json()["layout"]["focusNodeId"] == "segment:a"
+        assert (await client.get(url)).json()["layout"] == saved.json()["layout"]
+
+        cleared = await client.put(
+            url,
+            json={
+                "baseRevision": 2,
+                "layout": {**LAYOUT, "focusMode": False, "focusNodeId": "   "},
+            },
+        )
+        assert cleared.status_code == 200
+        assert cleared.json()["layout"]["focusMode"] is False
+        assert cleared.json()["layout"]["focusNodeId"] is None
+
+
+@pytest.mark.asyncio
+async def test_canvas_rejects_invalid_view_state_payloads() -> None:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        await register(client)
+        wid, cid = await create_chat(client)
+        url = endpoint(wid, cid)
+        invalid_layouts = [
+            {**LAYOUT, "collapsedNodeIds": "not-a-list"},
+            {**LAYOUT, "collapsedNodeIds": ["x" * 65]},
+            {**LAYOUT, "collapsedNodeIds": [str(i) for i in range(501)]},
+            {**LAYOUT, "focusMode": "yes"},
+            {**LAYOUT, "focusNodeId": "x" * 65},
+        ]
+        for invalid in invalid_layouts:
+            assert (
+                await client.put(url, json={"baseRevision": 0, "layout": invalid})
+            ).status_code == 422
+        assert (await client.get(url)).json()["revision"] == 0

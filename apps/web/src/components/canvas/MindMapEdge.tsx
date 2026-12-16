@@ -14,6 +14,7 @@ export interface MindMapEdgeData {
   isStreaming?: boolean;
   relationKind?: string;
   simple?: boolean;
+  dimmed?: boolean;
 }
 
 export const MindMapEdge = memo(function MindMapEdge({
@@ -70,7 +71,8 @@ export const MindMapEdge = memo(function MindMapEdge({
             (edgeData.simple && edgeData.relationKind === "containment")
               ? "4,4"
               : undefined,
-          transition: "stroke 0.2s, stroke-width 0.2s",
+          opacity: edgeData.dimmed ? 0.25 : 1,
+          transition: "stroke 0.2s, stroke-width 0.2s, opacity 0.2s",
         }}
       />
     </>
