@@ -12,7 +12,7 @@ Issue: BD-125. Branch: `agent/coder/bd-125` (targets `stage`).
   snapshot), `collab_ops` (deduped persistent op log), `branch_merge_resolutions`
   (canonical sibling order + provenance).
 - `apps/api/alembic/versions/20261215_0021_add_collaboration.py` — additive,
-  linear migration chained after the latest stage head `20261215_0020_onboarding` (single Alembic head).
+  linear migration chained after the latest stage head `20261216_0004_bd108_quiz` (single Alembic head).
 - `apps/api/src/services/collab_service.py` — room-scoped persistence, server
   side actor attribution, validation/size limits, idempotent op application,
   safe compaction, workspace role authorization, chat-root validation.
@@ -242,6 +242,45 @@ pnpm --filter @graphmind/web typecheck
 pnpm --filter @graphmind/web build
 # Next.js 15.1.7 production build succeeded
 ```
+
+## Round-3 stage refresh (2026-12-16)
+
+`origin/stage` advanced to `a2df091` (BD-108 quiz, Alembic head
+`20261216_0004_bd108_quiz`, `down_revision = 20261215_0020_onboarding`).
+Merged `origin/stage` into `agent/coder/bd-125` (commit `9a6af5a`, plus this
+evidence commit). Content conflicts were limited to the five head-assertion
+tests (`test_challenge_migration.py`, `test_debate_weekly_report_migration.py`,
+`test_social_learning_migration.py`, `test_study_planner_migration.py`,
+`test_teach_back_migration.py`); each was resolved to assert the single new
+head `20261215_0021`. `20261215_0021_add_collaboration.py` was re-chained with
+`down_revision = "20261216_0004_bd108_quiz"` (same unique revision id),
+`test_teach_back_migration.py` asserts the collaboration migration follows
+`20261216_0004_bd108_quiz`, and the rest of the stage changes (quiz feature,
+etc.) merged cleanly. No feature logic changed.
+
+Re-verification on the refreshed branch:
+- Alembic heads: `20261215_0021 (head)`.
+- Targeted backend (`test_collab_crdt`, `test_collab_sync`, `test_branch_merge`,
+  `test_quiz_migration`, `test_teach_back_migration`, `test_challenge_migration`,
+  `test_study_planner_migration`, `test_debate_weekly_report_migration`,
+  `test_social_learning_migration`) on fresh `graphmind_bd125_r3_test`:
+  **31 passed** (14.13s).
+- Full backend (`pytest apps/api/tests -q`) on fresh `graphmind_bd125_r3_full_test`:
+  **860 passed** (166.31s).
+- `ruff check` on all BD-125 backend/test/migration files plus quiz migration:
+  **All checks passed**.
+- Migration round-trip against fresh `graphmind_bd125_r3_mig_test` (minimal
+  `workspaces`/`nodes` tables seeded, stamped `20261216_0004_bd108_quiz`):
+  upgrade head created `collab_documents`, `collab_ops`,
+  `branch_merge_resolutions`; downgrade to `20261216_0004_bd108_quiz` removed
+  them; upgrade head recreated them; `alembic current` ends at
+  `20261215_0021 (head)`.
+- Focused web Vitest (`crdt.test.ts`, `useCollaboration.test.tsx`,
+  `canvas-presence.test.tsx`, `layoutTransport.test.ts`): **20 passed** (4 files).
+- Full web suite (`pnpm --filter @graphmind/web test`): **182 files, 1009 tests
+  passed**.
+- `pnpm --filter @graphmind/web typecheck`: passed.
+- `pnpm --filter @graphmind/web build`: passed (Next.js 15.1.7).
 
 ## Limitations
 
