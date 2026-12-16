@@ -1,10 +1,10 @@
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
-from typing import AsyncIterator, cast
+from typing import AsyncIterator, Optional, cast
 
 import structlog
 from config import get_settings
-from database import Base, get_engine
+from database import Base, get_engine, get_replica_status
 from errors import (
     RoadmapHTTPError,
     http_exception_handler,
@@ -213,23 +213,38 @@ app.include_router(users.router, prefix="/api/v1")
 app.include_router(study_planner.router, prefix="/api/v1")
 
 
+class ReadReplicaHealth(BaseModel):
+    configured: bool
+    active: bool
+    target: str
+    host: Optional[str] = None
+
+
 class HealthCheckResponse(BaseModel):
     status: str
     service: str
     version: str
     timestamp: str
     environment: str
+    read_replica: ReadReplicaHealth
 
 
 @app.get("/healthz", response_model=HealthCheckResponse, tags=["Health"])
 async def health_check() -> HealthCheckResponse:
     """Health check endpoint for container monitoring and sanity checks."""
+    replica = get_replica_status()
     return HealthCheckResponse(
         status="healthy",
         service="graphmind-api",
         version="0.1.0",
         timestamp=datetime.now(timezone.utc).isoformat(),
         environment=settings.ENVIRONMENT,
+        read_replica=ReadReplicaHealth(
+            configured=replica["configured"],
+            active=replica["active"],
+            target=replica["target"],
+            host=replica["host"],
+        ),
     )
 
 
