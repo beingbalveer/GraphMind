@@ -4,8 +4,10 @@ from typing import Any, Dict, List, Optional, Tuple
 import structlog
 from errors import RoadmapHTTPError
 from fastapi import HTTPException, status
+from models.public_snapshot_copy import PublicSnapshotCopy
 from models.roadmap import CurriculumRevision, RevisionItem, Roadmap, TopicChat, TopicProgress
 from models.workspace import EdgeModel, NodeModel, Workspace
+from schemas.curriculum import ForkedFrom
 from schemas.roadmap_job import JobError
 from schemas.workspace import (
     ChatSummary,
@@ -25,6 +27,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 logger = structlog.get_logger()
+
+
+def _forked_from(copy: PublicSnapshotCopy, fallback_title: str) -> ForkedFrom:
+    return ForkedFrom(
+        template_id=copy.template_id,
+        slug=copy.source_slug or copy.template_id,
+        title=copy.source_title or fallback_title,
+        snapshot_version=copy.snapshot_version,
+    )
 
 
 class WorkspaceService:
@@ -72,8 +83,15 @@ class WorkspaceService:
         ws_ids = [ws.id for ws in workspaces]
         roadmaps_by_ws: Dict[str, Tuple[Roadmap, Optional[CurriculumRevision]]] = {}
         progress_by_roadmap: Dict[str, Tuple[int, int, float]] = {}
+        copies_by_ws: Dict[str, PublicSnapshotCopy] = {}
 
         if ws_ids:
+            copies = (
+                await session.scalars(
+                    select(PublicSnapshotCopy).where(PublicSnapshotCopy.workspace_id.in_(ws_ids))
+                )
+            ).all()
+            copies_by_ws = {copy.workspace_id: copy for copy in copies}
             rm_stmt = (
                 select(Roadmap, CurriculumRevision)
                 .outerjoin(CurriculumRevision, Roadmap.current_revision_id == CurriculumRevision.id)
@@ -87,7 +105,7 @@ class WorkspaceService:
                 roadmap_ids.append(rm.id)
 
             if roadmap_ids:
-                total_stmt = (
+                total_items_stmt = (
                     select(RevisionItem.roadmap_id, func.count(RevisionItem.item_id))
                     .where(
                         RevisionItem.roadmap_id.in_(roadmap_ids),
@@ -96,7 +114,8 @@ class WorkspaceService:
                     )
                     .group_by(RevisionItem.roadmap_id)
                 )
-                total_counts = dict((await session.execute(total_stmt)).all())
+                total_rows = (await session.execute(total_items_stmt)).all()
+                total_counts: Dict[str, int] = {row[0]: row[1] for row in total_rows}
 
                 completed_counts: Dict[str, int] = {}
                 if user_id:
@@ -109,7 +128,8 @@ class WorkspaceService:
                         )
                         .group_by(TopicProgress.roadmap_id)
                     )
-                    completed_counts = dict((await session.execute(comp_stmt)).all())
+                    completed_rows = (await session.execute(comp_stmt)).all()
+                    completed_counts = {row[0]: row[1] for row in completed_rows}
 
                 for r_id in roadmap_ids:
                     tot = total_counts.get(r_id, 0)
@@ -124,15 +144,18 @@ class WorkspaceService:
                 rm, rev = roadmaps_by_ws[ws.id]
                 tot, comp, pct = progress_by_roadmap.get(rm.id, (0, 0, 0.0))
                 source_ref = (rm.profile or {}).get("sourceSnapshotRef") or (rm.profile or {}).get("sampleTemplateRef")
+                copy = copies_by_ws.get(ws.id)
+                title = rev.title if rev else (ws.name or "Curriculum")
                 curriculum_summary = WorkspaceCurriculumSummary(
                     roadmap_id=rm.id,
                     revision_id=rm.current_revision_id,
-                    title=rev.title if rev else (ws.name or "Curriculum"),
+                    title=title,
                     status=rev.status if rev else "active",
                     total_topics=tot,
                     completed_topics=comp,
                     progress_percent=pct,
                     source_snapshot_ref=source_ref,
+                    forked_from=_forked_from(copy, title) if copy else None,
                     origin_job_id=rm.origin_job_id,
                     updated_at=rev.updated_at if rev else rm.updated_at,
                 )
@@ -191,17 +214,22 @@ class WorkspaceService:
 
         pct = round((comp / tot * 100.0), 1) if tot > 0 else 0.0
         source_ref = (rm.profile or {}).get("sourceSnapshotRef") or (rm.profile or {}).get("sampleTemplateRef")
+        copy = await session.scalar(
+            select(PublicSnapshotCopy).where(PublicSnapshotCopy.workspace_id == workspace_id)
+        )
+        title = rev.title if rev else "Curriculum"
 
         return [
             WorkspaceCurriculumSummary(
                 roadmap_id=rm.id,
                 revision_id=rm.current_revision_id,
-                title=rev.title if rev else "Curriculum",
+                title=title,
                 status=rev.status if rev else "active",
                 total_topics=tot,
                 completed_topics=comp,
                 progress_percent=pct,
                 source_snapshot_ref=source_ref,
+                forked_from=_forked_from(copy, title) if copy else None,
                 origin_job_id=rm.origin_job_id,
                 updated_at=rev.updated_at if rev else rm.updated_at,
             )

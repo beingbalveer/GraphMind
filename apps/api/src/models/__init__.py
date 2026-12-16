@@ -34,6 +34,13 @@ from models.roadmap import (
     WeeklyAssignment,
 )
 from models.roadmap_job import RoadmapJob, RoadmapJobEvent, RoadmapJobReference, RoadmapToolReceipt
+from models.social_learning import (
+    ChallengeParticipant,
+    StudyBuddyNote,
+    StudyBuddyPair,
+    UserBadge,
+    WeeklyChallenge,
+)
 from models.sso import (
     SsoAuthFlow,
     SsoConsumedAssertion,
@@ -112,6 +119,11 @@ __all__ = [
     "SsoIdentity",
     "SsoAuthFlow",
     "SsoConsumedAssertion",
+    "StudyBuddyPair",
+    "StudyBuddyNote",
+    "WeeklyChallenge",
+    "ChallengeParticipant",
+    "UserBadge",
     "AnalogyModel",
     "AnalogyVoteModel",
     "ComparisonModel",

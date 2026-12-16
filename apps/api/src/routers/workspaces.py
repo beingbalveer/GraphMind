@@ -1,7 +1,7 @@
 from typing import Annotated, Any, Dict, List, Optional
 from uuid import UUID
 
-from database import get_db
+from database import get_db, get_read_db
 from dependencies import (
     get_current_user,
     get_roadmap_user,
@@ -408,7 +408,7 @@ async def search_workspace_semantic(
     workspace_id: str,
     data: SemanticSearchRequest,
     _auth_ws: Workspace = Depends(require_workspace_read),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_read_db),
 ) -> Dict[str, Any]:
     """
     Execute pgvector cosine similarity search across all embedded nodes (read permission required).
@@ -434,7 +434,7 @@ async def search_workspace(
     workspace_id: str,
     data: SemanticSearchRequest,
     _auth_ws: Workspace = Depends(require_workspace_read),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_read_db),
 ) -> WorkspaceSearchResponse:
     """
     Inventory-backed, permission-scoped graph and file search.
@@ -459,7 +459,7 @@ async def discover_cross_branch_links(
     min_similarity: float = Query(default=0.75, ge=0.0, le=1.0),
     limit: int = Query(default=10, ge=1, le=50),
     _auth_ws: Workspace = Depends(require_workspace_read),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_read_db),
 ) -> Dict[str, Any]:
     """
     Discover cross-branch semantic connection opportunities (read permission required).

@@ -201,6 +201,14 @@ export function PublicCourseView({
         <h1 className="mt-4 text-xl font-semibold tracking-tight">
           {roadmap.title}
         </h1>
+        {roadmap.authorLabel && (
+          <p
+            data-testid="public-course-author"
+            className="mt-1 text-xs font-medium text-foreground-muted"
+          >
+            By {roadmap.authorLabel}
+          </p>
+        )}
         <p className="mt-2 max-w-3xl text-sm leading-6 text-foreground-muted">
           {roadmap.summary}
         </p>

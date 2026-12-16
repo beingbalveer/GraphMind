@@ -483,3 +483,76 @@ async def test_branch_override_without_workspace_membership_is_not_an_access_gra
             )
         ).status_code == 404
         assert (await client.get(f"/api/v1/workspaces/{ws.id}/access")).status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_stage_social_gallery_and_flashcard_routes_enforce_rbac_roles() -> None:
+    owner = await _create_user("stage_owner")
+    viewer = await _create_user("stage_viewer")
+    contributor = await _create_user("stage_contributor")
+    editor = await _create_user("stage_editor")
+    admin = await _create_user("stage_admin")
+    outsider = await _create_user("stage_outsider")
+    ws = await _create_workspace(owner.id, "Stage RBAC")
+    await _add_root_node(ws.id)
+
+    async with _client(owner.id) as admin_client:
+        for user, role in (
+            (viewer, "viewer"),
+            (contributor, "contributor"),
+            (editor, "editor"),
+            (admin, "admin"),
+        ):
+            await _add_member_via_api(admin_client, ws.id, user.email, role)
+
+    # Study buddy invite writes are editor/admin scoped (hidden as 404 otherwise).
+    for user, expected in ((viewer, 404), (contributor, 404), (editor, 201), (admin, 201)):
+        async with _client(user.id) as client:
+            assert (
+                await client.post(f"/api/v1/workspaces/{ws.id}/study-buddy/invite")
+            ).status_code == expected
+    for user in (owner, viewer, contributor, editor, admin):
+        async with _client(user.id) as client:
+            assert (
+                await client.get(f"/api/v1/workspaces/{ws.id}/study-buddy")
+            ).status_code == 200
+    async with _client(outsider.id) as client:
+        assert (
+            await client.get(f"/api/v1/workspaces/{ws.id}/study-buddy")
+        ).status_code == 404
+
+    # Gallery publication is owner/admin only; other roles and outsiders get 403.
+    for user in (owner, admin):
+        async with _client(user.id) as client:
+            assert (
+                await client.get(f"/api/v1/workspaces/{ws.id}/publication")
+            ).status_code == 200
+    for user in (viewer, contributor, editor, outsider):
+        async with _client(user.id) as client:
+            assert (
+                await client.get(f"/api/v1/workspaces/{ws.id}/publication")
+            ).status_code == 403
+
+    # Workspace flashcards read requires membership only.
+    for user in (owner, viewer, contributor, editor, admin):
+        async with _client(user.id) as client:
+            assert (
+                await client.get(f"/api/v1/workspaces/{ws.id}/flashcards")
+            ).status_code == 200
+    async with _client(outsider.id) as client:
+        assert (
+            await client.get(f"/api/v1/workspaces/{ws.id}/flashcards")
+        ).status_code == 404
+
+    # Weekly challenge join into an existing workspace requires content.edit.
+    from services.weekly_challenges import ChallengeError, WeeklyChallengeService
+
+    async with get_session_factory()() as session:
+        service = WeeklyChallengeService(session)
+        for user in (viewer, contributor, outsider):
+            with pytest.raises(ChallengeError) as error:
+                await service._authorized_workspace(user.id, ws.id)
+            assert error.value.status == 404
+        for user in (owner, editor, admin):
+            authorized = await service._authorized_workspace(user.id, ws.id)
+            assert authorized.id == ws.id

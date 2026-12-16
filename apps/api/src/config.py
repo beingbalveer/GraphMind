@@ -81,6 +81,10 @@ class Settings(BaseSettings):
         default="postgresql+asyncpg://balveerd:1234@localhost:5432/graphmind",
         description="PostgreSQL connection string",
     )
+    REPLICA_DATABASE_URL: Optional[str] = Field(
+        default=None,
+        description="Optional read-replica PostgreSQL connection string; falls back to DATABASE_URL when unset",
+    )
     REDIS_URL: Optional[str] = Field(default=None, description="Redis connection string")
 
     ROADMAP_MAX_MODEL_CALLS: int = Field(default=120, ge=1)

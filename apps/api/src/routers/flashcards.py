@@ -23,6 +23,24 @@ router = APIRouter(
     tags=["Node Flashcards"],
 )
 
+workspace_router = APIRouter(
+    prefix="/workspaces/{workspace_id}/flashcards",
+    tags=["Workspace Flashcards"],
+)
+
+
+@workspace_router.get("", response_model=list[FlashcardResponse])
+async def list_workspace_flashcards(
+    workspace_id: str,
+    workspace: Workspace = Depends(require_workspace_read),
+    db: AsyncSession = Depends(get_db),
+) -> list[FlashcardResponse]:
+    cards = await FlashcardService.list_for_workspace(
+        db=db,
+        workspace_id=workspace_id,
+    )
+    return cast(list[FlashcardResponse], cards)
+
 
 @router.get("", response_model=list[FlashcardResponse])
 async def list_flashcards(
