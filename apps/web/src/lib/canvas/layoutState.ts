@@ -31,5 +31,12 @@ export function reconcilePositions(
     } while (overlapping);
     positions[id] = point;
   }
-  return { ...generated, viewport: current.viewport, positions };
+  return {
+    ...generated,
+    viewport: current.viewport,
+    positions,
+    collapsedNodeIds: current.collapsedNodeIds ?? [],
+    focusMode: current.focusMode ?? false,
+    focusNodeId: current.focusNodeId ?? null,
+  };
 }

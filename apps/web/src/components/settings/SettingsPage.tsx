@@ -13,6 +13,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Textarea } from "@/components/ui/textarea";
 import type { LLMConfig, LLMProvider } from "@/hooks/useModelConfig";
 import type { WorkspaceItem } from "@/lib/workspaceApi";
+import { SHORTCUT_CATALOG } from "@/lib/shortcuts";
 import { StudyBuddyPanel } from "./StudyBuddyPanel";
 import { WeeklyChallengesPanel } from "./WeeklyChallengesPanel";
 import {
@@ -131,7 +132,7 @@ export function SettingsPage({ config, onSaveConfig, onResetDefaults, currentWor
         <TabsContent value="study-buddy"><StudyBuddyPanel workspaceId={currentWorkspace?.id} /></TabsContent>
         <TabsContent value="challenges"><WeeklyChallengesPanel workspaceId={currentWorkspace?.id} /></TabsContent>
         <TabsContent value="appearance"><Section title="Appearance" description="Applies immediately and is saved to your account."><Row label="Theme" description="Choose a theme or follow your device."><Select value={theme} onValueChange={(value) => setTheme(value as Theme)}><SelectTrigger aria-label="Theme"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="system">System</SelectItem><SelectItem value="light">Light</SelectItem><SelectItem value="dark">Dark</SelectItem></SelectContent></Select></Row><Row label="Reading size" description="Scales lesson and message body copy."><SegmentedTabs ariaLabel="Reading size" size="sm" value={readingFontSize} onChange={(value) => setReadingFontSize(value as ReadingFontSize)} items={[{ id: "sm", label: "Small" }, { id: "md", label: "Medium" }, { id: "lg", label: "Large" }]} /></Row><Row label="Reduced motion" description="Shortens transitions and removes nonessential movement."><Switch checked={reducedMotion} onCheckedChange={setReducedMotion} aria-label="Reduced motion" /></Row></Section></TabsContent>
-        <TabsContent value="shortcuts"><Section title="Keyboard shortcuts" description="Commands available across the workspace."><Row label="Open settings" description="Open this page."><kbd className="rounded-md border border-border bg-muted px-2 py-1 text-xs">⌘,</kbd></Row><Row label="Command palette" description="Search commands and conversations."><kbd className="rounded-md border border-border bg-muted px-2 py-1 text-xs">⌘K</kbd></Row></Section></TabsContent>
+        <TabsContent value="shortcuts"><Section title="Keyboard shortcuts" description="Commands available across the workspace.">{SHORTCUT_CATALOG.map((shortcut) => <Row key={shortcut.id} label={shortcut.label} description={shortcut.description}><kbd className="rounded-md border border-border bg-muted px-2 py-1 font-mono text-xs text-foreground">{shortcut.combo}</kbd></Row>)}</Section></TabsContent>
         <TabsContent value="about"><Section title="About GraphMind" description="Application information."><Row label="Version" description="Graph-first workspace for structured AI conversations."><span className="font-mono text-sm">v0.1.0</span></Row></Section></TabsContent>
       </div>
     </Tabs>

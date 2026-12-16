@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef, useEffect, useCallback } from "react";
+import React, { forwardRef, useImperativeHandle, useState, useRef, useEffect, useCallback } from "react";
 import {
   ArrowUp,
   Square,
@@ -28,8 +28,13 @@ import { FileAttachment } from "@graphmind/shared";
 import { uploadWorkspaceFile } from "@/lib/workspaceApi";
 import { formatBytes } from "@/lib/utils";
 import { FileLibraryModal } from "../library/FileLibraryModal";
+import type { PromptSuggestion } from "@/lib/promptSuggestions";
 
-interface ChatInputProps {
+export interface ChatInputHandle {
+  focus: () => void;
+}
+
+export interface ChatInputProps {
   onSendMessage: (
     prompt: string,
     attachments?: FileAttachment[],
@@ -41,6 +46,9 @@ interface ChatInputProps {
   workspaceId?: string;
   activeBranch?: BranchContext | null;
   onClearBranch?: () => void;
+  /** Context-aware prompt chips derived from the current conversation state. */
+  suggestions?: PromptSuggestion[];
+  onSelectSuggestion?: (suggestion: PromptSuggestion) => void;
   socraticMode?: boolean;
   onSocraticModeChange?: (enabled: boolean) => void;
 }
@@ -103,16 +111,18 @@ const SLASH_COMMANDS: SlashCommand[] = [
   },
 ];
 
-export function ChatInput({
+export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput({
   onSendMessage,
   onStopStreaming,
   isStreaming,
   workspaceId,
   activeBranch,
   onClearBranch,
+  suggestions = [],
+  onSelectSuggestion,
   socraticMode,
   onSocraticModeChange,
-}: ChatInputProps) {
+}: ChatInputProps, ref) {
   const [prompt, setPrompt] = useState("");
   const [localSocraticMode, setLocalSocraticMode] = useState(false);
   const isSocraticActive = socraticMode ?? localSocraticMode;
@@ -134,6 +144,10 @@ export function ChatInput({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const attachMenuRef = useRef<HTMLDivElement>(null);
+
+  useImperativeHandle(ref, () => ({
+    focus: () => textareaRef.current?.focus(),
+  }), []);
 
   // Slash commands trigger when input begins with "/" and hasn't started a space
   const isSlashMode = prompt.startsWith("/") && !prompt.includes(" ");
@@ -723,6 +737,29 @@ export function ChatInput({
         </Surface>
       </form>
 
+      {!isStreaming && onSelectSuggestion && suggestions.length > 0 && (
+        <div
+          role="group"
+          aria-label="Suggested prompts"
+          className="mt-2 flex flex-wrap items-center gap-1.5 px-1"
+        >
+          <Sparkles aria-hidden="true" className="size-3.5 shrink-0 text-foreground-subtle" />
+          {suggestions.map((suggestion) => (
+            <Button
+              key={suggestion.id}
+              type="button"
+              variant="outline"
+              size="xs"
+              title={suggestion.description}
+              aria-description={suggestion.description}
+              onClick={() => onSelectSuggestion(suggestion)}
+            >
+              {suggestion.label}
+            </Button>
+          ))}
+        </div>
+      )}
+
       {/* Attach from Workspace File Library Modal */}
       {workspaceId && isLibraryPickerOpen && (
         <FileLibraryModal
@@ -740,4 +777,4 @@ export function ChatInput({
       )}
     </div>
   );
-}
+});

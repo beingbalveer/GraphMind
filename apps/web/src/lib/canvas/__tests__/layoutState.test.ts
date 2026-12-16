@@ -8,6 +8,7 @@ it("retains dragged positions and camera while a new message or group arrives", 
     topologyKey: "a",
     viewport: { x: 20, y: 30, zoom: 0.8 },
     positions: { a: { x: 600, y: 900 } },
+    collapsedNodeIds: ["segment:b"], focusMode: true, focusNodeId: "segment:a",
   };
   const generated: CanvasLayout = {
     ...current,
@@ -26,6 +27,7 @@ it("places new groups below manually moved cards instead of overlapping", () => 
     topologyKey: "a",
     viewport: null,
     positions: { a: { x: 0, y: 120 } },
+    collapsedNodeIds: [], focusMode: false, focusNodeId: null,
   };
   const generated = {
     ...current,
@@ -44,6 +46,7 @@ it("restores manual topic placement after its phase is collapsed and expanded", 
     topologyKey: "expanded",
     viewport: null,
     positions: { phase: { x: 0, y: 0 }, topic: { x: 550, y: 380 } },
+    collapsedNodeIds: [], focusMode: false, focusNodeId: null,
   };
   const collapsed = reconcilePositions(current, {
     ...current,
@@ -55,4 +58,30 @@ it("restores manual topic placement after its phase is collapsed and expanded", 
     positions: { phase: { x: 0, y: 0 }, topic: { x: 0, y: 120 } },
   });
   expect(expanded.positions.topic).toEqual(current.positions.topic);
+});
+
+it("preserves collapse/focus view state and hidden positions while reconciling", () => {
+  const current: CanvasLayout = {
+    version: "spine-v1",
+    topologyKey: "expanded",
+    viewport: null,
+    positions: { phase: { x: 0, y: 0 }, topic: { x: 550, y: 380 } },
+    collapsedNodeIds: ["phase"],
+    focusMode: true,
+    focusNodeId: "phase",
+  };
+  const generated: CanvasLayout = {
+    version: "spine-v1",
+    topologyKey: "expanded",
+    viewport: null,
+    positions: { phase: { x: 0, y: 0 } },
+    collapsedNodeIds: [],
+    focusMode: false,
+    focusNodeId: null,
+  };
+  const reconciled = reconcilePositions(current, generated);
+  expect(reconciled.collapsedNodeIds).toEqual(["phase"]);
+  expect(reconciled.focusMode).toBe(true);
+  expect(reconciled.focusNodeId).toBe("phase");
+  expect(reconciled.positions.topic).toEqual(current.positions.topic);
 });
