@@ -1,16 +1,16 @@
 # BD-115 — Node Annotations & "Explain It Again Differently" Regeneration
 
-**Date:** 2026-12-15
+**Date:** 2026-12-15 (updated 2026-12-16 after review follow-up)
 **Issue:** BD-115 (`01a278ec-6963-7b7d-934a-9a735b547e78`)
 **Branch:** `agent/coder/bd-115`
-**Base commit:** `685269d4bd4e1a19e27999cd3f88de9647fb94dd` (target merge branch: `stage`)
+**Base commit:** task started at `685269d4bd4e1a19e27999cd3f88de9647fb94dd`; merged latest `origin/stage` (`372eef2`) on 2026-12-16 (target merge branch: `stage`)
 **Feature scope:** FEATURE_RESEARCH §6.2 (Node Annotation & Personal Notes) and §6.3 ("Explain It Again Differently" Regeneration).
 
 ## What changed
 
 ### Backend
 - Added `NodeAnnotationModel` (`node_annotations` table) with `id`, `workspace_id`, `node_id`, `user_id`, `type` (`note|insight|confusion|mastery`), `content`, timestamps, cascade FKs, and workspace/user + node/user indexes.
-- Added additive, idempotent Alembic migration `20261215_0010_add_node_annotations.py`, chained after `20261016_0009` (single linear head).
+- Added additive, idempotent Alembic migration `20261215_0014_add_node_annotations.py`, re-chained after the latest `stage` head `20261215_0013` (single linear head).
 - Added Pydantic schemas for annotation CRUD and re-explain (`apps/api/src/schemas/annotation.py`): note/insight require non-empty content; all content capped at 4000 chars; update requires at least one field.
 - Added `AnnotationService` with ownership filters on every query/mutation (`user_id == current_user.id`) and node-in-workspace validation.
 - Added annotation router under `/api/v1/workspaces/{workspace_id}`:
@@ -43,8 +43,14 @@
 - Updated `apps/web/src/components/canvas/__tests__/canvas-card.test.tsx` with canvas annotation indicator coverage.
 - Updated existing `useChatStream` test mocks for the new `insertPersistedNode` return field.
 
+## Review follow-up (2026-12-16)
+
+- Merged `origin/stage` (`372eef2`) into `agent/coder/bd-115` and resolved conflicts in `apps/api/src/main.py`, `apps/api/src/models/__init__.py`, `apps/web/src/components/canvas/GraphCanvas.tsx`, `apps/web/src/components/canvas/ThreadGraphNode.tsx`, `apps/web/src/components/chat/ChatContainer.tsx`, and `apps/web/src/components/chat/ChatMessage.tsx`, preserving both the stage features (BD-109/110/113/114/116) and the BD-115 annotations/re-explain additions.
+- Re-chained the node annotations migration as `20261215_0014_add_node_annotations.py` after the latest stage head `20261215_0013`; updated `test_annotation_migration.py` and the linear-head assertions in `test_challenge_migration.py`, `test_study_planner_migration.py`, and `test_teach_back_migration.py`.
+- Updated the partial `@/lib/apiClient` mocks in `chat-container.test.tsx` and `socratic-lifecycle.test.tsx` to provide the annotation `apiClient` methods so existing tests do not surface spurious annotation load errors.
+
 ## Changed files
-- `apps/api/alembic/versions/20261215_0010_add_node_annotations.py` (new)
+- `apps/api/alembic/versions/20261215_0014_add_node_annotations.py` (new)
 - `apps/api/src/models/annotation.py` (new)
 - `apps/api/src/models/__init__.py`
 - `apps/api/src/schemas/annotation.py` (new)
@@ -56,6 +62,9 @@
 - `apps/api/tests/test_annotations.py` (new)
 - `apps/api/tests/test_reexplain.py` (new)
 - `apps/api/tests/test_annotation_migration.py` (new)
+- `apps/api/tests/test_challenge_migration.py`
+- `apps/api/tests/test_study_planner_migration.py`
+- `apps/api/tests/test_teach_back_migration.py`
 - `apps/web/src/lib/annotationApi.ts` (new)
 - `apps/web/src/hooks/useNodeAnnotations.ts` (new)
 - `apps/web/src/hooks/useChatStream.ts`
@@ -71,6 +80,7 @@
 - `apps/web/src/components/canvas/__tests__/canvas-card.test.tsx`
 - `apps/web/src/lib/__tests__/annotationApi.test.ts` (new)
 - `apps/web/src/components/chat/__tests__/chat-container.test.tsx`
+- `apps/web/src/components/chat/__tests__/socratic-lifecycle.test.tsx`
 - `apps/web/src/components/studio/__tests__/StudioNestedBranch.test.tsx`
 - `apps/web/src/components/studio/__tests__/StudioTutorChat.test.tsx`
 - `apps/web/src/components/studio/__tests__/StudioTutorProvider.test.tsx`
@@ -91,13 +101,13 @@ ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/grap
   apps/api/tests/test_annotation_migration.py \
   apps/api/tests/test_workspace_rbac.py \
   apps/api/tests/test_branch_integrity.py \
-  apps/api/tests/test_flashcard_endpoints.py -q
+  apps/api/tests/test_flashcard_endpoints.py \
+  apps/api/tests/test_teach_back_migration.py \
+  apps/api/tests/test_challenge_migration.py \
+  apps/api/tests/test_study_planner_migration.py -q
 ```
 
-Result: **34 passed, 10 warnings in 33.89s** (warnings are existing Starlette `HTTP_422_UNPROCESSABLE_ENTITY` deprecation notices).
-
-Earlier targeted run on `graphmind_codex_roadmap_test`:
-`test_annotations.py`, `test_reexplain.py`, `test_annotation_migration.py` → **11 passed, 2 warnings**.
+Result: **40 passed, 12 warnings in 16.33s** (warnings are existing Starlette `HTTP_422_UNPROCESSABLE_ENTITY` deprecation notices and existing Alembic config deprecation notices).
 
 ### Ruff
 ```bash
@@ -106,20 +116,23 @@ Earlier targeted run on `graphmind_codex_roadmap_test`:
   apps/api/src/schemas/annotation.py apps/api/src/services/annotation_service.py \
   apps/api/src/services/reexplain_service.py apps/api/src/routers/annotations.py \
   apps/api/src/routers/reexplain.py apps/api/src/main.py \
-  apps/api/alembic/versions/20261215_0010_add_node_annotations.py \
+  apps/api/alembic/versions/20261215_0014_add_node_annotations.py \
   apps/api/tests/test_annotations.py apps/api/tests/test_reexplain.py \
-  apps/api/tests/test_annotation_migration.py
+  apps/api/tests/test_annotation_migration.py \
+  apps/api/tests/test_challenge_migration.py \
+  apps/api/tests/test_study_planner_migration.py \
+  apps/api/tests/test_teach_back_migration.py
 ```
 
 Result: **All checks passed!**
 
 ### Alembic head
 ```bash
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_codex_roadmap_test" \
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd115_test" \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m alembic heads
 ```
 
-Result: `20261215_0010 (head)` (single linear head; `origin/stage` had not advanced past `24d4801` at handoff).
+Result: `20261215_0014 (head)` — single linear head after merging `origin/stage` (`372eef2`), with no duplicate-revision warnings.
 
 ### Frontend typecheck
 ```bash
@@ -146,14 +159,21 @@ pnpm --filter @graphmind/web exec vitest run \
   src/components/canvas/__tests__/canvas-card.test.tsx
 ```
 
-Result: **6 test files passed, 31 tests passed**.
+Result: **6 test files passed, 34 tests passed**.
 
 ### Frontend full suite
 ```bash
 pnpm --filter @graphmind/web test
 ```
 
-Result: **133 test files passed, 735 tests passed**.
+Result: **146 test files passed, 797 tests passed**.
+
+### Frontend production build
+```bash
+pnpm build
+```
+
+Result: **passed** (`@graphmind/shared` `tsc` and `@graphmind/web` `next build` compiled, typechecked, and generated all routes; only pre-existing lint warnings).
 
 ## Limitations / follow-ups
 - Annotations are personal/private by design and are not included in workspace export endpoints (export changes were explicitly out of scope).
