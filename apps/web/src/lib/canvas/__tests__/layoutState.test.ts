@@ -60,6 +60,45 @@ it("restores manual topic placement after its phase is collapsed and expanded", 
   expect(expanded.positions.topic).toEqual(current.positions.topic);
 });
 
+it("reconciles 10k new positions with spatial lookup in near-linear time", () => {
+  const generatedPositions: Record<string, { x: number; y: number }> = {};
+  for (let index = 0; index < 10000; index += 1) {
+    generatedPositions[`n${index}`] = {
+      x: (index % 100) * 320,
+      y: Math.floor(index / 100) * 160,
+    };
+  }
+  const current: CanvasLayout = {
+    version: "spine-v1",
+    topologyKey: "empty",
+    viewport: { x: 1, y: 2, zoom: 0.5 },
+    positions: {},
+    collapsedNodeIds: [],
+    focusMode: false,
+    focusNodeId: null,
+  };
+  const generated: CanvasLayout = {
+    version: "spine-v1",
+    topologyKey: "large",
+    viewport: null,
+    positions: generatedPositions,
+    collapsedNodeIds: [],
+    focusMode: false,
+    focusNodeId: null,
+  };
+  const started = performance.now();
+  const layout = reconcilePositions(current, generated);
+  const elapsed = performance.now() - started;
+  expect(Object.keys(layout.positions)).toHaveLength(10000);
+  expect(layout.positions.n0).toEqual({ x: 0, y: 0 });
+  expect(layout.positions.n9999).toEqual({
+    x: 99 * 320,
+    y: 99 * 160,
+  });
+  expect(layout.viewport).toEqual(current.viewport);
+  expect(elapsed).toBeLessThan(1500);
+});
+
 it("preserves collapse/focus view state and hidden positions while reconciling", () => {
   const current: CanvasLayout = {
     version: "spine-v1",

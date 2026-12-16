@@ -9,6 +9,7 @@ import {
   buildNodeUrl,
   buildBranchUrl,
   buildSettingsUrl,
+  buildLearningStatsUrl,
 } from "@/lib/urls";
 
 describe("Routing & State Preservation Contract (Scope 3, Task 6)", () => {
@@ -25,6 +26,7 @@ describe("Routing & State Preservation Contract (Scope 3, Task 6)", () => {
     // Canvas view — viewMode is strictly a path segment
     expect(buildCanvasUrl(wsId, chatId)).toBe("/w/ws-123/chat/chat-456/canvas");
     expect(buildSettingsUrl(wsId)).toBe("/w/ws-123/settings");
+    expect(buildLearningStatsUrl(wsId)).toBe("/w/ws-123/stats");
 
     // Deep link parameters are query params, but primary IDs stay in the path
     const nodeUrl = buildNodeUrl(wsId, chatId, "node-789");
@@ -99,5 +101,6 @@ describe("Routing & State Preservation Contract (Scope 3, Task 6)", () => {
     // ChatContainer must be rendered in the layout, not unmounted on page transitions
     expect(layoutContent).toContain("<ChatContainer");
     expect(layoutContent).toContain("initialViewMode={viewMode}");
+    expect(layoutContent).toContain('pathname.endsWith("/stats")');
   });
 });
