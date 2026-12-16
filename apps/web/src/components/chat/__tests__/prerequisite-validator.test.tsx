@@ -123,6 +123,7 @@ describe("concept prerequisite validator in chat", () => {
       archived: false,
     });
     render(<ChatContainer initialWorkspaceId="ws_test" initialViewMode="chat" />);
+    await screen.findByRole("heading", { name: "Test workspace" });
 
     const starter = await screen.findByRole("button", {
       name: /Explain LangGraph & State Machines/i,
@@ -244,6 +245,7 @@ describe("concept prerequisite validator in chat", () => {
       sendMessage,
     });
     render(<ChatContainer initialWorkspaceId="ws_test" initialViewMode="chat" />);
+    await screen.findByRole("heading", { name: "Test workspace" });
 
     const starter = await screen.findByRole("button", {
       name: /Explain LangGraph & State Machines/i,
@@ -284,6 +286,7 @@ describe("concept prerequisite validator in chat", () => {
       })
       .mockRejectedValueOnce(new Error("Validator unavailable"));
     render(<ChatContainer initialWorkspaceId="ws_test" initialViewMode="chat" />);
+    await screen.findByRole("heading", { name: "Test workspace" });
     const starter = await screen.findByRole("button", {
       name: /Explain LangGraph & State Machines/i,
     });
@@ -325,6 +328,7 @@ describe("concept prerequisite validator in chat", () => {
         missingPrerequisites: [],
       });
     render(<ChatContainer initialWorkspaceId="ws_test" initialViewMode="chat" />);
+    await screen.findByRole("heading", { name: "Test workspace" });
     const starter = await screen.findByRole("button", {
       name: /Explain LangGraph & State Machines/i,
     });
