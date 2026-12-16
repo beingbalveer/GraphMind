@@ -48,7 +48,7 @@ The build emits `apps/vscode-extension/dist/extension.js`, the entry point decla
 
 ## Tests
 
-Unit tests in `tests/graphmindClient.test.ts` mock `fetch` and cover the node API contract, workspace resolution, 1-based line metadata, error mapping, and input validation. No network calls are made.
+Unit tests in `tests/graphmindClient.test.ts` mock `fetch` and cover the node API contract, workspace resolution, 1-based line metadata, error mapping, and input validation. `tests/extension.test.ts` mocks VS Code and `fetch` to cover command registration, node creation, and the **Open in GraphMind** action via `vscode.env.openExternal`. No network calls are made.
 
 ## Limitations
 

@@ -16,17 +16,17 @@
     "commands": [
       {
         "command": "graphmind.explainSelection",
-        "title": "GraphMind: Explain in GraphMind",
+        "title": "Explain in GraphMind",
         "category": "GraphMind"
       },
       {
         "command": "graphmind.setApiToken",
-        "title": "GraphMind: Set API Token",
+        "title": "Set API Token",
         "category": "GraphMind"
       },
       {
         "command": "graphmind.clearApiToken",
-        "title": "GraphMind: Clear API Token",
+        "title": "Clear API Token",
         "category": "GraphMind"
       }
     ],

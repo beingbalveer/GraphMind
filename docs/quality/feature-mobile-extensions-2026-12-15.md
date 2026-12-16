@@ -1,7 +1,7 @@
 # Feature Evidence — Mobile Review Mode & Platform Extensions (BD-124)
 
 - **Issue:** BD-124 — [Phase7] Mobile-responsive review mode and platform extensions (browser web clipper, VS Code extension)
-- **Branch:** `agent/coder/bd-124` (updated 2026-12-16 on task branch `agent/coder/bd-124-728a9ad6286b`)
+- **Branch:** `agent/coder/bd-124` (updated 2026-12-16 from task branch `agent/coder/bd-124-ebb8576030bf`; previous task branch `agent/coder/bd-124-728a9ad6286b`)
 - **Base:** `stage` (`a57dc68`, merged into the branch on 2026-12-16; original baseline `3c4215a`)
 - **Date:** 2026-12-15 (updated 2026-12-16 after review)
 - **Scope:** FEATURE_RESEARCH §10.1 Mobile-Responsive Review Mode, §10.2 VS Code Extension, §10.3 Browser Extension / Web Clipper.
@@ -40,12 +40,19 @@
 - Added `/w/{workspaceId}/mobile-review` to the canonical route table in `docs/URL_DESIGN.md`.
 - `apps/browser-extension/src/capture.ts` — added `isPublicReferenceUrl` mirroring backend `URL_BLOCKED` policy; `src/api.ts` omits `referenceUrl` for localhost, private hosts, non-standard ports, and single-label/private-suffix hosts while keeping the URL in the prompt. Covered in `tests/api.test.ts` and `tests/capture.test.ts`.
 
+### Second review follow-up (2026-12-16)
+
+- Fixed VS Code **Open in GraphMind** at runtime: `src/extension.ts` now calls `vscode.env.openExternal(vscode.Uri.parse(url))`, and `src/vscode.d.ts` declares the real `env.openExternal` API instead of the nonexistent `workspace.openExternal`.
+- Removed the duplicated `GraphMind:` prefix from contributed command titles in `package.json` (category `GraphMind` provides the single prefix in the Command Palette).
+- Added `tests/extension.test.ts` mocking `vscode` and `fetch` to cover activation, node creation, and the **Open in GraphMind** action calling `vscode.env.openExternal`.
+- `apps/vscode-extension/README.md` documents the new test file.
+
 ### VS Code extension package (`@graphmind/vscode-extension`, `apps/vscode-extension`)
 - `package.json` — contributes **GraphMind: Explain in GraphMind** (command palette + editor context menu when `editorHasSelection`), **Set API Token**, **Clear API Token**, and settings `graphmind.apiBaseUrl` (default `http://localhost:8300`), `graphmind.webBaseUrl` (default `http://localhost:3300`), `graphmind.workspaceId`.
 - `src/graphmindClient.ts` — tested pure client: validates selection, resolves first workspace when unset, sends `POST /api/v1/workspaces/{workspaceId}/nodes` with `{source: "vscode", filePath, relativePath, startLine, endLine, languageId}` metadata, maps 401/403/404/422/network/config errors, 1-based line range helper, web workspace URL builder.
-- `src/extension.ts` — VS Code wiring, SecretStorage token, progress notification, status bar, output channel logging, success toast with **Open in GraphMind**, clear errors for empty selection/missing token/API failures.
-- `src/vscode.d.ts` — minimal local VS Code typings (no network-fetched types).
-- `tests/graphmindClient.test.ts`, `README.md`, `tsconfig.build.json`.
+- `src/extension.ts` — VS Code wiring, SecretStorage token, progress notification, status bar, output channel logging, success toast with **Open in GraphMind** via `vscode.env.openExternal`, clear errors for empty selection/missing token/API failures.
+- `src/vscode.d.ts` — minimal local VS Code typings (no network-fetched types), including `env.openExternal`.
+- `tests/graphmindClient.test.ts`, `tests/extension.test.ts`, `README.md`, `tsconfig.build.json`.
 
 ### Workspace and evidence
 - `pnpm-lock.yaml` — importer entries for the two new workspace packages (updated via offline workspace install).
@@ -55,7 +62,7 @@ No backend code, migrations, or shared status docs (`docs/ROADMAP.md`, `docs/PRD
 
 ## Commands and results
 
-Run on 2026-12-16 from the task worktree at branch `agent/coder/bd-124` (merged `origin/stage` `a57dc68` + review fixes):
+Run on 2026-12-16 from the task worktree at branch `agent/coder/bd-124` (merged `origin/stage` `a57dc68` + review fixes + second review follow-up):
 
 | Command | Result |
 | --- | --- |
@@ -69,7 +76,7 @@ Run on 2026-12-16 from the task worktree at branch `agent/coder/bd-124` (merged 
 | `pnpm --filter @graphmind/browser-extension build` | Passed; emitted `dist/background.js`, `dist/content.js`, `dist/popup.js`, `dist/options.js` plus copied manifest/html/css/icons. |
 | `pnpm --filter @graphmind/vscode-extension typecheck` | Passed. |
 | `pnpm --filter @graphmind/vscode-extension lint` | Passed. |
-| `pnpm --filter @graphmind/vscode-extension test` | Passed — 1 test file, 7 tests. |
+| `pnpm --filter @graphmind/vscode-extension test` | Passed — 2 test files, 8 tests (`graphmindClient` 7, `extension` 1). |
 | `pnpm --filter @graphmind/vscode-extension build` | Passed; emitted `dist/extension.js`. |
 | `pnpm build` | Passed; shared build + Next.js production build includes dynamic routes `ƒ /w/[workspaceId]/mobile-review` and `ƒ /w/[workspaceId]/planner`. |
 
@@ -78,7 +85,7 @@ Run on 2026-12-16 from the task worktree at branch `agent/coder/bd-124` (merged 
 - **Mobile review adapter:** prefers review API queue + summary when present; uses queue meta/derived counts when summary is unavailable; falls back on 404/405/501 to graph snapshot + per-node flashcards with bounded concurrency and per-node failure tolerance; treats unscheduled cards as due; filters fallback queue to due cards while reporting total persisted cards; surfaces 500 errors; posts `{ rating }` grade payload to encoded card endpoint.
 - **Mobile review UI:** loading skeleton → loaded counts/cards; reveal/navigation; keyboard Space reveal and 1–4 grade only when grading available; no grading UI for fallback data; error + retry; empty state; axe accessibility pass; source checks for zero raw `<button>`, `min-h-11` touch targets, `overflow-x-hidden`, semantic tokens.
 - **Browser extension:** node payload/metadata contract, workspace auto-resolution, roadmap job payload + idempotency key, error mapping (401/403/404/422/network), config/capture validation, selection normalization/truncation, capability URL validation, settings parsing/validation, session-cookie lookup, context-menu capture via content-script `GET_PAGE_CAPTURE` when `tab.url` is redacted, selection-text/tab fallbacks, background node/roadmap actions, and reference URL eligibility (`isPublicReferenceUrl` omits localhost/private/non-standard-port `referenceUrl` while keeping the URL in the prompt).
-- **VS Code extension:** node payload/metadata contract, workspace resolution, 1-based line range, empty selection/invalid metadata rejection, error mapping, URL builder.
+- **VS Code extension:** node payload/metadata contract, workspace resolution, 1-based line range, empty selection/invalid metadata rejection, error mapping, URL builder, command registration, and the **Open in GraphMind** notification action calling `vscode.env.openExternal`.
 
 ## Manual reviewer checklist (not executed in this headless run)
 

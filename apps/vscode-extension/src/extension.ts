@@ -102,7 +102,7 @@ export function activate(context: vscode.ExtensionContext): void {
       if (action === "Open in GraphMind") {
         try {
           const url = buildWebWorkspaceUrl(webBaseUrl, result.workspaceId);
-          await vscode.workspace.openExternal(vscode.Uri.parse(url));
+          await vscode.env.openExternal(vscode.Uri.parse(url));
         } catch (error) {
           const message =
             error instanceof GraphMindClientError

@@ -100,6 +100,9 @@ declare module "vscode" {
   export const workspace: {
     getConfiguration(section?: string): WorkspaceConfiguration;
     asRelativePath(pathOrUri: Uri | string): string;
+  };
+
+  export const env: {
     openExternal(target: Uri): Thenable<boolean>;
   };
 
