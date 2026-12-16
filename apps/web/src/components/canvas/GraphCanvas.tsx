@@ -7,6 +7,8 @@ import { projectConversation, filterConversationByTime } from "@/lib/canvas/conv
 import { canvasTopologyKey, layoutSpine } from "@/lib/canvas/spineLayout";
 import { reconcilePositions } from "@/lib/canvas/layoutState";
 import { getWorkspaceMastery, getWorkspaceMasteryHeatmap, getWorkspaceTimeline } from "@/lib/workspaceApi";
+import type { NodeAnnotation } from "@/lib/annotationApi";
+import { collectAnnotationsForNodeIds } from "@/components/annotations/AnnotationIndicator";
 import type { CanvasItem, CanvasLayout } from "@/lib/canvas/types";
 import { applyCollapse, focusBranchIds, minimapZone, minimapZoneColor } from "@/lib/canvas/graphViewState";
 import { cn } from "@/lib/utils";
@@ -49,6 +51,7 @@ export interface GraphCanvasProps {
   onCenterActiveRef?: React.MutableRefObject<(() => void) | null>;
   onAutoLayoutRef?: React.MutableRefObject<(() => void) | null>;
   onPaneClick?: () => void; isSidePeekOpen?: boolean;
+  annotationsByNode?: Record<string, NodeAnnotation[]>;
   /** Start a focused chat prompt from a prioritized gap ("Start exploring"). */
   onStartTopic?: (
     prompt: string
@@ -58,7 +61,7 @@ export interface GraphCanvasProps {
 
 export function GraphCanvas({ tree, workspaceId, chatId, isStreaming = false, loading = false, onSelectNode, onDeleteBranch,
   onDiscoveryNodeCreated, onFitViewRef, onCenterActiveRef, onAutoLayoutRef, onPaneClick, isSidePeekOpen = false,
-  onStartTopic, teachBackGenerationConfig }: GraphCanvasProps) {
+  annotationsByNode, onStartTopic, teachBackGenerationConfig }: GraphCanvasProps) {
   const [showMinimap, setShowMinimap] = useState(false);
   const [showMastery, setShowMastery] = useState(false);
   const [showSignals, setShowSignals] = useState(false);
@@ -267,6 +270,7 @@ export function GraphCanvas({ tree, workspaceId, chatId, isStreaming = false, lo
       level: concepts[0].masteryLevel, score: concepts.reduce((sum, concept) => sum + concept.confidenceScore, 0) / concepts.length,
       primaryConcept: concepts[0].name, totalConcepts: concepts.length,
     } : undefined;
+    const itemAnnotations = collectAnnotationsForNodeIds(annotationsByNode, item.itemIds);
     const heat = showMastery ? resolveHeatmapEntry(heatmap, item) : undefined;
     const teachBackNode = tree
       ? [...item.itemIds]
@@ -283,14 +287,14 @@ export function GraphCanvas({ tree, workspaceId, chatId, isStreaming = false, lo
     return <ConversationCanvasCard item={item} selected={activeItems.has(item.id)}
       streaming={isStreaming && item.itemIds.includes(tree?.activeNodeId ?? "")} onSelect={onSelectNode}
       onDelete={replay ? undefined : onDeleteBranch} onTeachBack={onTeachBack}
-      mastery={evidence} heat={heat}
+      mastery={evidence} annotations={itemAnnotations} heat={heat}
       onEnrich={!replay && workspaceId && chatId ? handleEnrichRequest : undefined}
       dimmed={Boolean(focusItemIds && !focusItemIds.has(item.id))}
       collapsed={collapsed}
       hiddenCount={collapsed ? collapsedView.hiddenCounts[item.id] ?? 0 : 0}
       onToggleCollapse={replay ? undefined : toggleCollapse} />;
   }, [showMastery, mastery, heatmap, activeItems, isStreaming, tree, onSelectNode, onDeleteBranch, replay, workspaceId, chatId,
-    handleEnrichRequest, focusItemIds, collapsedSet, collapsedView.hiddenCounts, toggleCollapse]);
+    handleEnrichRequest, annotationsByNode, focusItemIds, collapsedSet, collapsedView.hiddenCounts, toggleCollapse]);
   const enrichNodeId = enrichTarget?.nodeId ?? activeAssistantNodeId ?? tree?.activeNodeId ?? null;
   if (loading && !graphReady)
     return (

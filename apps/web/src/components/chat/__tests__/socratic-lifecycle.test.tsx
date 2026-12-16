@@ -87,7 +87,16 @@ vi.mock("@/lib/workspaceApi", async (importOriginal) => {
   };
 });
 
-vi.mock("@/lib/apiClient", () => ({ apiFetch: apiFetchMock }));
+const apiClientMock = vi.hoisted(() => ({
+  get: vi.fn(async () => []),
+  post: vi.fn(async () => null),
+  patch: vi.fn(async () => null),
+  delete: vi.fn(async () => null),
+}));
+vi.mock("@/lib/apiClient", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/apiClient")>();
+  return { ...actual, apiFetch: apiFetchMock, apiClient: apiClientMock };
+});
 
 vi.mock("@/hooks/useRoadmap", () => ({
   useRoadmap: () => ({

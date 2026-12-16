@@ -74,6 +74,7 @@ describe("StudioTutorChat — SSE Stream & Local Context Lifecycle (LSI-014)", (
       deleteBranch: vi.fn(),
       updateNodeMetadata: vi.fn(),
       loadTree: mockLoadTree,
+      insertPersistedNode: vi.fn(),
     });
   });
 
@@ -236,6 +237,7 @@ describe("StudioTutorChat — SSE Stream & Local Context Lifecycle (LSI-014)", (
       deleteBranch: vi.fn(),
       updateNodeMetadata: vi.fn(),
       loadTree: mockLoadTree,
+      insertPersistedNode: vi.fn(),
     });
 
     render(
@@ -298,6 +300,7 @@ describe("StudioTutorChat — SSE Stream & Local Context Lifecycle (LSI-014)", (
       deleteBranch: vi.fn(),
       updateNodeMetadata: vi.fn(),
       loadTree: mockLoadTree,
+      insertPersistedNode: vi.fn(),
     });
 
     render(

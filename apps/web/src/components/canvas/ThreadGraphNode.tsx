@@ -8,6 +8,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { CanvasCard } from "./CanvasCard";
+import type { NodeAnnotation } from "@/lib/annotationApi";
 import { isChallengeNode } from "@/lib/canvas/conversationProjection";
 import type { CanvasItem } from "@/lib/canvas/types";
 import type { ConversationThread } from "@/lib/threadUtils";
@@ -23,12 +24,13 @@ export interface ThreadNodeData extends Record<string, unknown> {
   masteryInfo?: ThreadMasteryInfo; isHeatmapMode?: boolean; heat?: NodeHeatmapEntry;
 }
 
-export function ConversationCanvasCard({ item, selected, streaming, onSelect, onDelete, onTeachBack, onEnrich, mastery, heat,
+export function ConversationCanvasCard({ item, selected, streaming, onSelect, onDelete, onTeachBack, onEnrich, mastery, annotations, heat,
   dimmed = false, collapsed = false, hiddenCount = 0, onToggleCollapse }: {
   item: CanvasItem; selected: boolean; streaming: boolean;
   onSelect: (id: string) => void; onDelete?: (id: string) => void;
   onTeachBack?: (nodeId: string) => void; onEnrich?: (id: string) => void;
-  mastery?: ThreadMasteryInfo; heat?: NodeHeatmapEntry;
+  mastery?: ThreadMasteryInfo; annotations?: NodeAnnotation[];
+  heat?: NodeHeatmapEntry;
   dimmed?: boolean; collapsed?: boolean; hiddenCount?: number;
   onToggleCollapse?: (itemId: string) => void;
 }) {
@@ -45,7 +47,7 @@ export function ConversationCanvasCard({ item, selected, streaming, onSelect, on
   // Portalled confirmation events still bubble through the React node tree.
   return <div className="relative" data-canvas-node-wrapper={item.id} data-dimmed={dimmed ? "true" : undefined}
     data-collapsed={collapsed ? "true" : undefined} onClick={event => event.stopPropagation()}>
-    <CanvasCard item={item} selected={selected} streaming={streaming} onSelect={onSelect} dimmed={dimmed} heat={heat} />
+    <CanvasCard item={item} selected={selected} streaming={streaming} onSelect={onSelect} annotations={annotations} dimmed={dimmed} heat={heat} />
     {onToggleCollapse && <div className="nodrag absolute left-1 top-1" onClick={event => event.stopPropagation()}>
       <Button variant="ghost" size="iconSm" aria-expanded={!collapsed}
         aria-label={collapsed ? `Expand ${title}` : `Collapse ${title}`}

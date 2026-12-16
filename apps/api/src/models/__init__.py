@@ -1,3 +1,4 @@
+from models.annotation import NodeAnnotationModel
 from models.audit import AuditChainHead, AuditLogEntry
 from models.canvas import CanvasLayoutModel
 from models.challenge import ChallengeSubmissionModel, CodeChallengeModel
@@ -133,6 +134,7 @@ __all__ = [
     "ConceptModel",
     "node_concepts",
     "FlashcardModel",
+    "NodeAnnotationModel",
     "QuizSessionModel",
     "UserOnboardingProfile",
     "StudyPlan",
