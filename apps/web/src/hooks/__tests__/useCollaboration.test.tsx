@@ -46,6 +46,9 @@ const baseLayout = {
   positions: { "segment:r": { x: 10, y: 20 } },
   viewport: { x: 1, y: 2, zoom: 0.9 },
   topologyKey: "topo-1",
+  collapsedNodeIds: [],
+  focusMode: false,
+  focusNodeId: null,
 };
 
 beforeEach(() => {
@@ -240,6 +243,9 @@ describe("useCollaboration", () => {
       positions: { "segment:r": { x: 1, y: 2 } },
       viewport: null,
       topologyKey: "",
+      collapsedNodeIds: [],
+      focusMode: false,
+      focusNodeId: null,
     };
     act(() => transport.publishLayout(localLayout));
     const opsFrame = JSON.parse(socket.sent[socket.sent.length - 1]);

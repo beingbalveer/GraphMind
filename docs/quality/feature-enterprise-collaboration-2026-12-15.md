@@ -11,8 +11,8 @@ Issue: BD-125. Branch: `agent/coder/bd-125` (targets `stage`).
 - `apps/api/src/models/collaboration.py` — `collab_documents` (compacted per-room
   snapshot), `collab_ops` (deduped persistent op log), `branch_merge_resolutions`
   (canonical sibling order + provenance).
-- `apps/api/alembic/versions/20261215_0014_add_collaboration.py` — additive,
-  linear migration chained after the latest stage head `20261215_0013` (single Alembic head).
+- `apps/api/alembic/versions/20261215_0021_add_collaboration.py` — additive,
+  linear migration chained after the latest stage head `20261215_0020_onboarding` (single Alembic head).
 - `apps/api/src/services/collab_service.py` — room-scoped persistence, server
   side actor attribution, validation/size limits, idempotent op application,
   safe compaction, workspace role authorization, chat-root validation.
@@ -118,7 +118,8 @@ Issue: BD-125. Branch: `agent/coder/bd-125` (targets `stage`).
 `origin/stage` advanced to `372eef2` (Alembic heads through `20261215_0013`).
 The branch was merged with current `origin/stage` and the collaboration migration
 was re-chained as `20261215_0014_add_collaboration.py` with
-`down_revision = "20261215_0013"`, updating stage migration head assertions in
+`down_revision = "20261215_0013"` (later superseded by the 2026-12-16 re-chain to
+`20261215_0021` below), updating stage migration head assertions in
 `test_teach_back_migration.py`, `test_challenge_migration.py`, and
 `test_study_planner_migration.py`. Accidental `node_modules` symlinks created by
 the previous failed run were removed from version control.
@@ -153,29 +154,45 @@ Review findings addressed:
    errors so `layoutPersistence` falls back to the REST PUT path instead of
    silently dropping the local edit. Tests cover both paths.
 
+## Round-2 review fixes (2026-12-16)
+
+`origin/stage` advanced to `a7f7a32` (Alembic chain through `20261215_0020_onboarding`).
+The branch was merged with current `origin/stage` and all nine content conflicts
+were resolved preserving both stage features and BD-125 collaboration behavior:
+- `apps/api/src/models/__init__.py` — keep both collaboration and debate model registrations.
+- `apps/api/tests/{test_challenge_migration,test_study_planner_migration,test_teach_back_migration}.py` — updated head assertions to `20261215_0021` (and retained stage's `20261215_0018` chain assertions); also updated stage-side head assertions in `test_debate_weekly_report_migration.py` and `test_social_learning_migration.py`; `test_canvas_view_state_migration.py` left unchanged.
+- `apps/web/src/lib/canvas/layoutPersistence.ts` — keep stage's offline queue/operation-id/coalescing behavior plus BD-125 collaboration transport and REST fallback; remote layouts preserve local collapsed/focus view state.
+- `apps/web/src/components/canvas/CanvasSurface.tsx` — keep stage's virtualization/minimap legend/focus dimming/`keepOld` drag behavior plus BD-125 presence layer, cursor publishing, and node avatars.
+- `apps/web/src/components/canvas/GraphCanvas.tsx` — keep stage's canvas view-state/heatmap/weekly-report wiring plus BD-125 collaboration hook and presence props.
+- `apps/web/src/components/chat/ChatContainer.tsx` — keep stage's prerequisite guidance, offline/suggestions chat input wiring, and roadmap features plus BD-125 presence/typing/attribution.
+- `apps/web/src/components/chat/ChatInput.tsx` — keep both `onTypingChange` and stage's `offline`/`suggestions` props.
+- Collaboration migration renamed to `apps/api/alembic/versions/20261215_0021_add_collaboration.py` with `revision = "20261215_0021"` and `down_revision = "20261215_0020_onboarding"`.
+- Adapted collaboration layout construction and tests to stage's required `CanvasLayout` view-state fields (`collapsedNodeIds`, `focusMode`, `focusNodeId`).
+
 ## Commands and results
 
-The worktree had no installed `node_modules`; frontend checks used temporary
-untracked symlinks to the repository's existing pnpm toolchain, with Vitest
-resolving worktree sources through the local tsconfig alias (symlinks are not
-committed). Backend checks used the repository virtualenv from the worktree root
-(so `pythonpath` resolved worktree sources) and isolated `*_test` databases.
+Frontend dependencies were installed in the worktree (untracked `node_modules`)
+via `pnpm install --frozen-lockfile --offline` so new stage dependencies
+(e.g. `dexie`) resolved; `node_modules` and `.next` are gitignored.
+Backend checks used the repository virtualenv from the worktree root (so
+`pythonpath` resolved worktree sources) and isolated `*_test` databases.
 
 ```bash
-dropdb --if-exists graphmind_bd125_fix_test && createdb graphmind_bd125_fix_test
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd125_fix_test" \
+dropdb --if-exists graphmind_bd125_stage_test && createdb graphmind_bd125_stage_test
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd125_stage_test" \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest \
   apps/api/tests/test_collab_crdt.py apps/api/tests/test_collab_sync.py \
   apps/api/tests/test_branch_merge.py apps/api/tests/test_teach_back_migration.py \
-  apps/api/tests/test_challenge_migration.py apps/api/tests/test_study_planner_migration.py -q
-# 25 passed, 2 warnings in 19.02s
+  apps/api/tests/test_challenge_migration.py apps/api/tests/test_study_planner_migration.py \
+  apps/api/tests/test_debate_weekly_report_migration.py apps/api/tests/test_social_learning_migration.py -q
+# 29 passed, 3 warnings in 15.27s
 ```
 
 ```bash
-dropdb --if-exists graphmind_bd125_fix_full_test && createdb graphmind_bd125_fix_full_test
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd125_fix_full_test" \
+dropdb --if-exists graphmind_bd125_stage_full_test && createdb graphmind_bd125_stage_full_test
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd125_stage_full_test" \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest apps/api/tests -q
-# 733 passed, 13 warnings in 129.32s (0:02:09)
+# 845 passed, 18 warnings in 338.02s
 ```
 
 ```bash
@@ -186,27 +203,24 @@ ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/grap
   apps/api/src/routers/workspaces.py apps/api/src/services/branch_merge.py \
   apps/api/src/services/collab_crdt.py apps/api/src/services/collab_service.py \
   apps/api/src/services/collab_hub.py apps/api/src/services/workspace_service.py \
-  apps/api/alembic/versions/20261215_0014_add_collaboration.py \
+  apps/api/alembic/versions/20261215_0021_add_collaboration.py \
   apps/api/tests/test_collab_crdt.py apps/api/tests/test_collab_sync.py \
   apps/api/tests/test_branch_merge.py apps/api/tests/test_teach_back_migration.py \
-  apps/api/tests/test_challenge_migration.py apps/api/tests/test_study_planner_migration.py
+  apps/api/tests/test_challenge_migration.py apps/api/tests/test_study_planner_migration.py \
+  apps/api/tests/test_debate_weekly_report_migration.py apps/api/tests/test_social_learning_migration.py
 # All checks passed!
 ```
-Repo-wide `ruff check apps/api/src apps/api/tests apps/api/alembic/versions`
-additionally reports pre-existing import/unused issues in untouched baseline
-files (`apps/api/tests/test_branch_integrity.py`,
-`apps/api/tests/test_standalone_chat.py`).
 
 ```bash
 ENVIRONMENT=test PYTHONPATH=apps/api/src:packages/ai-core/src \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m alembic heads
-# 20261215_0014 (head)
+# 20261215_0021 (head)
 ```
-Migration round-trip against fresh `graphmind_bd125_fix_mig_test` (base schema
-seeded via metadata with collaboration tables dropped, stamped `20261215_0013`):
+Migration round-trip against fresh `graphmind_bd125_stage_mig_test` (minimal
+`workspaces`/`nodes` schema seeded, stamped `20261215_0020_onboarding`):
 `alembic upgrade head` created `collab_documents`, `collab_ops`,
-`branch_merge_resolutions`; `alembic downgrade 20261215_0013` removed them;
-`alembic upgrade head` recreated them cleanly.
+`branch_merge_resolutions`; `alembic downgrade 20261215_0020_onboarding` removed
+them; `alembic upgrade head` recreated them cleanly.
 
 ```bash
 pnpm --filter @graphmind/web exec vitest run \
@@ -219,7 +233,7 @@ pnpm --filter @graphmind/web exec vitest run \
 
 ```bash
 pnpm --filter @graphmind/web test
-# 148 files passed, 804 tests passed in 72.29s
+# 179 files passed, 994 tests passed
 ```
 
 ```bash

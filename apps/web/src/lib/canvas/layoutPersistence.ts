@@ -239,13 +239,19 @@ class CanvasSaveQueue {
   applyRemoteLayout = (layout: CanvasLayout) => {
     if (layout.version !== "spine-v1") return;
     if (!this.state.ready) { this.pendingRemote = layout; return; }
-    if (signature(layout) === signature(this.state.layout)) {
+    const nextLayout = this.state.layout ? {
+      ...layout,
+      collapsedNodeIds: this.state.layout.collapsedNodeIds,
+      focusMode: this.state.layout.focusMode,
+      focusNodeId: this.state.layout.focusNodeId,
+    } : layout;
+    if (signature(nextLayout) === signature(this.state.layout)) {
       if (this.state.dirty || this.state.conflict) {
         this.publish({ ...this.state, dirty: false, saveState: "saved", conflict: false });
       }
       return;
     }
-    this.publish({ ...this.state, layout, dirty: false, saveState: "saved", conflict: false });
+    this.publish({ ...this.state, layout: nextLayout, dirty: false, saveState: "saved", conflict: false });
   };
   private fallbackToServer() {
     if (!this.workspaceId || !this.chatId || !this.state.ready || !this.state.layout || this.state.conflict) return;

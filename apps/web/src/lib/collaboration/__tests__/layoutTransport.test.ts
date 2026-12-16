@@ -12,6 +12,9 @@ const layout: CanvasLayout = {
   topologyKey: "t",
   viewport: null,
   positions: { a: { x: 1, y: 2 } },
+  collapsedNodeIds: [],
+  focusMode: false,
+  focusNodeId: null,
 };
 const moved: CanvasLayout = {
   ...layout,

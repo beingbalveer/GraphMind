@@ -60,6 +60,9 @@ const EMPTY_LAYOUT: CanvasLayout = {
   positions: {},
   viewport: null,
   topologyKey: "",
+  collapsedNodeIds: [],
+  focusMode: false,
+  focusNodeId: null,
 };
 
 function layoutFromState(state: CollaborationState): CanvasLayout | null {
@@ -96,7 +99,15 @@ function layoutFromState(state: CollaborationState): CanvasLayout | null {
     }
   }
   const topologyKey = typeof visible.topologyKey === "string" ? visible.topologyKey : "";
-  return { version: "spine-v1", positions, viewport, topologyKey };
+  return {
+    version: "spine-v1",
+    positions,
+    viewport,
+    topologyKey,
+    collapsedNodeIds: [],
+    focusMode: false,
+    focusNodeId: null,
+  };
 }
 
 function buildOpsFromLayouts(
