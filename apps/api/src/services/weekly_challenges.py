@@ -13,7 +13,6 @@ from models.public_snapshot import PublicSnapshot
 from models.public_snapshot_copy import PublicSnapshotCopy, PublicSnapshotCopyTopic
 from models.roadmap import Roadmap, TopicProgress, new_id, utc_now
 from models.social_learning import ChallengeParticipant, UserBadge, WeeklyChallenge
-from models.user import WorkspaceMember
 from models.workspace import Workspace
 from schemas.enrollment import SaveRoadmapCopyRequest
 from schemas.weekly_challenges import (
@@ -24,6 +23,7 @@ from schemas.weekly_challenges import (
     WeeklyChallengeView,
 )
 from schemas.workspace import WorkspaceCreate
+from services.rbac import PERM_CONTENT_EDIT, get_workspace_role, has_permission
 from services.roadmap.save_copy import SaveCopyError, SaveCopyService
 from services.workspace_service import WorkspaceService
 from sqlalchemy import and_, func, select
@@ -110,15 +110,8 @@ class WeeklyChallengeService:
         workspace = await self.session.get(Workspace, workspace_id)
         if workspace is None:
             raise ChallengeError("WORKSPACE_NOT_FOUND", "Workspace not found", status=404)
-        if workspace.owner_id == actor_id:
-            return workspace
-        member = await self.session.scalar(
-            select(WorkspaceMember).where(
-                WorkspaceMember.workspace_id == workspace_id,
-                WorkspaceMember.user_id == actor_id,
-            )
-        )
-        if member is None or member.role not in {"owner", "editor"}:
+        role = await get_workspace_role(self.session, workspace, actor_id)
+        if role is None or not has_permission(role, PERM_CONTENT_EDIT):
             raise ChallengeError("WORKSPACE_NOT_FOUND", "Workspace not found", status=404)
         return workspace
 

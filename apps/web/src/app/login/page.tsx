@@ -8,6 +8,7 @@ import { LogoBadge } from "@/components/ui/Logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { sanitizeRedirectPath } from "@/lib/urls";
+import { accessApi, buildSsoStartUrl, type SsoDiscoveryProvider } from "@/lib/accessApi";
 import { SegmentedTabs } from "@/components/ui/segmented-tabs";
 import { InlineFeedback } from "@/components/ui/feedback";
 import {
@@ -19,6 +20,7 @@ import {
   Eye,
   EyeOff,
   Sparkles,
+  Building2,
 } from "lucide-react";
 
 declare global {
@@ -88,6 +90,8 @@ function LoginForm() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [googleClientReady, setGoogleClientReady] = useState(false);
+  const [ssoProvider, setSsoProvider] = useState<SsoDiscoveryProvider | null>(null);
+  const [ssoChecking, setSsoChecking] = useState(false);
 
   const googleButtonRef = useRef<HTMLDivElement | null>(null);
 
@@ -162,6 +166,37 @@ function LoginForm() {
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleSsoDiscover = async () => {
+    setErrorMsg(null);
+    setSsoProvider(null);
+    const cleaned = email.trim().toLowerCase();
+    if (!cleaned || !cleaned.includes("@") || cleaned.startsWith("@") || cleaned.endsWith("@")) {
+      setErrorMsg("Enter your work email address to find your organization's SSO provider.");
+      return;
+    }
+    try {
+      setSsoChecking(true);
+      const discovery = await accessApi.discoverSso(cleaned);
+      const provider = discovery.provider ?? discovery.providers[0] ?? null;
+      if (!provider) {
+        setErrorMsg("No SSO provider is configured for this email domain. Continue with email or Google.");
+        return;
+      }
+      setSsoProvider(provider);
+    } catch (err: any) {
+      const detail = err?.detail || err?.message;
+      setErrorMsg(
+        detail || "Could not look up SSO for this email domain. Please try again or use email/password.",
+      );
+    } finally {
+      setSsoChecking(false);
+    }
+  };
+
+  const startSso = (provider: SsoDiscoveryProvider) => {
+    window.location.assign(buildSsoStartUrl(provider.startUrl, nextPath));
   };
 
   const fillDemoAdmin = () => {
@@ -239,14 +274,46 @@ function LoginForm() {
               </Button>
             )}
 
-            {/* Symmetrical Centered Divider */}
-            <div className="relative flex items-center my-4">
-              <div className="grow border-t border-border" />
-              <span className="shrink-0 px-3 text-2xs uppercase tracking-wider text-foreground-muted font-medium">
-                or continue with email
-              </span>
-              <div className="grow border-t border-border" />
-            </div>
+          </div>
+
+          {/* Single Sign-On discovery by email domain */}
+          <div className="space-y-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="default"
+              onClick={() => void handleSsoDiscover()}
+              loading={ssoChecking}
+              loadingLabel="Checking SSO"
+              className="w-full h-9 flex items-center justify-center gap-2 cursor-pointer font-medium text-xs"
+            >
+              <Building2 className="w-4 h-4 shrink-0" />
+              <span>Continue with SSO</span>
+            </Button>
+            {ssoProvider && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="default"
+                onClick={() => startSso(ssoProvider)}
+                className="w-full h-9 flex items-center justify-center gap-2 cursor-pointer font-medium text-xs"
+              >
+                <Building2 className="w-4 h-4 shrink-0" />
+                <span>Continue with {ssoProvider.name}</span>
+              </Button>
+            )}
+            <p className="text-2xs text-foreground-muted text-center leading-relaxed">
+              Enter your work email above, then continue with your organization&apos;s SSO provider.
+            </p>
+          </div>
+
+          {/* Symmetrical Centered Divider */}
+          <div className="relative flex items-center my-4">
+            <div className="grow border-t border-border" />
+            <span className="shrink-0 px-3 text-2xs uppercase tracking-wider text-foreground-muted font-medium">
+              or continue with email
+            </span>
+            <div className="grow border-t border-border" />
           </div>
 
           {/* Email / Password Form */}
@@ -277,7 +344,7 @@ function LoginForm() {
                 type="email"
                 required
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => { setEmail(e.target.value); if (ssoProvider) setSsoProvider(null); }}
                 placeholder="name@example.com"
                 startIcon={<Mail className="w-3.5 h-3.5" />}
                 inputSize="default"

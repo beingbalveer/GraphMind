@@ -27,7 +27,7 @@ Guarantees enforced here:
 import uuid
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import cast
+from typing import Literal, cast
 
 from models.public_snapshot import (
     PublicSnapshot,
@@ -351,7 +351,7 @@ class SaveCopyService:
         profile = LearningProfile(
             title=title,
             prompt=prompt,
-            level=cast("object", snapshot.level),
+            level=cast(Literal["beginner", "intermediate", "advanced"], snapshot.level),
             background=None,
             duration=None,
             hours_per_week=hours,
@@ -375,7 +375,7 @@ class SaveCopyService:
                     kind="phase",
                     title=phase.title,
                     order=phase.position,
-                    path=cast("object", phase.path),
+                    path=cast(Literal["core", "further"], phase.path),
                     participation="active",
                 )
             )
@@ -388,9 +388,9 @@ class SaveCopyService:
                     brief=topic.brief,
                     objectives=list(topic.objectives),
                     exercise=topic.exercise,
-                    format=cast("object", topic.format),
+                    format=cast(Literal["concepts", "practice", "project"] | None, topic.format),
                     order=topic.position,
-                    path=cast("object", topic.path),
+                    path=cast(Literal["core", "further"], topic.path),
                     estimate_minutes=topic.estimate_minutes,
                     participation="active",
                     content_markdown=topic.content_markdown,

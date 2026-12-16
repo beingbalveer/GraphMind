@@ -3,8 +3,8 @@ from typing import Optional
 from database import get_db
 from dependencies import (
     get_current_user,
+    require_workspace_contribute_base,
     require_workspace_read,
-    require_workspace_write,
 )
 from errors import RoadmapHTTPError
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -65,11 +65,14 @@ async def get_related_concepts(
 async def accept_related_concept(
     workspace_id: str,
     data: AcceptRelatedConceptRequest,
-    _auth_ws: Workspace = Depends(require_workspace_write),
+    current_user: User = Depends(get_current_user),
     service: DiscoveryService = Depends(get_discovery_service),
     db: AsyncSession = Depends(get_db),
 ) -> AcceptRelatedConceptResponse:
-    """Persist an accepted ghost suggestion as a real user prompt node (write permission required)."""
+    """Persist an accepted ghost suggestion as a real user prompt node (contribute permission required)."""
+    await require_workspace_contribute_base(
+        workspace_id, current_user, db, branch_node_id=data.node_id
+    )
     try:
         return await service.accept_related_concept(
             db,
@@ -108,11 +111,14 @@ async def get_cross_workspace_matches(
 async def enrich_node(
     workspace_id: str,
     data: EnrichNodeRequest,
-    _auth_ws: Workspace = Depends(require_workspace_write),
+    current_user: User = Depends(get_current_user),
     service: DiscoveryService = Depends(get_discovery_service),
     db: AsyncSession = Depends(get_db),
 ) -> EnrichNodeResponse:
     """Append a labeled [Web Source] sub-branch using the configured grounding backend."""
+    await require_workspace_contribute_base(
+        workspace_id, current_user, db, branch_node_id=data.node_id
+    )
     try:
         return await service.enrich_node(db, workspace_id, node_id=data.node_id)
     except DiscoverySearchError as error:

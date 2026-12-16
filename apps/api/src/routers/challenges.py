@@ -1,5 +1,5 @@
 from database import get_db
-from dependencies import require_workspace_read, require_workspace_write
+from dependencies import require_workspace_contribute, require_workspace_read
 from fastapi import APIRouter, Depends, HTTPException, status
 from models.workspace import Workspace
 from schemas.challenge import (
@@ -29,7 +29,7 @@ async def generate_code_challenge(
     workspace_id: str,
     node_id: str,
     body: ChallengeGenerateRequest,
-    workspace: Workspace = Depends(require_workspace_write),
+    workspace: Workspace = Depends(require_workspace_contribute),
     db: AsyncSession = Depends(get_db),
 ) -> CodeChallengeResponse:
     try:
@@ -82,7 +82,7 @@ async def submit_code_challenge(
     workspace_id: str,
     challenge_id: str,
     body: ChallengeSubmissionRequest,
-    workspace: Workspace = Depends(require_workspace_write),
+    workspace: Workspace = Depends(require_workspace_contribute),
     db: AsyncSession = Depends(get_db),
 ) -> ChallengeSubmissionResponse:
     try:

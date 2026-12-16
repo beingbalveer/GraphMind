@@ -25,6 +25,7 @@ from models.public_snapshot import (
 )
 from models.public_snapshot_copy import PublicSnapshotCopy, PublicSnapshotCopyTopic
 from models.quiz import QuizSessionModel
+from models.rbac import WorkspaceBranchRole
 from models.roadmap import (
     AutoCurriculumPlan,
     ChoiceSelection,
@@ -50,6 +51,13 @@ from models.social_learning import (
     StudyBuddyPair,
     UserBadge,
     WeeklyChallenge,
+)
+from models.sso import (
+    SsoAuthFlow,
+    SsoConsumedAssertion,
+    SsoDomain,
+    SsoIdentity,
+    SsoProvider,
 )
 from models.study_planner import (
     DailyRevisionDigest,
@@ -106,6 +114,7 @@ __all__ = [
     "User",
     "UserPreferences",
     "WorkspaceMember",
+    "WorkspaceBranchRole",
     "Workspace",
     "NodeModel",
     "EdgeModel",
@@ -128,6 +137,11 @@ __all__ = [
     "DebateTurnModel",
     "WeeklyKnowledgeReportModel",
     "WeeklyKnowledgeReportItemModel",
+    "SsoProvider",
+    "SsoDomain",
+    "SsoIdentity",
+    "SsoAuthFlow",
+    "SsoConsumedAssertion",
     "StudyBuddyPair",
     "StudyBuddyNote",
     "WeeklyChallenge",
