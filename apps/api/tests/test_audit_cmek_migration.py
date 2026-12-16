@@ -15,7 +15,7 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncTransaction
 
 VERSIONS_DIR = Path(__file__).parents[1] / "alembic" / "versions"
-MIGRATION_PATH = VERSIONS_DIR / "20261216_0005_bd127_audit_cmek.py"
+MIGRATION_PATH = VERSIONS_DIR / "20261216_0007_bd127_audit_cmek.py"
 
 OWNED_TABLES = (
     "audit_log_entries",
@@ -72,8 +72,8 @@ async def _table_names(connection: AsyncConnection) -> set[str]:
 
 def test_migration_links_to_the_linear_head() -> None:
     migration = _migration()
-    assert migration.revision == "20261216_0005_bd127_audit_cmek"
-    assert migration.down_revision == "20261216_0004_bd108_quiz"
+    assert migration.revision == "20261216_0007_bd127_audit_cmek"
+    assert migration.down_revision == "20261215_0021"
 
     revisions: set[str] = set()
     down_revisions: set[str] = set()
@@ -91,7 +91,7 @@ def test_migration_links_to_the_linear_head() -> None:
         if down_match.group(1):
             down_revisions.add(down_match.group(1))
     heads = revisions - down_revisions
-    assert heads == {"20261216_0005_bd127_audit_cmek"}, f"expected a single linear head, found {sorted(heads)}"
+    assert heads == {"20261216_0007_bd127_audit_cmek"}, f"expected a single linear head, found {sorted(heads)}"
 
 
 @pytest.mark.asyncio

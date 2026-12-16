@@ -14,6 +14,7 @@ from schemas.public import (
     RoadmapPublicationRequest,
     RoadmapPublicationState,
 )
+from services.rbac import ROLE_ADMIN, get_workspace_role
 from services.roadmap.public_snapshots import PublicSnapshotError, PublicSnapshotService
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -52,10 +53,10 @@ class GalleryPublicationService:
             raise GalleryPublicationError(
                 "WORKSPACE_NOT_FOUND", "Workspace not found", status=404
             )
-        if workspace.owner_id != actor_id:
+        if await get_workspace_role(self.session, workspace, actor_id) != ROLE_ADMIN:
             raise GalleryPublicationError(
                 "PUBLICATION_FORBIDDEN",
-                "Only the owner of this workspace can publish it to the gallery",
+                "Only a workspace owner or admin can publish it to the gallery",
                 status=403,
             )
         return workspace

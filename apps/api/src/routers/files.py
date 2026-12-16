@@ -4,7 +4,7 @@ from typing import Any, Dict, List, Optional
 import structlog
 from anyio import Path as AsyncPath
 from database import get_db
-from dependencies import require_workspace_read, require_workspace_write
+from dependencies import require_workspace_edit, require_workspace_read
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from fastapi.responses import FileResponse
 from models.workspace import Workspace
@@ -82,7 +82,7 @@ async def _to_file_response(
 async def upload_file(
     workspace_id: str,
     file: UploadFile = File(...),
-    _auth_ws: Workspace = Depends(require_workspace_write),
+    _auth_ws: Workspace = Depends(require_workspace_edit),
     db: AsyncSession = Depends(get_db),
 ) -> WorkspaceFileResponse:
     """
@@ -217,7 +217,7 @@ async def download_file(
 async def delete_file(
     workspace_id: str,
     file_id: str,
-    _auth_ws: Workspace = Depends(require_workspace_write),
+    _auth_ws: Workspace = Depends(require_workspace_edit),
     db: AsyncSession = Depends(get_db),
 ) -> Dict[str, Any]:
     """

@@ -1,6 +1,7 @@
 from models.audit import AuditChainHead, AuditLogEntry
 from models.canvas import CanvasLayoutModel
 from models.challenge import ChallengeSubmissionModel, CodeChallengeModel
+from models.collaboration import BranchMergeResolution, CollabDocument, CollabOp
 from models.debate import DebateSessionModel, DebateTurnModel
 from models.flashcard import FlashcardModel
 from models.learning_modes import (
@@ -26,7 +27,9 @@ from models.public_snapshot import (
 )
 from models.public_snapshot_copy import PublicSnapshotCopy, PublicSnapshotCopyTopic
 from models.quiz import QuizSessionModel
+from models.rbac import WorkspaceBranchRole
 from models.roadmap import (
+    AutoCurriculumPlan,
     ChoiceSelection,
     CurriculumItem,
     CurriculumRelation,
@@ -51,6 +54,13 @@ from models.social_learning import (
     StudyBuddyPair,
     UserBadge,
     WeeklyChallenge,
+)
+from models.sso import (
+    SsoAuthFlow,
+    SsoConsumedAssertion,
+    SsoDomain,
+    SsoIdentity,
+    SsoProvider,
 )
 from models.study_planner import (
     DailyRevisionDigest,
@@ -84,6 +94,7 @@ __all__ = [
     "RoadmapToolReceipt",
     "RoadmapJobReference",
     "Roadmap",
+    "AutoCurriculumPlan",
     "CurriculumRevision",
     "CurriculumItem",
     "RevisionItem",
@@ -99,6 +110,9 @@ __all__ = [
     "KnowledgeCheck",
     "RevisionSource",
     "CanvasLayoutModel",
+    "CollabDocument",
+    "CollabOp",
+    "BranchMergeResolution",
     "PublicSnapshot",
     "PublicSnapshotPhase",
     "PublicSnapshotTopic",
@@ -110,6 +124,7 @@ __all__ = [
     "User",
     "UserPreferences",
     "WorkspaceMember",
+    "WorkspaceBranchRole",
     "Workspace",
     "NodeModel",
     "EdgeModel",
@@ -132,6 +147,11 @@ __all__ = [
     "DebateTurnModel",
     "WeeklyKnowledgeReportModel",
     "WeeklyKnowledgeReportItemModel",
+    "SsoProvider",
+    "SsoDomain",
+    "SsoIdentity",
+    "SsoAuthFlow",
+    "SsoConsumedAssertion",
     "StudyBuddyPair",
     "StudyBuddyNote",
     "WeeklyChallenge",

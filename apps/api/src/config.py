@@ -53,6 +53,16 @@ class Settings(BaseSettings):
     GOOGLE_CLIENT_ID: Optional[str] = Field(
         default=None, description="Google OAuth 2.0 Web Client ID"
     )
+    SSO_CALLBACK_BASE_URL: Optional[str] = Field(
+        default=None,
+        description="Public origin used for SSO callback URLs (defaults to FRONTEND_URL)",
+    )
+    SSO_STATE_TTL_SECONDS: int = Field(
+        default=600, ge=60, le=3600, description="SSO authorization flow state lifetime"
+    )
+    SSO_CLOCK_SKEW_SECONDS: int = Field(
+        default=60, ge=0, le=300, description="Allowed clock skew for SAML assertions"
+    )
 
     # AI Provider configuration
     DEFAULT_PROVIDER: str = Field(default="gemini", description="Default AI provider")
@@ -132,6 +142,21 @@ class Settings(BaseSettings):
         description="Max research-area model calls and evidence-review batches processed "
         "concurrently within a single stage run.",
     )
+
+    # Real-time multiplayer collaboration (Enterprise §3.1), opt-in
+    COLLABORATION_ENABLED: bool = Field(
+        default=False,
+        description="Enable authenticated real-time collaboration REST/WebSocket endpoints",
+    )
+    COLLAB_PRESENCE_TTL_SECONDS: float = Field(default=25.0, ge=0.1, le=300.0)
+    COLLAB_HEARTBEAT_SECONDS: float = Field(default=10.0, ge=0.05, le=60.0)
+    COLLAB_MAX_OP_BYTES: int = Field(default=65536, ge=256, le=1048576)
+    COLLAB_MAX_OPS_PER_FRAME: int = Field(default=100, ge=1, le=500)
+    COLLAB_MAX_CONNECTIONS_PER_ROOM: int = Field(default=50, ge=1, le=1000)
+    COLLAB_RATE_LIMIT_PER_MINUTE: int = Field(default=600, ge=1, le=100000)
+    COLLAB_PRESENCE_RATE_LIMIT_PER_MINUTE: int = Field(default=2400, ge=1, le=100000)
+    COLLAB_OP_LOG_COMPACT_THRESHOLD: int = Field(default=500, ge=50, le=100000)
+    COLLAB_OP_LOG_RETAIN: int = Field(default=200, ge=10, le=5000)
 
 
 @lru_cache(maxsize=1)

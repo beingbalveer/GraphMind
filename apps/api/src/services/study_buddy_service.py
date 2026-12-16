@@ -15,16 +15,18 @@ from typing import cast
 
 from models.roadmap import RevisionItem, Roadmap, TopicChat, TopicProgress, utc_now
 from models.social_learning import StudyBuddyNote, StudyBuddyPair
-from models.user import WorkspaceMember
 from models.workspace import Workspace
 from schemas.study_buddy import (
     BuddyAcceptRequest,
     BuddyInviteResponse,
     BuddyNoteView,
     BuddyPairView,
+    BuddyRole,
     BuddySignal,
+    BuddySignalStatus,
     StudyBuddyState,
 )
+from services.rbac import PERM_CONTENT_EDIT, get_workspace_role, has_permission
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -64,15 +66,8 @@ class StudyBuddyService:
         workspace = await self.session.get(Workspace, workspace_id)
         if workspace is None:
             raise StudyBuddyError("WORKSPACE_NOT_FOUND", "Workspace not found", status=404)
-        if workspace.owner_id == actor_id:
-            return workspace
-        member = await self.session.scalar(
-            select(WorkspaceMember).where(
-                WorkspaceMember.workspace_id == workspace_id,
-                WorkspaceMember.user_id == actor_id,
-            )
-        )
-        if member is None or (write and member.role not in {"owner", "editor"}):
+        role = await get_workspace_role(self.session, workspace, actor_id)
+        if role is None or (write and not has_permission(role, PERM_CONTENT_EDIT)):
             raise StudyBuddyError("WORKSPACE_NOT_FOUND", "Workspace not found", status=404)
         return workspace
 
@@ -175,7 +170,7 @@ class StudyBuddyService:
             )
             .order_by(StudyBuddyPair.created_at.desc())
         )
-        return cast(StudyBuddyPair | None, pair)
+        return pair
 
     async def _require_participant(
         self, actor_id: str, pair_id: str, *, active_only: bool = True
@@ -204,6 +199,7 @@ class StudyBuddyService:
                     accepted_at=None,
                 )
             )
+        role: BuddyRole
         if pair.requester_user_id == actor_id:
             role = "requester"
             buddy_workspace_id = pair.partner_workspace_id
@@ -316,7 +312,7 @@ class StudyBuddyService:
             signals.append(
                 BuddySignal(
                     title=title,
-                    status=cast("object", status),
+                    status=cast(BuddySignalStatus, status),
                     session_count=sessions,
                     last_explored_at=last_explored,
                     also_in_your_roadmap=title.casefold() in viewer_title_set,

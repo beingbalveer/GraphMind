@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import { RoadmapModal } from "@/components/workspace/RoadmapModal";
@@ -155,6 +155,129 @@ it("uses a new key for a deliberately changed request after uncertain create fai
   expect(vi.mocked(api.createRoadmapJob).mock.calls[0][1]).not.toBe(
     vi.mocked(api.createRoadmapJob).mock.calls[1][1],
   );
+});
+
+function isoDaysFromToday(days: number) {
+  const now = new Date();
+  const date = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + days),
+  );
+  return date.toISOString().slice(0, 10);
+}
+
+it("submits deadline fields and omits legacy duration and hours", async () => {
+  render(<RoadmapModal isOpen onClose={vi.fn()} />);
+  await userEvent.type(
+    screen.getByLabelText("Learning prompt"),
+    "Pass the AWS Solutions Architect exam",
+  );
+  const targetDate = isoDaysFromToday(60);
+  fireEvent.change(screen.getByLabelText(/Target date/), {
+    target: { value: targetDate },
+  });
+  fireEvent.change(screen.getByLabelText("Daily study minutes"), {
+    target: { value: "60" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: /Generate roadmap/ }));
+  await waitFor(() => expect(api.createRoadmapJob).toHaveBeenCalledTimes(1));
+  const request = vi.mocked(api.createRoadmapJob).mock.calls[0][0];
+  expect(request).toMatchObject({ targetDate, dailyMinutes: 60 });
+  expect(request).not.toHaveProperty("duration");
+  expect(request).not.toHaveProperty("hoursPerWeek");
+  expect(request).not.toHaveProperty("targetDate", null);
+});
+
+it("shows accessible inline errors for invalid deadline fields", async () => {
+  render(<RoadmapModal isOpen onClose={vi.fn()} />);
+  await userEvent.type(
+    screen.getByLabelText("Learning prompt"),
+    "Pass the AWS Solutions Architect exam",
+  );
+  fireEvent.change(screen.getByLabelText(/Target date/), {
+    target: { value: isoDaysFromToday(-1) },
+  });
+  fireEvent.change(screen.getByLabelText("Daily study minutes"), {
+    target: { value: "17" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: /Generate roadmap/ }));
+  expect(
+    await screen.findByText(
+      "Choose a target date from today through the next 365 days.",
+    ),
+  ).toBeVisible();
+  expect(
+    screen.getByText("Choose 15–600 daily minutes in 15-minute steps."),
+  ).toBeVisible();
+  expect(screen.getByLabelText(/Target date/)).toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
+  expect(screen.getByLabelText("Daily study minutes")).toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
+  expect(api.createRoadmapJob).not.toHaveBeenCalled();
+});
+
+it("requires both target date and daily minutes for deadline mode", async () => {
+  render(<RoadmapModal isOpen onClose={vi.fn()} />);
+  await userEvent.type(
+    screen.getByLabelText("Learning prompt"),
+    "Pass the AWS Solutions Architect exam",
+  );
+  fireEvent.change(screen.getByLabelText(/Target date/), {
+    target: { value: isoDaysFromToday(60) },
+  });
+  fireEvent.click(screen.getByRole("button", { name: /Generate roadmap/ }));
+  expect(
+    await screen.findByText("Add daily study minutes to use a deadline plan."),
+  ).toBeVisible();
+  expect(api.createRoadmapJob).not.toHaveBeenCalled();
+});
+
+it("keeps non-deadline request mapping unchanged", async () => {
+  render(<RoadmapModal isOpen onClose={vi.fn()} />);
+  await userEvent.type(
+    screen.getByLabelText("Learning prompt"),
+    "Learn drawing with practical exercises",
+  );
+  fireEvent.click(screen.getByRole("button", { name: /Generate roadmap/ }));
+  await waitFor(() => expect(api.createRoadmapJob).toHaveBeenCalledTimes(1));
+  const request = vi.mocked(api.createRoadmapJob).mock.calls[0][0];
+  expect(request).toMatchObject({ duration: null, hoursPerWeek: null });
+  expect(request).not.toHaveProperty("targetDate");
+  expect(request).not.toHaveProperty("dailyMinutes");
+});
+
+it("includes deadline fields in the idempotency fingerprint", async () => {
+  vi.mocked(api.createRoadmapJob).mockRejectedValueOnce(
+    new Error("Network timeout"),
+  );
+  render(<RoadmapModal isOpen onClose={vi.fn()} />);
+  await userEvent.type(
+    screen.getByLabelText("Learning prompt"),
+    "Pass the AWS Solutions Architect exam",
+  );
+  fireEvent.change(screen.getByLabelText(/Target date/), {
+    target: { value: isoDaysFromToday(60) },
+  });
+  fireEvent.change(screen.getByLabelText("Daily study minutes"), {
+    target: { value: "60" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: /Generate roadmap/ }));
+  await screen.findByText("Network timeout");
+  fireEvent.change(screen.getByLabelText(/Target date/), {
+    target: { value: isoDaysFromToday(61) },
+  });
+  fireEvent.click(screen.getByRole("button", { name: /Generate roadmap/ }));
+  await waitFor(() => expect(api.createRoadmapJob).toHaveBeenCalledTimes(2));
+  expect(vi.mocked(api.createRoadmapJob).mock.calls[0][1]).not.toBe(
+    vi.mocked(api.createRoadmapJob).mock.calls[1][1],
+  );
+  expect(vi.mocked(api.createRoadmapJob).mock.calls[1][0]).toMatchObject({
+    targetDate: isoDaysFromToday(61),
+    dailyMinutes: 60,
+  });
 });
 
 it("opens completed work only while observing the original route", async () => {

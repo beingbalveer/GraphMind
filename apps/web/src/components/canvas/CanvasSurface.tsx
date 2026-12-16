@@ -19,6 +19,9 @@ import {
 } from "@xyflow/react";
 import { CanvasControls } from "./CanvasControls";
 import { MindMapEdge } from "./MindMapEdge";
+import { PresenceLayer } from "./PresenceLayer";
+import { Badge } from "@/components/ui/badge";
+import type { CollaborationPeer } from "@/lib/collaboration/collabApi";
 import type { DropdownMenuItemProps } from "@/components/ui/dropdown-menu";
 import type {
   CanvasGraph,
@@ -53,7 +56,35 @@ const DEFAULT_VIEWPORT_SIZE: ViewportSize = { width: 1280, height: 800 };
 interface ItemData extends Record<string, unknown> {
   rendered: React.ReactNode;
   item: CanvasItem;
+  focusedPeers?: CollaborationPeer[];
 }
+
+function peerInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return "?";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+}
+
+export function CanvasNodeAvatars({ peers }: { peers?: CollaborationPeer[] }) {
+  if (!peers?.length) return null;
+  return (
+    <div className="pointer-events-none absolute -right-2 -top-2 z-20 flex items-center gap-1">
+      {peers.slice(0, 3).map((peer) => (
+        <Badge
+          key={peer.connectionId}
+          variant="info"
+          aria-label={`${peer.displayName} is focused on this node`}
+          title={peer.displayName}
+          className="h-5 min-w-5 justify-center px-1 py-0 text-2xs"
+        >
+          {peerInitials(peer.displayName)}
+        </Badge>
+      ))}
+    </div>
+  );
+}
+
 const ItemNode = ({ data }: NodeProps<Node<ItemData>>) => (
   <div className="relative">
     <Handle
@@ -69,6 +100,7 @@ const ItemNode = ({ data }: NodeProps<Node<ItemData>>) => (
       className="!size-1 !border-0 !bg-canvas-connector"
     />
     {data.rendered}
+    <CanvasNodeAvatars peers={data.focusedPeers} />
     <Handle
       type="source"
       id="sequence"
@@ -120,11 +152,17 @@ export interface CanvasSurfaceProps {
   layoutMode?: "spine" | "roadmap";
   showDependencies?: boolean;
   initialFitIds?: string[];
+  presence?: {
+    peers: CollaborationPeer[];
+    onCursorMove?: (cursor: { x: number; y: number } | null) => void;
+  };
   /** Items inside the focused branch; null/undefined means no focus dimming. */
   focusItemIds?: Set<string> | null;
   /** Zone color override for smart minimap nodes. */
   minimapNodeColor?: (nodeId: string) => string;
 }
+
+const EMPTY_PEERS: CollaborationPeer[] = [];
 
 function Surface({
   graph,
@@ -148,6 +186,7 @@ function Surface({
   layoutMode = "spine",
   showDependencies = true,
   initialFitIds,
+  presence,
   focusItemIds = null,
   minimapNodeColor,
 }: CanvasSurfaceProps) {
@@ -155,7 +194,8 @@ function Surface({
   const flow = useReactFlow<Node<ItemData>>();
   const initialized = useNodesInitialized();
   const viewport = useViewport();
-  const zoom = viewport.zoom;
+  const { zoom } = viewport;
+  const presencePeers = presence?.peers ?? EMPTY_PEERS;
   const [nodes, setNodes, onNodesChange] = useNodesState<Node<ItemData>>([]);
   const containerRef = useRef<HTMLDivElement>(null);
   const [containerSize, setContainerSize] = useState<ViewportSize>(() =>
@@ -271,6 +311,11 @@ function Surface({
       const existing = new Map(previous.map((node) => [node.id, node]));
       return materializedItems.map((item) => {
         const old = existing.get(item.id);
+        const focusedPeers = presencePeers.filter(
+          (peer) =>
+            Boolean(peer.focusNodeId) &&
+            (peer.focusNodeId === item.id || item.itemIds.includes(peer.focusNodeId as string)),
+        );
         const keepOld = Boolean(old && (!changedPlacement || old.dragging));
         return {
           ...old,
@@ -289,11 +334,11 @@ function Surface({
                   ? 260
                   : 300,
           },
-          data: { item, rendered: renderItem(item) },
+          data: { item, rendered: renderItem(item), focusedPeers },
         };
       });
     });
-  }, [materializedItems, renderItem, layout.positions, setNodes, layoutMode]);
+  }, [graph, materializedItems, renderItem, layout.positions, setNodes, layoutMode, presencePeers]);
 
   const fit = useCallback(() => {
     const panelRatio = sidePanelWidth / Math.max(1, window.innerWidth);
@@ -489,6 +534,12 @@ function Surface({
         },
       };
     });
+  const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!presence?.onCursorMove || !ready || readOnly) return;
+    if (typeof flow.screenToFlowPosition !== "function") return;
+    const point = flow.screenToFlowPosition({ x: event.clientX, y: event.clientY });
+    presence.onCursorMove(point);
+  };
   return (
     <div
       ref={containerRef}
@@ -499,6 +550,8 @@ function Surface({
       data-visible-tiles={String(virtualize ? visible.tileKeys.length : 0)}
       data-tile-size={String(tileIndex.tileSize)}
       className={`relative h-full w-full bg-canvas-background ${zoom < 0.6 ? "canvas-compact" : ""}`}
+      onPointerMove={presence?.onCursorMove ? handlePointerMove : undefined}
+      onPointerLeave={presence?.onCursorMove ? () => presence.onCursorMove?.(null) : undefined}
     >
       <ReactFlow
         nodes={nodes}
@@ -548,6 +601,7 @@ function Surface({
           />
         )}
       </ReactFlow>
+      {presence && <PresenceLayer peers={presencePeers} viewport={viewport} />}
       {showMinimap && minimapNodeColor && (
         <div
           role="group"

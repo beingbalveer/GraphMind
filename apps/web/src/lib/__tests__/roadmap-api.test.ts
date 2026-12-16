@@ -1,5 +1,11 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { createRoadmapJob, attachRoadmapFile, readRoadmapJob } from "../roadmapApi";
+import {
+  createRoadmapJob,
+  attachRoadmapFile,
+  readRoadmapJob,
+  readDailyPlan,
+  catchUpDailyPlan,
+} from "../roadmapApi";
 import { ApiError } from "../apiClient";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -40,4 +46,20 @@ it("preserves stable errors after authenticated replay", async () => {
     return;
   }
   throw new Error("Expected typed failure");
+});
+
+it("reads the daily plan and posts catch-up on the roadmap resource", async () => {
+  const plan = { roadmapId: "roadmap", effectiveDay: 2 };
+  const fetcher = vi.fn().mockResolvedValueOnce(response(200, plan))
+    .mockResolvedValueOnce(response(200, plan));
+  vi.stubGlobal("fetch", fetcher);
+  await expect(readDailyPlan("ws/1")).resolves.toEqual(plan);
+  expect(fetcher.mock.calls[0][0]).toBe(
+    "/api/v1/workspaces/ws%2F1/roadmap/daily-plan",
+  );
+  await expect(catchUpDailyPlan("ws/1")).resolves.toEqual(plan);
+  expect(fetcher.mock.calls[1][0]).toBe(
+    "/api/v1/workspaces/ws%2F1/roadmap/daily-plan/catch-up",
+  );
+  expect(fetcher.mock.calls[1][1].method).toBe("POST");
 });

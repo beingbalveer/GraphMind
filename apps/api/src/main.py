@@ -22,6 +22,7 @@ from routers import (
     canvas,
     challenges,
     chat,
+    collaboration,
     curator,
     curriculum,
     debate,
@@ -40,12 +41,14 @@ from routers import (
     roadmap,
     roadmap_jobs,
     security,
+    sso,
     study_buddies,
     study_planner,
     teach_back,
     users,
     weekly_challenges,
     weekly_report,
+    workspace_access,
     workspaces,
 )
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -202,9 +205,13 @@ app.add_exception_handler(RoadmapHTTPError, cast(HTTPExceptionHandler, roadmap_e
 
 # Register API Routers
 app.include_router(auth.router)
+app.include_router(sso.auth_router)
+app.include_router(sso.router, prefix="/api/v1")
+app.include_router(workspace_access.router, prefix="/api/v1")
 app.include_router(chat.router)
 app.include_router(workspaces.router, prefix="/api/v1")
 app.include_router(canvas.router, prefix="/api/v1")
+app.include_router(collaboration.router, prefix="/api/v1")
 app.include_router(roadmap.router, prefix="/api/v1")
 app.include_router(roadmap_jobs.router, prefix="/api/v1")
 app.include_router(curriculum.router, prefix="/api/v1")

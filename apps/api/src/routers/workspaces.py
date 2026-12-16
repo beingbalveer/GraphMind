@@ -7,8 +7,9 @@ from dependencies import (
     get_roadmap_user,
     require_roadmap_read,
     require_roadmap_write,
+    require_workspace_admin,
+    require_workspace_edit,
     require_workspace_read,
-    require_workspace_write,
 )
 from errors import RoadmapHTTPError
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
@@ -36,6 +37,7 @@ from services.export_formats_service import (
     ExportFormatError,
     build_export_artifact,
 )
+from services.rbac import PERM_CONTENT_CONTRIBUTE, PERM_CONTENT_EDIT, authorize_workspace_permission
 from services.roadmap.save_copy import SaveCopyError, SaveCopyService
 from services.search_service import SearchService
 from services.semantic_service import SemanticService
@@ -178,7 +180,7 @@ async def save_workspace_learning_roadmap(
 async def update_workspace(
     workspace_id: str,
     data: WorkspaceUpdate,
-    _auth_ws: Workspace = Depends(require_workspace_write),
+    _auth_ws: Workspace = Depends(require_workspace_edit),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> WorkspaceResponse:
@@ -199,7 +201,7 @@ async def update_workspace(
 @router.delete("/{workspace_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_workspace(
     workspace_id: str,
-    _auth_ws: Workspace = Depends(require_workspace_write),
+    _auth_ws: Workspace = Depends(require_workspace_admin),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> None:
@@ -240,7 +242,7 @@ async def list_workspace_chats(
 async def delete_chat_tree(
     workspace_id: str,
     chat_root_id: str,
-    _auth_ws: Workspace = Depends(require_workspace_write),
+    _auth_ws: Workspace = Depends(require_workspace_edit),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> None:
@@ -262,7 +264,7 @@ async def update_chat_tree(
     workspace_id: str,
     chat_root_id: str,
     body: Dict[str, Any],
-    _auth_ws: Workspace = Depends(require_workspace_write),
+    _auth_ws: Workspace = Depends(require_workspace_edit),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> Dict[str, Any]:
@@ -302,7 +304,7 @@ async def update_chat_tree(
 async def delete_branch(
     workspace_id: str,
     node_id: str,
-    _auth_ws: Workspace = Depends(require_workspace_write),
+    _auth_ws: Workspace = Depends(require_workspace_edit),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> None:
@@ -414,15 +416,26 @@ async def export_workspace_format(
 async def add_node_to_workspace(
     workspace_id: str,
     data: NodeCreate,
-    _auth_ws: Workspace = Depends(require_workspace_write),
+    workspace: Workspace = Depends(require_workspace_read),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> NodeResponse:
     """
-    Add a conversation node to a workspace (write permission required).
+    Add a conversation node to a workspace (contribute permission required).
     """
+    await authorize_workspace_permission(
+        db,
+        workspace,
+        current_user,
+        PERM_CONTENT_CONTRIBUTE,
+        branch_node_id=data.parent_id,
+    )
     return await WorkspaceService.add_node_and_edge(
-        db, workspace_id, data, actor_id=current_user.id
+        db,
+        workspace_id,
+        data,
+        actor_id=current_user.id,
+        authenticated_actor_id=current_user.id,
     )
 
 
@@ -433,7 +446,7 @@ async def update_node(
     workspace_id: str,
     node_id: str,
     body: Dict[str, Any],
-    _auth_ws: Workspace = Depends(require_workspace_write),
+    _auth_ws: Workspace = Depends(require_workspace_edit),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> NodeResponse:
@@ -455,13 +468,23 @@ async def update_node(
 async def save_graph_delta(
     workspace_id: str,
     delta: GraphDeltaUpdateRequest,
-    _auth_ws: Workspace = Depends(require_workspace_write),
+    workspace: Workspace = Depends(require_workspace_read),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> Dict[str, Any]:
     """
-    Apply debounced delta updates (viewport camera changes and moved node coordinates) (write permission required).
+    Apply debounced delta updates (viewport camera changes and moved node coordinates).
+    Branch-scoped editors may move nodes inside their allowed branch subtree; workspace
+    viewport/metadata changes require workspace-level edit permission.
     """
+    if delta.workspace_update is not None:
+        await authorize_workspace_permission(db, workspace, current_user, PERM_CONTENT_EDIT)
+    for moved in delta.moved_nodes or []:
+        await authorize_workspace_permission(
+            db, workspace, current_user, PERM_CONTENT_EDIT, branch_node_id=moved.id
+        )
+    if delta.workspace_update is None and not delta.moved_nodes:
+        await authorize_workspace_permission(db, workspace, current_user, PERM_CONTENT_EDIT)
     await WorkspaceService.apply_graph_delta(
         db, workspace_id, delta, actor_id=current_user.id
     )

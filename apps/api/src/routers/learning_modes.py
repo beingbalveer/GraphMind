@@ -1,7 +1,12 @@
 from typing import Optional, cast
 
 from database import get_db
-from dependencies import get_current_user, require_workspace_read, require_workspace_write
+from dependencies import (
+    get_current_user,
+    require_workspace_contribute,
+    require_workspace_contribute_base,
+    require_workspace_read,
+)
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from models.user import User
 from models.workspace import Workspace
@@ -61,7 +66,7 @@ async def generate_analogies(
     workspace_id: str,
     node_id: str,
     body: AnalogyGenerateRequest,
-    workspace: Workspace = Depends(require_workspace_write),
+    workspace: Workspace = Depends(require_workspace_contribute),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> AnalogySetResponse:
@@ -85,7 +90,7 @@ async def vote_analogy(
     node_id: str,
     item_id: str,
     body: AnalogyVoteRequest,
-    workspace: Workspace = Depends(require_workspace_write),
+    workspace: Workspace = Depends(require_workspace_contribute),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> AnalogySetResponse:
@@ -102,7 +107,7 @@ async def clear_analogy_vote(
     workspace_id: str,
     node_id: str,
     item_id: str,
-    workspace: Workspace = Depends(require_workspace_write),
+    workspace: Workspace = Depends(require_workspace_contribute),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> None:
@@ -134,10 +139,15 @@ async def list_comparisons(
 async def generate_comparison(
     workspace_id: str,
     body: ComparisonGenerateRequest,
-    workspace: Workspace = Depends(require_workspace_write),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> ComparisonResponse:
+    await require_workspace_contribute_base(
+        workspace_id, current_user, db, branch_node_id=body.node_a_id
+    )
+    await require_workspace_contribute_base(
+        workspace_id, current_user, db, branch_node_id=body.node_b_id
+    )
     try:
         return await ComparisonService.generate(
             db, workspace_id, current_user.id, body
@@ -175,7 +185,7 @@ async def submit_comparison_attempt(
     workspace_id: str,
     comparison_id: str,
     body: ComparisonAttemptCreate,
-    workspace: Workspace = Depends(require_workspace_write),
+    workspace: Workspace = Depends(require_workspace_contribute),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> ComparisonAttemptResponse:

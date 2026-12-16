@@ -1,6 +1,6 @@
 # Enterprise 3.2 — Immutable Audit Logging & CMEK — 2026-12-15
 
-Issue: BD-127. Branch: `agent/coder/bd-127` (base `95a6b22`, merged current `origin/stage` `a2df091`, targets `stage`).
+Issue: BD-127. Branch: `agent/coder/bd-127` (base `95a6b22`, merged current `origin/stage` `a86cd25`, targets `stage`).
 Merge target: `stage` (never `main`).
 
 ## What changed
@@ -15,9 +15,9 @@ Merge target: `stage` (never `main`).
   `WorkspaceCmekKey` (retained wrapped-DEK versions, provider, key id, status,
   retired timestamp).
 - `apps/api/src/models/__init__.py` — exports the new models.
-- `apps/api/alembic/versions/20261216_0005_bd127_audit_cmek.py` — additive,
-  inspector-guarded idempotent migration revising `20261216_0004_bd108_quiz`
-  (re-chained after merging `origin/stage` `a2df091`); clean downgrade drops
+- `apps/api/alembic/versions/20261216_0007_bd127_audit_cmek.py` — additive,
+  inspector-guarded idempotent migration revising `20261215_0021`
+  (re-chained after merging `origin/stage` `a86cd25`); clean downgrade drops
   only the four new tables.
 - `apps/api/src/config.py` and `.env.example` — `AUDIT_LOG_ENABLED`,
   `CMEK_ENABLED`, `CMEK_PROVIDER`, `CMEK_LOCAL_MASTER_KEY`,
@@ -90,16 +90,32 @@ Merge target: `stage` (never `main`).
   conflicts preserving stage's structural assertions, kept stage's onboarding
   router/model/UI additions alongside the audit/CMEK router, models, settings
   panel, and tests, and re-chained the migration as
-  `20261216_0003_bd127_audit_cmek.py` with a single linear Alembic head.
+  `20261216_0007_bd127_audit_cmek.py` with a single linear Alembic head.
   Third review follow-up (2026-12-16): merged `origin/stage` `a2df091`
   (BD-108 in-canvas quick quiz), resolved the five migration head-assertion
   conflicts preserving stage's structural assertions with the new single head,
   kept both the quiz and security router/model registrations in `main.py` and
   `models/__init__.py`, retained stage's quiz UI/client/tests plus Settings
   quiz entry points alongside the Security tab, and re-chained the migration
-  as `20261216_0005_bd127_audit_cmek.py` (`revision =
-  "20261216_0005_bd127_audit_cmek"`, `down_revision =
-  "20261216_0004_bd108_quiz"`), with a single linear Alembic head.
+  as `20261216_0007_bd127_audit_cmek.py` (`revision =
+  "20261216_0007_bd127_audit_cmek"`, `down_revision =
+  "20261215_0021"`), with a single linear Alembic head.
+  Round-5 refresh (2026-12-16): merged current `origin/stage` `a86cd25`
+  (BD-125 collaboration + BD-126 SSO/RBAC), resolved conflicts in
+  `.env.example`, `apps/api/src/main.py`, `apps/api/src/routers/auth.py`,
+  `apps/api/src/routers/workspaces.py`, `apps/api/src/services/workspace_service.py`,
+  `apps/web/src/components/settings/SettingsPage.tsx`, and the five
+  migration-head tests. Kept stage's RBAC dependencies (`require_workspace_edit`/
+  `require_workspace_admin` and branch-scoped `authorize_workspace_permission`)
+  alongside authenticated audit actors, kept both `actor_id` and stage's
+  `authenticated_actor_id` on `WorkspaceService.add_node_and_edge`, kept
+  Access + Security settings tabs, and moved workspace provisioning audit
+  emission into stage's shared `services/user_provisioning.py` so email/Google/
+  SSO provisioning paths are all audited. Re-chained the migration after
+  stage's linear head `20261215_0021` (BD-122 curriculum + BD-126 RBAC +
+  collaboration) as `20261216_0007_bd127_audit_cmek.py` and updated every
+  single-head assertion including stage's `test_auto_curriculum_migration.py`
+  and `test_enterprise_rbac_sso_migration.py`.
 
 ### Frontend
 
@@ -133,13 +149,13 @@ were edited.
 
 Backend tests ran with the repository virtualenv interpreter against isolated
 `*_test` PostgreSQL databases created for this task
-(`graphmind_bd127_review7_test`, `graphmind_bd127_review7_mig`), because the shared
+(`graphmind_bd127_r5_test`, `graphmind_bd127_r5_mig`), because the shared
 local test database is used concurrently by other agents. All results below are
-from the final merged tree (`origin/stage` `a2df091`, migration head
-`20261216_0005_bd127_audit_cmek`).
+from the final merged tree (`origin/stage` `a86cd25`, migration head
+`20261216_0007_bd127_audit_cmek`, `down_revision = "20261215_0021"`).
 
 ```bash
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd127_review7_test" \
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd127_r5_test" \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest \
   apps/api/tests/test_test_database_guard.py \
   apps/api/tests/test_audit_log.py apps/api/tests/test_cmek.py \
@@ -148,18 +164,18 @@ ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/grap
   apps/api/tests/test_study_planner_migration.py apps/api/tests/test_teach_back_migration.py \
   apps/api/tests/test_social_learning_migration.py \
   apps/api/tests/test_debate_weekly_report_migration.py \
+  apps/api/tests/test_auto_curriculum_migration.py \
+  apps/api/tests/test_enterprise_rbac_sso_migration.py \
   apps/api/tests/test_quiz_migration.py \
   apps/api/tests/test_export_formats.py -q
-# 47 passed, 8 warnings (merged-tree rerun on origin/stage a2df091; includes
-# test_format_export_emits_workspace_exported_audit_event,
-# test_roadmap_reference_file_extracted_text_is_cmek_encrypted, and
-# test_quiz_migration)
+# 52 passed, 8 warnings (focused audit/CMEK/security/migration/export suite
+# on the final merged tree)
 ```
 
 ```bash
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd127_review7_test" \
-  /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest -q
-# 934 passed, 25 warnings (0:02:49)
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd127_r5_test" \
+  /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest apps/api/tests -q
+# 918 passed, 25 warnings (0:03:16)
 ```
 
 ```bash
@@ -171,16 +187,11 @@ ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/grap
   apps/api/tests/test_social_learning_migration.py \
   apps/api/tests/test_study_planner_migration.py \
   apps/api/tests/test_teach_back_migration.py \
-  apps/api/alembic/versions/20261216_0005_bd127_audit_cmek.py
+  apps/api/tests/test_auto_curriculum_migration.py \
+  apps/api/tests/test_enterprise_rbac_sso_migration.py \
+  apps/api/alembic/versions/20261216_0007_bd127_audit_cmek.py
 # All checks passed
 
-/Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m ruff check apps/api
-# 3 pre-existing errors in untouched files:
-#   apps/api/tests/test_branch_integrity.py (I001 import sort)
-#   apps/api/tests/test_standalone_chat.py (I001 import sort, F401 unused import)
-```
-
-```bash
 /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m mypy \
   apps/api/src/services/audit_service.py apps/api/src/services/security/cmek.py \
   apps/api/src/services/security/key_providers.py apps/api/src/routers/security.py \
@@ -189,33 +200,33 @@ ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/grap
 # Success: no issues found in 8 source files
 ```
 
-Alembic verification against isolated `graphmind_bd127_review7_mig`
-(stamped at stage head `20261216_0004_bd108_quiz` with a minimal `workspaces`
-table for the FK):
+Alembic verification against isolated `graphmind_bd127_r5_mig` (pre-created
+minimal `workspaces` table for the FK, stamped at current stage head
+`20261215_0021`):
 
 ```bash
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd127_review7_mig" \
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd127_r5_mig" \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m alembic heads
-# 20261216_0005_bd127_audit_cmek (head)
+# 20261216_0007_bd127_audit_cmek (head)
 
-alembic stamp 20261216_0004_bd108_quiz
-alembic upgrade head        # 20261216_0004_bd108_quiz -> 20261216_0005_bd127_audit_cmek
-alembic downgrade 20261216_0004_bd108_quiz  # 20261216_0005_bd127_audit_cmek -> 20261216_0004_bd108_quiz
-alembic upgrade head        # 20261216_0004_bd108_quiz -> 20261216_0005_bd127_audit_cmek
-alembic current             # 20261216_0005_bd127_audit_cmek (head)
+alembic stamp 20261215_0021
+alembic upgrade head        # 20261215_0021 -> 20261216_0007_bd127_audit_cmek
+alembic downgrade 20261215_0021  # 20261216_0007_bd127_audit_cmek -> 20261215_0021
+alembic upgrade head        # 20261215_0021 -> 20261216_0007_bd127_audit_cmek
+alembic current             # 20261216_0007_bd127_audit_cmek (head)
 ```
 
-Frontend verification:
+Frontend verification (dependencies installed offline with
+`pnpm install --offline --frozen-lockfile` in the task worktree):
 
 ```bash
 pnpm --filter @graphmind/web exec vitest run \
-  src/components/settings/__tests__/security-settings.test.tsx
-# 6 passed
+  src/components/settings/__tests__/security-settings.test.tsx \
+  src/components/settings/__tests__/access-settings.test.tsx
+# 2 files passed, 13 tests passed (6 security + 7 access)
 
 pnpm --filter @graphmind/web test
-# 179 test files passed, 995 tests passed (rerun; one unrelated
-# PreferencesContext theme assertion flaked in the first full run and passed
-# standalone plus this rerun)
+# 186 test files passed, 1039 tests passed
 
 pnpm --filter @graphmind/web typecheck
 # tsc --noEmit passed (no output)
@@ -273,4 +284,4 @@ pnpm build
 - Shared local test database `graphmind_codex_roadmap_test` is used
   concurrently by other agents and produced unrelated cross-test interference
   during earlier runs; the recorded passing full-suite result above used the
-  dedicated isolated `graphmind_bd127_review7_test` database.
+  dedicated isolated `graphmind_bd127_r5_test` database.
