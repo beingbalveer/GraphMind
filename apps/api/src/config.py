@@ -53,6 +53,16 @@ class Settings(BaseSettings):
     GOOGLE_CLIENT_ID: Optional[str] = Field(
         default=None, description="Google OAuth 2.0 Web Client ID"
     )
+    SSO_CALLBACK_BASE_URL: Optional[str] = Field(
+        default=None,
+        description="Public origin used for SSO callback URLs (defaults to FRONTEND_URL)",
+    )
+    SSO_STATE_TTL_SECONDS: int = Field(
+        default=600, ge=60, le=3600, description="SSO authorization flow state lifetime"
+    )
+    SSO_CLOCK_SKEW_SECONDS: int = Field(
+        default=60, ge=0, le=300, description="Allowed clock skew for SAML assertions"
+    )
 
     # AI Provider configuration
     DEFAULT_PROVIDER: str = Field(default="gemini", description="Default AI provider")

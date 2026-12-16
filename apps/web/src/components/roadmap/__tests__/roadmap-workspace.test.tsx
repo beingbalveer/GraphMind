@@ -1,6 +1,6 @@
 import { render, screen, fireEvent } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
-import { curriculumFixture } from "./fixtures";
+import { curriculumFixture, dailyPlanFixture } from "./fixtures";
 import { RoadmapWorkspace } from "../RoadmapWorkspace";
 import {
   roadmapRouteMode,
@@ -120,6 +120,93 @@ it("hides the start-learning CTA for read-only roadmap views", () => {
     screen.queryByRole("button", { name: "Start learning" }),
   ).not.toBeInTheDocument();
   expect(start).not.toHaveBeenCalled();
+});
+
+it("renders locked topics as non-actionable with unlock dates and gates the start CTA", () => {
+  const view = curriculumFixture();
+  view.profile.startDate = "2026-12-15";
+  view.profile.targetDate = "2026-12-20";
+  view.profile.dailyMinutes = 60;
+  const open = vi.fn();
+  const start = vi.fn();
+  render(
+    <RoadmapWorkspace
+      view={view}
+      mode="page"
+      onOpenTopic={open}
+      onStartTopic={start}
+      dailyPlan={{
+        plan: dailyPlanFixture(),
+        loading: false,
+        error: null,
+        catchUpError: null,
+        catchingUp: false,
+        retry: vi.fn(),
+        catchUp: vi.fn(),
+      }}
+    />,
+  );
+  expect(screen.getByRole("heading", { name: "Daily plan" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "2 phase2" }));
+  expect(
+    screen.queryByRole("button", { name: "Open topic2" }),
+  ).not.toBeInTheDocument();
+  expect(screen.getByText("Locked · Unlocks 2026-12-16")).toBeVisible();
+  fireEvent.click(
+    screen.getAllByRole("button", { name: "Open chosen" })[0],
+  );
+  expect(open).toHaveBeenCalledWith("chosen");
+  fireEvent.click(screen.getByRole("button", { name: "Continue learning" }));
+  expect(start).toHaveBeenCalledWith("chosen");
+});
+
+it("shows the next unlock date when today's unlocked lessons are complete", () => {
+  const view = curriculumFixture();
+  view.profile.startDate = "2026-12-15";
+  view.profile.targetDate = "2026-12-20";
+  view.profile.dailyMinutes = 60;
+  view.progress.chosen = {
+    topicId: "chosen",
+    status: "completed",
+    completedAt: "2026-12-15T00:00:00Z",
+  };
+  view.progress.topic2 = {
+    topicId: "topic2",
+    status: "completed",
+    completedAt: "2026-12-15T00:00:00Z",
+  };
+  render(
+    <RoadmapWorkspace
+      view={view}
+      mode="page"
+      onStartTopic={vi.fn()}
+      dailyPlan={{
+        plan: dailyPlanFixture({
+          todayLessons: [],
+          topics: [
+            {
+              ...dailyPlanFixture().topics[0],
+              status: "completed",
+              overdue: false,
+            },
+            dailyPlanFixture().topics[1],
+          ],
+        }),
+        loading: false,
+        error: null,
+        catchUpError: null,
+        catchingUp: false,
+        retry: vi.fn(),
+        catchUp: vi.fn(),
+      }}
+    />,
+  );
+  expect(
+    screen.queryByRole("button", { name: /^(Start|Continue) learning$/ }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.getByText(/The next lesson unlocks on 2026-12-16/),
+  ).toBeVisible();
 });
 
 it("shows durable fork provenance linked to the public roadmap", () => {

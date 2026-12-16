@@ -1,7 +1,7 @@
 """add real-time collaboration tables
 
 Revision ID: 20261215_0021
-Revises: 20261216_0004_bd108_quiz
+Revises: 20261216_0006_bd126_rbac
 Create Date: 2026-12-15
 """
 
@@ -12,7 +12,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "20261215_0021"
-down_revision: Union[str, None] = "20261216_0004_bd108_quiz"
+down_revision: Union[str, None] = "20261216_0006_bd126_rbac"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

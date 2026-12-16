@@ -16,10 +16,12 @@ published snapshot table without changing the request contract.
 """
 
 from dataclasses import dataclass
+from datetime import date
 
 from schemas.curriculum import RoadmapRequest
 from services.roadmap.career_templates import CareerTemplateError, resolve_career_template
 from services.roadmap.source_fetcher import SourceFetchError, canonical_source_url
+from services.roadmap.workload import utc_today
 
 MAX_REFERENCE_URL_LENGTH = 2048
 
@@ -89,8 +91,41 @@ def normalize_reference_url(url: str) -> str:
     return canonical
 
 
+def validate_deadline(
+    request: RoadmapRequest, *, today: date | None = None
+) -> None:
+    """Validate the optional paired deadline extension.
+
+    ``targetDate`` and ``dailyMinutes`` must be supplied together; the target
+    date must be within the server UTC today through +365 days and the daily
+    budget must be 15–600 minutes in 15-minute steps.
+    """
+    if (request.target_date is None) != (request.daily_minutes is None):
+        raise GeneratorRequestError(
+            "DEADLINE_INCOMPLETE", "Choose both a target date and daily study time"
+        )
+    if request.target_date is None:
+        return
+    assert request.daily_minutes is not None
+    current = today or utc_today()
+    offset = (request.target_date - current).days
+    if offset < 0 or offset > 365:
+        raise GeneratorRequestError(
+            "TARGET_DATE_OUT_OF_RANGE",
+            "Choose a target date from today through the next 365 days",
+        )
+    if not 15 <= request.daily_minutes <= 600 or request.daily_minutes % 15:
+        raise GeneratorRequestError(
+            "DAILY_MINUTES_INVALID",
+            "Choose 15–600 daily minutes in 15-minute steps",
+        )
+
+
 def extend_generator_request(
-    request: RoadmapRequest, available: tuple[SampleTemplate, ...] | None = None
+    request: RoadmapRequest,
+    available: tuple[SampleTemplate, ...] | None = None,
+    *,
+    today: date | None = None,
 ) -> RoadmapRequest:
     """Validate and normalize the optional extensions, returning the stored request."""
     updates: dict[str, object] = {}
@@ -98,6 +133,7 @@ def extend_generator_request(
         updates["reference_url"] = normalize_reference_url(request.reference_url)
     if request.sample_template_ref:
         resolve_sample_template(request.sample_template_ref, available)
+    validate_deadline(request, today=today)
     if request.career_template_id:
         try:
             resolve_career_template(request.career_template_id)

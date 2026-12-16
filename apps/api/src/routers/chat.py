@@ -25,8 +25,8 @@ from database import get_session_factory
 from dependencies import (
     get_optional_user,
     get_roadmap_user,
+    require_workspace_contribute_base,
     require_workspace_read,
-    require_workspace_write,
 )
 from errors import RoadmapHTTPError
 from fastapi import APIRouter, HTTPException, Request
@@ -36,6 +36,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 from schemas.roadmap_job import JobError
 from services.file_service import parse_tabular_bytes
+from services.graph_tools import reset_tool_actor_user_id, set_tool_actor_user_id
 from services.rag_service import GroundedContext, RAGService, rag_service
 from services.roadmap.conversation_context import (
     MAX_LINEAGE_TOKENS,
@@ -208,6 +209,9 @@ async def _verified_topic_context(
                     if user is None:
                         raise HTTPException(401, "Authentication required")
                     await require_workspace_read(body.workspace_id, user, session)
+                    await require_workspace_contribute_base(
+                        body.workspace_id, user, session, branch_node_id=body.parent_node_id
+                    )
                     parent_node = await session.get(NodeModel, body.parent_node_id)
                     if not parent_node or parent_node.workspace_id != body.workspace_id:
                         raise HTTPException(404, "Parent node not found")
@@ -230,6 +234,11 @@ async def _verified_topic_context(
                         selected_topic_ids=body.roadmap_topic_ids,
                     )
                     return [], user.id, verified.lineage, verified.roadmap_context
+                if body.workspace_id:
+                    if user is None:
+                        raise HTTPException(401, "Authentication required")
+                    await require_workspace_contribute_base(body.workspace_id, user, session)
+                    return [], user.id, None, ""
                 return [], user.id if user else None, None, ""
             if user is None:
                 raise HTTPException(401, "Authentication required")
@@ -237,6 +246,9 @@ async def _verified_topic_context(
             row, roadmap = await service.read_session(body.topic_session_id, user.id)
             if body.workspace_id != roadmap.workspace_id or body.parent_node_id != row.chat_id:
                 raise HTTPException(404, "Topic session does not belong to this conversation")
+            await require_workspace_contribute_base(
+                roadmap.workspace_id, user, session, branch_node_id=row.chat_id
+            )
             body.topic_session_id = row.id
             return await service.build_context(row.id, user.id), user.id, None, ""
 
@@ -254,8 +266,14 @@ async def _verified_topic_context(
         if not body.workspace_id or user is None:
             raise HTTPException(404, "Conversation not found")
         await require_workspace_read(body.workspace_id, user, session)
+        await require_workspace_contribute_base(
+            body.workspace_id,
+            user,
+            session,
+            branch_node_id=_request_target_node_id(body),
+        )
         if body.roadmap_topic_ids is not None:
-            await require_workspace_write(body.workspace_id, user, session)
+            await require_workspace_contribute_base(body.workspace_id, user, session)
         target_id = body.parent_node_id or body.tree.active_node_id
         if not target_id:
             raise HTTPException(422, "Target node ID is required")
@@ -282,6 +300,47 @@ async def _verified_topic_context(
             topic_context = []
         await session.commit()
         return topic_context, user.id, verified.lineage, verified.roadmap_context
+
+
+def _request_target_node_id(body: ChatStreamRequest) -> Optional[str]:
+    """Active persisted target: explicit parent, else the tree's active node."""
+    return body.parent_node_id or (body.tree.active_node_id if body.tree else None)
+
+
+def _tool_call_args(
+    body: ChatStreamRequest, target_tool: BaseTool, arguments: Optional[Dict[str, Any]]
+) -> Dict[str, Any]:
+    """Bind tool calls to this request's workspace/target; never trust LLM args."""
+    call_args: Dict[str, Any] = dict(arguments) if arguments else {}
+    properties = target_tool.to_json_schema().get("properties", {})
+    if body.workspace_id and "workspace_id" in properties:
+        call_args["workspace_id"] = body.workspace_id
+    target_node_id = _request_target_node_id(body)
+    if (
+        target_node_id
+        and "parent_id" in properties
+        and (
+            not call_args.get("parent_id")
+            or str(call_args.get("parent_id")).strip().lower()
+            in ("current_node_id", "current", "null", "undefined", "none", "root")
+        )
+    ):
+        call_args["parent_id"] = target_node_id
+    return call_args
+
+
+async def _execute_tool(
+    target_tool: BaseTool,
+    call_args: Dict[str, Any],
+    tool_call_id: str,
+    actor_user_id: Optional[str],
+) -> ToolResult:
+    """Run a tool with the authenticated actor context write tools require."""
+    token = set_tool_actor_user_id(actor_user_id)
+    try:
+        return await target_tool.run(call_args, tool_call_id=tool_call_id)
+    finally:
+        reset_tool_actor_user_id(token)
 
 
 async def _claim_initial_lesson(
@@ -828,31 +887,10 @@ async def create_chat_completion(body: ChatCompletionRequest, request: Request) 
                 for tc in result.tool_calls:
                     target_tool = tool_registry.get(tc.name)
                     if target_tool:
-                        call_args = dict(tc.arguments) if tc.arguments else {}
-                        if (
-                            body.workspace_id
-                            and not call_args.get("workspace_id")
-                            and "workspace_id" in target_tool.to_json_schema().get("properties", {})
-                        ):
-                            call_args["workspace_id"] = body.workspace_id
-                        if (
-                            body.parent_node_id
-                            and (
-                                not call_args.get("parent_id")
-                                or str(call_args.get("parent_id")).strip().lower()
-                                in (
-                                    "current_node_id",
-                                    "current",
-                                    "null",
-                                    "undefined",
-                                    "none",
-                                    "root",
-                                )
-                            )
-                            and "parent_id" in target_tool.to_json_schema().get("properties", {})
-                        ):
-                            call_args["parent_id"] = body.parent_node_id
-                        tool_res = await target_tool.run(call_args, tool_call_id=tc.id)
+                        call_args = _tool_call_args(body, target_tool, tc.arguments)
+                        tool_res = await _execute_tool(
+                            target_tool, call_args, tc.id, topic_owner
+                        )
                     else:
                         tool_res = ToolResult(
                             tool_call_id=tc.id,
@@ -904,8 +942,14 @@ async def stream_chat(
         factory = get_session_factory()
         async with factory() as session:
             user = await get_optional_user(request, session)
-            if user:
-                await require_workspace_write(body.workspace_id, user, session)
+            if user is None:
+                raise HTTPException(401, "Authentication required")
+            await require_workspace_contribute_base(
+                body.workspace_id,
+                user,
+                session,
+                branch_node_id=_request_target_node_id(body),
+            )
 
     logger.info(
         "Received chat stream request",
@@ -1083,33 +1127,10 @@ async def stream_chat(
 
                         target_tool = tool_registry.get(tc.name)
                         if target_tool:
-                            call_args = dict(tc.arguments) if tc.arguments else {}
-                            if (
-                                body.workspace_id
-                                and not call_args.get("workspace_id")
-                                and "workspace_id"
-                                in target_tool.to_json_schema().get("properties", {})
-                            ):
-                                call_args["workspace_id"] = body.workspace_id
-                            if (
-                                body.parent_node_id
-                                and (
-                                    not call_args.get("parent_id")
-                                    or str(call_args.get("parent_id")).strip().lower()
-                                    in (
-                                        "current_node_id",
-                                        "current",
-                                        "null",
-                                        "undefined",
-                                        "none",
-                                        "root",
-                                    )
-                                )
-                                and "parent_id"
-                                in target_tool.to_json_schema().get("properties", {})
-                            ):
-                                call_args["parent_id"] = body.parent_node_id
-                            tool_res = await target_tool.run(call_args, tool_call_id=tc.id)
+                            call_args = _tool_call_args(body, target_tool, tc.arguments)
+                            tool_res = await _execute_tool(
+                                target_tool, call_args, tc.id, topic_owner
+                            )
                         else:
                             tool_res = ToolResult(
                                 tool_call_id=tc.id,

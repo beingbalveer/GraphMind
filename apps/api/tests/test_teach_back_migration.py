@@ -84,7 +84,7 @@ def test_alembic_has_single_linear_head() -> None:
     assert self_assessment.down_revision == "20261215_0017"
     collaboration = script.get_revision("20261215_0021")
     assert collaboration is not None
-    assert collaboration.down_revision == "20261216_0004_bd108_quiz"
+    assert collaboration.down_revision == "20261216_0006_bd126_rbac"
 
 
 @pytest.mark.asyncio

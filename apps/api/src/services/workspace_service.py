@@ -113,7 +113,7 @@ class WorkspaceService:
                 roadmap_ids.append(rm.id)
 
             if roadmap_ids:
-                total_stmt = (
+                total_items_stmt = (
                     select(RevisionItem.roadmap_id, func.count(RevisionItem.item_id))
                     .where(
                         RevisionItem.roadmap_id.in_(roadmap_ids),
@@ -122,7 +122,8 @@ class WorkspaceService:
                     )
                     .group_by(RevisionItem.roadmap_id)
                 )
-                total_counts = dict((await session.execute(total_stmt)).all())
+                total_rows = (await session.execute(total_items_stmt)).all()
+                total_counts: Dict[str, int] = {row[0]: row[1] for row in total_rows}
 
                 completed_counts: Dict[str, int] = {}
                 if user_id:
@@ -135,7 +136,8 @@ class WorkspaceService:
                         )
                         .group_by(TopicProgress.roadmap_id)
                     )
-                    completed_counts = dict((await session.execute(comp_stmt)).all())
+                    completed_rows = (await session.execute(comp_stmt)).all()
+                    completed_counts = {row[0]: row[1] for row in completed_rows}
 
                 for r_id in roadmap_ids:
                     tot = total_counts.get(r_id, 0)
