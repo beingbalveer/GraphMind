@@ -534,6 +534,109 @@ export interface TeachBackEvaluationInput {
   baseUrl?: string;
 }
 
+/**
+ * Debate Mode Domain Types
+ */
+
+export type DebateSide = 'a' | 'b';
+export type DebateSessionStatus = 'active' | 'summarized' | 'exited';
+export type DebateSpeaker = 'learner' | 'opponent' | 'moderator';
+
+export interface DebateViewpoint {
+  side: DebateSide;
+  title: string;
+  thesis: string;
+  keyArguments: string[];
+}
+
+export interface DebateTurn {
+  id: string;
+  sessionId: string;
+  turnIndex: number;
+  speaker: DebateSpeaker;
+  content: string;
+  createdAt: string;
+}
+
+export interface DebateSession {
+  id: string;
+  workspaceId: string;
+  nodeId?: string | null;
+  topic: string;
+  status: DebateSessionStatus;
+  learnerSide?: DebateSide | null;
+  viewpoints: DebateViewpoint[];
+  openingPrompt: string;
+  summary?: string | null;
+  turns: DebateTurn[];
+  createdAt: string;
+  updatedAt: string;
+  closedAt?: string | null;
+}
+
+export interface DebateSessionCreateInput {
+  nodeId?: string;
+  topic?: string;
+}
+
+export interface DebateTurnInput {
+  content: string;
+  side?: DebateSide;
+}
+
+/**
+ * Weekly Knowledge Report Domain Types
+ */
+
+export type WeeklyReportItemType =
+  | 'knowledge_gap'
+  | 'connection_suggestion'
+  | 'shallow_exploration';
+export type WeeklyReportItemStatus = 'open' | 'adopted' | 'linked' | 'explored';
+export type WeeklyReportAction = 'adopt_gap' | 'create_link' | 'explore';
+
+export interface WeeklyReportItem {
+  id: string;
+  reportId: string;
+  type: WeeklyReportItemType;
+  status: WeeklyReportItemStatus;
+  position: number;
+  payload: Record<string, unknown>;
+  rationale: string;
+  actedAt?: string | null;
+  actionResult?: Record<string, unknown> | null;
+}
+
+export interface WeeklyReportInsightConcept {
+  id: string;
+  name: string;
+  domain?: string | null;
+}
+
+export interface WeeklyReportInsight {
+  conceptA: WeeklyReportInsightConcept;
+  conceptB: WeeklyReportInsightConcept;
+  relation: string;
+  rationale: string;
+}
+
+export interface WeeklyKnowledgeReport {
+  id: string;
+  workspaceId: string;
+  weekStart: string;
+  weekEnd: string;
+  generatedAt: string;
+  dismissedAt?: string | null;
+  dismissed: boolean;
+  insight?: WeeklyReportInsight | null;
+  items: WeeklyReportItem[];
+}
+
+export interface WeeklyReportActionResponse {
+  item: WeeklyReportItem;
+  result: Record<string, unknown>;
+}
+
 export interface AnalogyItem {
   id: string;
   background: string;

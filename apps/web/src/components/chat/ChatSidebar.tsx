@@ -12,6 +12,8 @@ import {
   MessageSquare,
   Map,
   RotateCcw,
+  BarChart3,
+  Smartphone,
   CalendarClock,
 } from "lucide-react";
 import { ChatItem } from "@/lib/workspaceApi";
@@ -49,8 +51,12 @@ interface ChatSidebarProps {
   onOpenReview?: () => void;
   isReviewActive?: boolean;
   reviewDueCount?: number;
+  onOpenLearningStats?: () => void;
+  isStatsActive?: boolean;
   onOpenPlanner?: () => void;
   isPlannerActive?: boolean;
+  onOpenMobileReview?: () => void;
+  isMobileReviewActive?: boolean;
 }
 
 const DEFAULT_WIDTH = 300;
@@ -77,8 +83,12 @@ export function ChatSidebar({
   isRoadmapActive = false,
   isReviewActive = false,
   reviewDueCount,
+  onOpenLearningStats,
+  isStatsActive = false,
   onOpenPlanner,
   isPlannerActive = false,
+  onOpenMobileReview,
+  isMobileReviewActive = false,
 }: ChatSidebarProps) {
   const [deletingChatId, setDeletingChatId] = useState<string | null>(null);
   const [renamingChatId, setRenamingChatId] = useState<string | null>(null);
@@ -126,7 +136,13 @@ export function ChatSidebar({
 
   // Shared design-system thread list item
   const renderChatItem = (chat: ChatItem) => {
-    const isActive = !isLibraryActive && !isReviewActive && !isPlannerActive && chat.id === activeChatId;
+    const isActive =
+      !isLibraryActive &&
+      !isReviewActive &&
+      !isStatsActive &&
+      !isPlannerActive &&
+      !isMobileReviewActive &&
+      chat.id === activeChatId;
     const isRenaming = renamingChatId === chat.id;
     const rawTitle = chat.title?.trim() || "New Chat";
     const formattedTitle = rawTitle.charAt(0).toUpperCase() + rawTitle.slice(1);
@@ -347,6 +363,19 @@ export function ChatSidebar({
             </NavigationItem>
           )}
 
+          {onOpenLearningStats && (
+            <NavigationItem
+              onClick={onOpenLearningStats}
+              icon={<BarChart3 />}
+              collapsed={!isOpen}
+              active={isStatsActive}
+              title="Learning Stats"
+              aria-label="Learning Stats"
+            >
+              Learning Stats
+            </NavigationItem>
+          )}
+
           {onOpenPlanner && (
             <NavigationItem
               onClick={onOpenPlanner}
@@ -357,6 +386,19 @@ export function ChatSidebar({
               aria-label="Study Session Planner"
             >
               Study Planner
+            </NavigationItem>
+          )}
+
+          {onOpenMobileReview && (
+            <NavigationItem
+              onClick={onOpenMobileReview}
+              icon={<Smartphone />}
+              collapsed={!isOpen}
+              active={isMobileReviewActive}
+              title="Mobile Review"
+              aria-label="Mobile Review"
+            >
+              Mobile Review
             </NavigationItem>
           )}
         </div>

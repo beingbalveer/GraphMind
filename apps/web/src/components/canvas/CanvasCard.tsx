@@ -9,6 +9,7 @@ import {
   Circle,
   Code2,
   Layers,
+  Lock,
   Microscope,
   Trophy,
   type LucideIcon,
@@ -43,6 +44,8 @@ interface CanvasCardProps {
   expanded?: boolean;
   completed?: boolean;
   reviewRequired?: boolean;
+  locked?: boolean;
+  lockedLabel?: string;
   dimmed?: boolean;
   heat?: CardHeatInfo;
 }
@@ -57,36 +60,42 @@ export function CanvasCard({
   expanded,
   completed,
   reviewRequired = false,
+  locked = false,
+  lockedLabel,
   dimmed = false,
   heat,
 }: CanvasCardProps) {
+  const normalizedTitle = item.title.replace(/\s+/g, " ").trim();
   const depthLabel = heat ? DEPTH_LABELS[heat.depth] : undefined;
   const DepthIcon = heat ? DEPTH_ICONS[heat.depth] : undefined;
   const heatDescription = heat
     ? `Exploration depth: ${depthLabel}. ${heat.heatRationale}`
     : undefined;
   const isChallenge = item.kind === "challenge";
-  const accessibleLabel = isChallenge
+  const baseLabel = isChallenge
     ? `Code challenge: ${item.summary || item.title}`.replace(/\s+/g, " ").trim()
-    : item.title.replace(/\s+/g, " ").trim();
+    : normalizedTitle;
+  const lockDescription = locked
+    ? (lockedLabel ?? "Locked. Complete prerequisites first.")
+    : undefined;
+  const description = [item.summary, lockDescription, heatDescription]
+    .filter(Boolean)
+    .join(" ");
+  const compactTitle =
+    locked && item.summary
+      ? `${item.summary} — ${lockDescription}`
+      : (item.summary ?? lockDescription);
   return (
     <Button
       variant="ghost"
-      aria-label={accessibleLabel}
+      aria-label={locked ? `${baseLabel} — ${lockDescription}` : baseLabel}
       aria-pressed={selected}
-      aria-description={
-        heatDescription
-          ? [item.summary, heatDescription].filter(Boolean).join(" ")
-          : item.summary
-      }
+      aria-description={description || undefined}
       title={
-        heatDescription
-          ? heatDescription
-          : compact
-            ? item.summary
-            : undefined
+        heatDescription ?? (compact ? (compactTitle ?? undefined) : undefined)
       }
       aria-expanded={expanded}
+      data-locked={locked ? "true" : undefined}
       data-canvas-node-card={item.id}
       data-dimmed={dimmed ? "true" : undefined}
       data-heat-temperature={heat?.temperature}
@@ -97,6 +106,7 @@ export function CanvasCard({
       }}
       className={cn(
         "relative w-full min-w-0 flex-col whitespace-normal border",
+        "transition-[opacity,background-color] duration-300 ease-out motion-reduce:transition-none",
         compact
           ? "h-16 items-center justify-center gap-1 rounded-lg p-2 text-center"
           : "h-32 items-start justify-start gap-2 rounded-xl p-3 text-left shadow-2xs",
@@ -114,6 +124,7 @@ export function CanvasCard({
             : isChallenge
               ? "border-challenge-border"
               : "border-border",
+        locked && "opacity-60",
         dimmed && "opacity-40",
       )}
     >
@@ -127,6 +138,12 @@ export function CanvasCard({
         >
           {item.title}
         </span>
+        {locked && (
+          <Lock
+            aria-hidden="true"
+            className="size-3 shrink-0 text-foreground-muted"
+          />
+        )}
         {completed && (
           <Check aria-hidden className="size-3 shrink-0 text-success" />
         )}
@@ -146,7 +163,7 @@ export function CanvasCard({
       {reviewRequired && (
         <ReviewBadge className="absolute -left-2 -top-2 shadow-2xs" />
       )}
-      {(!compact || item.metaLabel || heat) && (
+      {(!compact || item.metaLabel || locked || heat) && (
         <span
           className={cn(
             "canvas-card-meta flex w-full items-center text-2xs font-normal text-foreground-muted",
@@ -154,11 +171,18 @@ export function CanvasCard({
           )}
         >
           <span>
-            {isChallenge
-              ? `Code challenge${item.metaLabel ? ` · ${item.metaLabel}` : ""}`
-              : item.kind === "conversation"
-                ? `${item.itemIds.length} ${item.itemIds.length === 1 ? "message" : "messages"}`
-                : (item.metaLabel ?? item.kind)}
+            {locked ? (
+              <>
+                Locked
+                {item.metaLabel ? ` · ${item.metaLabel}` : ""}
+              </>
+            ) : isChallenge ? (
+              `Code challenge${item.metaLabel ? ` · ${item.metaLabel}` : ""}`
+            ) : item.kind === "conversation" ? (
+              `${item.itemIds.length} ${item.itemIds.length === 1 ? "message" : "messages"}`
+            ) : (
+              (item.metaLabel ?? item.kind)
+            )}
           </span>
           {heat && DepthIcon && depthLabel && (
             <span

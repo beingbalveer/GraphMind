@@ -29,6 +29,7 @@ import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TeachBackModal } from "@/components/teachback/TeachBackModal";
+import { WeeklyKnowledgeReportCard } from "@/components/curator/WeeklyKnowledgeReportCard";
 import type { TeachBackGenerationConfig } from "@/lib/teachBackApi";
 import { useCanvasLayout } from "@/hooks/useCanvasLayout";
 
@@ -63,6 +64,8 @@ export function GraphCanvas({ tree, workspaceId, chatId, isStreaming = false, lo
   const [showMastery, setShowMastery] = useState(false);
   const [showSignals, setShowSignals] = useState(false);
   const [replay, setReplay] = useState(false);
+  const [showWeeklyReport, setShowWeeklyReport] = useState(true);
+  const [reopenWeeklyReport, setReopenWeeklyReport] = useState(false);
   const [enrichTarget, setEnrichTarget] = useState<{ nodeId: string; token: number } | null>(null);
   const enrichToken = useRef(0);
   const [teachBackTarget, setTeachBackTarget] = useState<{ nodeId: string; preview: string } | null>(null);
@@ -96,6 +99,10 @@ export function GraphCanvas({ tree, workspaceId, chatId, isStreaming = false, lo
     if (!workspaceId) return;
     try { const data = await getWorkspaceTimeline(workspaceId); if (!data) throw new Error("Timeline unavailable"); setTimeline(data); setEventIndex(Math.max(0, data.events.length - 1)); setError(null); }
     catch { setError("Could not load timeline. Try opening it again."); }
+  }, [workspaceId]);
+  useEffect(() => {
+    setShowWeeklyReport(true);
+    setReopenWeeklyReport(false);
   }, [workspaceId]);
   useEffect(() => {
     if (!showMastery && !showMinimap) return;
@@ -334,6 +341,7 @@ export function GraphCanvas({ tree, workspaceId, chatId, isStreaming = false, lo
         ...(workspaceId ? [
           { label: showMastery ? "Hide mastery" : "Show mastery", onClick: () => setShowMastery(value => !value) },
           { label: "Knowledge signals", onClick: () => setShowSignals(true) },
+          { label: "Weekly report", onClick: () => { if (!showWeeklyReport) setReopenWeeklyReport(true); setShowWeeklyReport(true); } },
           { label: replay ? "Exit timeline" : "Open timeline", onClick: () => setReplay(value => !value) },
         ] : []),
       ]} />
@@ -408,6 +416,19 @@ export function GraphCanvas({ tree, workspaceId, chatId, isStreaming = false, lo
       onClose={() => { setReplay(false); setPlaying(false); }} visibleNodeCount={graph.items.length}
       totalNodeCount={Object.keys(tree?.nodes ?? {}).length} masteredConceptCount={mastery?.concepts.filter(concept => concept.masteryLevel === "mastered").length ?? 0}
       totalConceptCount={mastery?.totalConcepts ?? 0} />}
+    {workspaceId && showWeeklyReport && (
+      <div className="pointer-events-auto absolute left-4 top-4 z-20 max-h-[calc(100%-2rem)] w-full max-w-sm overflow-y-auto">
+        <WeeklyKnowledgeReportCard
+          workspaceId={workspaceId}
+          showDismissed={reopenWeeklyReport}
+          onDismissed={() => {
+            setShowWeeklyReport(false);
+            setReopenWeeklyReport(false);
+          }}
+          className="shadow-modal"
+        />
+      </div>
+    )}
     {workspaceId && (
       <Drawer
         isOpen={showSignals}
