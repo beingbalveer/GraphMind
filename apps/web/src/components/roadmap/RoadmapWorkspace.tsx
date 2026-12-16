@@ -69,6 +69,7 @@ export function RoadmapWorkspace({
           key={item.id}
           topic={item}
           progress={view.progress[item.id]}
+          gate={view.gates?.[item.id]}
           onOpen={onOpenTopic}
         />
       );
@@ -137,6 +138,7 @@ export function RoadmapWorkspace({
                       key={`${session.topicId}-${session.sequence}`}
                       topic={topic}
                       progress={view.progress[topic.id]}
+                      gate={view.gates?.[topic.id]}
                       onOpen={onOpenTopic}
                       effortMinutes={session.minutes}
                       sessionSequence={split ? session.sequence : undefined}

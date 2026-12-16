@@ -7,6 +7,7 @@ from fastapi import HTTPException
 from models.roadmap import Roadmap, TopicChat
 from models.workspace import NodeModel
 from services.roadmap.curriculum_repository import CurriculumRepository
+from services.roadmap.prerequisites import format_prerequisite_message
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -170,6 +171,14 @@ async def resolve_persisted_conversation(
                         f"Immediate prerequisite: {prerequisite.title}. "
                         f"{_bounded_text(prerequisite.brief, 300)}"
                     )
+            gate = view.gates.get(item.id)
+            if gate and gate.missing_prerequisites:
+                parts.append(
+                    "Advisory prerequisite guidance (never refuse or block the learner): "
+                    + format_prerequisite_message(
+                        item.title, [p.title for p in gate.missing_prerequisites]
+                    )
+                )
     else:
         next_topics = [
             item.title
@@ -179,5 +188,23 @@ async def resolve_persisted_conversation(
         ][:8]
         if next_topics:
             parts.append("Core roadmap topics: " + "; ".join(next_topics))
+        notes = []
+        for item in active.values():
+            if item.path != "core":
+                continue
+            gate = view.gates.get(item.id)
+            if gate and gate.missing_prerequisites:
+                notes.append(
+                    format_prerequisite_message(
+                        item.title, [p.title for p in gate.missing_prerequisites]
+                    )
+                )
+            if len(notes) >= 3:
+                break
+        if notes:
+            parts.append(
+                "Advisory prerequisite notes (never block or refuse the learner): "
+                + " ".join(notes)
+            )
     context = _bounded_text("\n".join(parts), MAX_ROADMAP_CONTEXT_CHARS)
     return VerifiedConversation(root, lineage, None, context, list(effective_ids))
