@@ -7,6 +7,7 @@ import type { CurriculumView } from "@/lib/roadmapTypes";
 import { TopicEditor } from "./TopicEditor";
 import { RefinementModal } from "./RefinementModal";
 import { listRoadmapJobs } from "@/lib/roadmapApi";
+import { PublishRoadmapDialog } from "./PublishRoadmapDialog";
 import { RevisionHistory } from "./RevisionHistory";
 export function RoadmapActions({
   view,
@@ -17,7 +18,7 @@ export function RoadmapActions({
   onSaved: (view: CurriculumView) => void;
   onReload?: () => Promise<void>;
 }) {
-  const [dialog, setDialog] = useState<"add" | "history" | "refine" | null>(
+  const [dialog, setDialog] = useState<"add" | "history" | "refine" | "publish" | null>(
     null,
   );
   const [refinementId, setRefinementId] = useState<string | null>(null);
@@ -64,6 +65,14 @@ export function RoadmapActions({
           },
           { label: "Add topic", onClick: () => setDialog("add") },
           { label: "Revision history", onClick: () => setDialog("history") },
+          ...(view.isOwner
+            ? [
+                {
+                  label: "Publish to gallery",
+                  onClick: () => setDialog("publish"),
+                },
+              ]
+            : []),
         ]}
       />
       {dialog === "refine" && (
@@ -90,6 +99,13 @@ export function RoadmapActions({
           onClose={() => setDialog(null)}
           onSaved={onSaved}
           onReload={onReload}
+        />
+      )}
+      {dialog === "publish" && view.isOwner && (
+        <PublishRoadmapDialog
+          workspaceId={view.workspaceId}
+          title={view.candidate.title}
+          onClose={() => setDialog(null)}
         />
       )}
     </>

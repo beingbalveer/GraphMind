@@ -208,11 +208,20 @@ export interface TopicBrief {
   savedLessonContent?: string | null;
   practiceActivity?: PracticeActivityData | null;
 }
+export interface ForkedFrom {
+  templateId: string;
+  slug: string;
+  title: string;
+  snapshotVersion: string;
+}
+
 export interface CurriculumView {
   roadmapId: string;
   workspaceId: string;
   /** Whether the current actor may change this workspace curriculum. */
   canWrite: boolean;
+  /** Whether the current actor owns this workspace (gallery publishing). */
+  isOwner?: boolean;
   canvasAnchorChatId: string;
   revisionId: string;
   profile: LearningProfile;
@@ -221,6 +230,7 @@ export interface CurriculumView {
   progress: Record<string, TopicProgressData>;
   validation: ValidationReport;
   origins?: CurriculumTopicOrigin[];
+  forkedFrom?: ForkedFrom | null;
 }
 
 export interface CurriculumTopicOrigin {

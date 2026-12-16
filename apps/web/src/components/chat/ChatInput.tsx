@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef, useEffect, useCallback } from "react";
+import React, { forwardRef, useImperativeHandle, useState, useRef, useEffect, useCallback } from "react";
 import {
   ArrowUp,
   Square,
@@ -28,8 +28,13 @@ import { FileAttachment } from "@graphmind/shared";
 import { uploadWorkspaceFile } from "@/lib/workspaceApi";
 import { formatBytes } from "@/lib/utils";
 import { FileLibraryModal } from "../library/FileLibraryModal";
+import type { PromptSuggestion } from "@/lib/promptSuggestions";
 
-interface ChatInputProps {
+export interface ChatInputHandle {
+  focus: () => void;
+}
+
+export interface ChatInputProps {
   onSendMessage: (
     prompt: string,
     attachments?: FileAttachment[],
@@ -41,6 +46,10 @@ interface ChatInputProps {
   workspaceId?: string;
   activeBranch?: BranchContext | null;
   onClearBranch?: () => void;
+  offline?: boolean;
+  /** Context-aware prompt chips derived from the current conversation state. */
+  suggestions?: PromptSuggestion[];
+  onSelectSuggestion?: (suggestion: PromptSuggestion) => void;
   socraticMode?: boolean;
   onSocraticModeChange?: (enabled: boolean) => void;
 }
@@ -103,16 +112,19 @@ const SLASH_COMMANDS: SlashCommand[] = [
   },
 ];
 
-export function ChatInput({
+export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput({
   onSendMessage,
   onStopStreaming,
   isStreaming,
   workspaceId,
   activeBranch,
   onClearBranch,
+  offline = false,
+  suggestions = [],
+  onSelectSuggestion,
   socraticMode,
   onSocraticModeChange,
-}: ChatInputProps) {
+}: ChatInputProps, ref) {
   const [prompt, setPrompt] = useState("");
   const [localSocraticMode, setLocalSocraticMode] = useState(false);
   const isSocraticActive = socraticMode ?? localSocraticMode;
@@ -134,6 +146,10 @@ export function ChatInput({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const attachMenuRef = useRef<HTMLDivElement>(null);
+
+  useImperativeHandle(ref, () => ({
+    focus: () => textareaRef.current?.focus(),
+  }), []);
 
   // Slash commands trigger when input begins with "/" and hasn't started a space
   const isSlashMode = prompt.startsWith("/") && !prompt.includes(" ");
@@ -189,6 +205,7 @@ export function ChatInput({
   // Process incoming files from file picker, drag & drop, or paste
   const processFiles = useCallback(
     async (files: FileList | File[]) => {
+      if (offline) return;
       const fileList = Array.from(files);
       if (fileList.length === 0) return;
 
@@ -266,7 +283,7 @@ export function ChatInput({
         setIsUploading(false);
       }
     },
-    [workspaceId]
+    [workspaceId, offline]
   );
 
   const handleRemoveAttachment = (id: string) => {
@@ -340,7 +357,7 @@ export function ChatInput({
       }
     }
 
-    if ((!cleanPrompt && attachments.length === 0) || isStreaming || isUploading) {
+    if ((!cleanPrompt && attachments.length === 0) || isStreaming || isUploading || offline) {
       return;
     }
 
@@ -399,7 +416,7 @@ export function ChatInput({
     }
   };
 
-  const canSubmit = (prompt.trim().length > 0 || attachments.length > 0) && !isStreaming && !isUploading;
+  const canSubmit = (prompt.trim().length > 0 || attachments.length > 0) && !isStreaming && !isUploading && !offline;
 
   return (
     <div className="w-full max-w-[var(--chat-content-max)] mx-auto px-4 pb-4 sm:pb-6">
@@ -577,12 +594,14 @@ export function ChatInput({
           onKeyDown={handleKeyDown}
           onPaste={handlePaste}
           placeholder={
-            activeBranch
-              ? `Ask a follow-up about "${activeBranch.highlightedText.slice(0, 30)}..."`
-              : "Message GraphMind, attach code or paste images..."
+            offline
+              ? "You're offline. Reconnect to send messages."
+              : activeBranch
+                ? `Ask a follow-up about "${activeBranch.highlightedText.slice(0, 30)}..."`
+                : "Message GraphMind, attach code or paste images..."
           }
           rows={1}
-          disabled={isStreaming}
+          disabled={isStreaming || offline}
           variant="ghost"
           maxRowsClassName="max-h-48"
           className="min-h-composer-editor border-0 bg-transparent px-1 py-0.5 text-base font-normal leading-relaxed shadow-none focus-visible:ring-0 focus:outline-none placeholder:text-placeholder"
@@ -617,7 +636,7 @@ export function ChatInput({
                 trigger={
                   <IconButton
                     label="Add attachment or select mode"
-                    disabled={isStreaming || isUploading}
+                    disabled={isStreaming || isUploading || offline}
                     variant={isAttachMenuOpen ? "secondary" : "ghost"}
                     className={`size-8 rounded-full border border-border-subtle ${isAttachMenuOpen ? "text-foreground" : "text-foreground-muted"}`}
                   >
@@ -721,7 +740,39 @@ export function ChatInput({
           </div>
         </div>
         </Surface>
+        {offline && (
+          <p
+            role="status"
+            className="mt-2 px-1 text-xs text-foreground-muted"
+          >
+            You&apos;re offline. Cached workspaces stay readable; reconnect to
+            send messages or change content.
+          </p>
+        )}
       </form>
+
+      {!isStreaming && onSelectSuggestion && suggestions.length > 0 && (
+        <div
+          role="group"
+          aria-label="Suggested prompts"
+          className="mt-2 flex flex-wrap items-center gap-1.5 px-1"
+        >
+          <Sparkles aria-hidden="true" className="size-3.5 shrink-0 text-foreground-subtle" />
+          {suggestions.map((suggestion) => (
+            <Button
+              key={suggestion.id}
+              type="button"
+              variant="outline"
+              size="xs"
+              title={suggestion.description}
+              aria-description={suggestion.description}
+              onClick={() => onSelectSuggestion(suggestion)}
+            >
+              {suggestion.label}
+            </Button>
+          ))}
+        </div>
+      )}
 
       {/* Attach from Workspace File Library Modal */}
       {workspaceId && isLibraryPickerOpen && (
@@ -740,4 +791,4 @@ export function ChatInput({
       )}
     </div>
   );
-}
+});
