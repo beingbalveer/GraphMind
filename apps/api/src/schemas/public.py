@@ -69,6 +69,7 @@ class PublicRoadmapSummary(CurriculumSchema):
     topic_count: int = Field(ge=1)
     snapshot_version: str = Field(min_length=1, max_length=32)
     tags: list[str] = Field(default_factory=list, max_length=20)
+    author_label: str | None = Field(default=None, max_length=120)
     updated_at: datetime
 
 
@@ -91,6 +92,7 @@ class PublicRoadmapDetail(CurriculumSchema):
     prerequisites: list[str] = Field(default_factory=list, max_length=50)
     phases: list[PublicPhaseDetail] = Field(default_factory=list, max_length=200)
     sources: list[PublicSourceReference] = Field(default_factory=list, max_length=600)
+    author_label: str | None = Field(default=None, max_length=120)
 
 
 class PublicLessonDetail(CurriculumSchema):
@@ -173,4 +175,70 @@ class PublicSnapshotRecord(CurriculumSchema):
     content_hash: str
     topic_count: int = Field(ge=1)
     published_at: datetime
+    unpublished_at: datetime | None = None
+
+
+class RoadmapPublicationRequest(CurriculumSchema):
+    """Owner opt-in publication payload for the public roadmap gallery."""
+
+    slug: str = Field(min_length=1, max_length=64, pattern=TEMPLATE_ID_PATTERN)
+    snapshot_version: str | None = Field(
+        default=None, min_length=1, max_length=32, pattern=SNAPSHOT_VERSION_PATTERN
+    )
+    category: str = Field(default="general", min_length=1, max_length=64)
+    level: PublicLevel | None = None
+    summary: str | None = Field(default=None, max_length=2000)
+    tags: list[str] = Field(default_factory=list, max_length=20)
+
+    @field_validator("slug")
+    @classmethod
+    def slug_shape(cls, value: str) -> str:
+        if not value or value != value.strip():
+            raise ValueError("Provide a valid public slug")
+        if not value[0].isalnum() or not all(c.isalnum() or c == "-" for c in value):
+            raise ValueError("Use lowercase letters, digits, and hyphens only")
+        return value
+
+    @field_validator("category")
+    @classmethod
+    def category_label(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Choose a category for the public gallery")
+        return cleaned
+
+    @field_validator("summary")
+    @classmethod
+    def summary_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return value.strip() or None
+
+    @field_validator("tags")
+    @classmethod
+    def tag_labels(cls, value: list[str]) -> list[str]:
+        labels: list[str] = []
+        for tag in value:
+            label = tag.strip()
+            if not label or len(label) > 32:
+                raise ValueError("Keep each tag within 32 characters")
+            labels.append(label)
+        return labels
+
+
+class RoadmapPublicationState(CurriculumSchema):
+    """Owner-facing publication status for one roadmap workspace."""
+
+    published: bool = False
+    template_id: str | None = None
+    slug: str | None = None
+    snapshot_version: str | None = None
+    author_label: str | None = None
+    title: str | None = None
+    summary: str | None = None
+    category: str | None = None
+    level: PublicLevel | None = None
+    tags: list[str] = Field(default_factory=list)
+    topic_count: int | None = None
+    published_at: datetime | None = None
     unpublished_at: datetime | None = None

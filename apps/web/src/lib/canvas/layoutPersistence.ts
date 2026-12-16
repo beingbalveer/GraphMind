@@ -1,6 +1,19 @@
 import { ApiError } from "@/lib/apiClient";
 import { readCanvasLayout, writeCanvasLayout, type CanvasKind } from "@/lib/canvasApi";
 import type { CanvasLayout } from "./types";
+import {
+  canvasLayoutSignature,
+  confirmCanvasWriteAcknowledged,
+  createCanvasOperationId,
+  discardPendingCanvasWrite,
+  enqueueCanvasWrite,
+  markCanvasWriteConflict,
+  subscribeCanvasWriteSynced,
+  type PendingCanvasWrite,
+} from "@/lib/offline/syncQueue";
+import { setCanvasConflict } from "@/lib/offline/status";
+
+export const MAX_CACHED_CANVAS_POSITIONS = 20000;
 
 interface Draft {
   layout: CanvasLayout | null; revision: number; ready: boolean;
@@ -14,12 +27,28 @@ export interface CanvasCollabTransport {
   publishLayout: (layout: CanvasLayout) => void;
 }
 const queues = new Map<string, CanvasSaveQueue>();
-const signature = (layout: CanvasLayout | null) => layout && JSON.stringify({
-  version: layout.version, topologyKey: layout.topologyKey,
-  positions: Object.entries(layout.positions).sort(([a], [b]) => a.localeCompare(b))
-    .map(([id, p]) => [id, p.x, p.y]),
-  viewport: layout.viewport && [layout.viewport.x, layout.viewport.y, layout.viewport.zoom],
-});
+const signature = canvasLayoutSignature;
+
+/** Normalize legacy cached/server layouts whose view-state fields are absent. */
+export function normalizeCanvasLayout(layout: CanvasLayout): CanvasLayout {
+  const collapsed = Array.isArray(layout.collapsedNodeIds)
+    ? layout.collapsedNodeIds.filter(
+        (id): id is string => typeof id === "string" && id.length > 0 && id.length <= 64,
+      )
+    : [];
+  const focusNodeId =
+    typeof layout.focusNodeId === "string" &&
+    layout.focusNodeId.trim().length > 0 &&
+    layout.focusNodeId.length <= 64
+      ? layout.focusNodeId.trim()
+      : null;
+  return {
+    ...layout,
+    collapsedNodeIds: Array.from(new Set(collapsed)),
+    focusMode: layout.focusMode === true,
+    focusNodeId,
+  };
+}
 
 function cachedDraft(key: string): { layout: CanvasLayout; revision: number } | null {
   try {
@@ -27,12 +56,19 @@ function cachedDraft(key: string): { layout: CanvasLayout; revision: number } | 
     if (!value || !Number.isSafeInteger(value.revision) || value.revision < 0) return null;
     const layout = value.layout as CanvasLayout;
     if (layout?.version !== "spine-v1" || typeof layout.topologyKey !== "string" ||
-        !layout.positions || Object.keys(layout.positions).length > 2000 ||
+        !layout.positions || Object.keys(layout.positions).length > MAX_CACHED_CANVAS_POSITIONS ||
         Object.values(layout.positions).some(p => !p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) ||
         (layout.viewport !== null && (!layout.viewport || !Number.isFinite(layout.viewport.x) ||
           !Number.isFinite(layout.viewport.y) || !Number.isFinite(layout.viewport.zoom) ||
           layout.viewport.zoom < 0.05 || layout.viewport.zoom > 4))) return null;
-    return { layout, revision: value.revision };
+    if (layout.collapsedNodeIds !== undefined &&
+        (!Array.isArray(layout.collapsedNodeIds) ||
+          layout.collapsedNodeIds.length > 500 ||
+          layout.collapsedNodeIds.some(id => typeof id !== "string" || id.length === 0 || id.length > 64))) return null;
+    if (layout.focusMode !== undefined && typeof layout.focusMode !== "boolean") return null;
+    if (layout.focusNodeId !== undefined && layout.focusNodeId !== null &&
+        (typeof layout.focusNodeId !== "string" || layout.focusNodeId.length > 64)) return null;
+    return { layout: normalizeCanvasLayout(layout), revision: value.revision };
   } catch { return null; }
 }
 
@@ -47,10 +83,34 @@ class CanvasSaveQueue {
   private transport: CanvasCollabTransport | null = null;
   private transportActive = false;
   private pendingRemote: CanvasLayout | null = null;
+  private operationId: string | null = null;
+  private queueChain: Promise<void> = Promise.resolve();
+  private unsubscribeSynced: (() => void) | null = null;
   private readonly cacheKey: string;
   constructor(private readonly key: string, private readonly workspaceId: string | undefined,
     private readonly chatId: string | undefined, private readonly kind: CanvasKind) {
     this.cacheKey = `graphmind:canvas-draft:${key}`;
+    this.unsubscribeSynced = subscribeCanvasWriteSynced((record, stored) => {
+      if (record.key !== this.key) return;
+      this.applySyncedWrite(record, stored.revision);
+    });
+  }
+  private applySyncedWrite(record: PendingCanvasWrite, revision: number) {
+    const current = this.state;
+    if (!current.ready) return;
+    const sameLayout = signature(current.layout) === signature(record.layout);
+    if (sameLayout) {
+      this.operationId = null;
+      setCanvasConflict(false);
+      this.publish({ ...current, revision, saving: false, dirty: false,
+        conflict: false, saveState: "saved" });
+      return;
+    }
+    if (current.layout) {
+      this.publish({ ...current, revision, saving: false, dirty: true,
+        conflict: false, saveState: "saving" });
+      this.schedule();
+    }
   }
   snapshot = () => this.state;
   serverSnapshot = () => empty;
@@ -68,11 +128,28 @@ class CanvasSaveQueue {
     };
   };
   private release() {
-    if (!this.listeners.size && !this.pending && this.state.ready && queues.get(this.key) === this) queues.delete(this.key);
+    if (!this.listeners.size && !this.pending && this.state.ready && queues.get(this.key) === this) {
+      queues.delete(this.key);
+      this.unsubscribeSynced?.();
+      this.unsubscribeSynced = null;
+    }
   }
   private cancelTimer() {
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
+  }
+  /** Serialize pending-record updates so the newest failed/offline layout wins. */
+  private queueWrite(layout: CanvasLayout, baseRevision: number, operationId: string): Promise<void> {
+    if (!this.workspaceId || !this.chatId) return Promise.resolve();
+    const workspaceId = this.workspaceId;
+    const chatId = this.chatId;
+    const kind = this.kind;
+    this.queueChain = this.queueChain
+      .then(async () => {
+        await enqueueCanvasWrite({ workspaceId, chatId, kind, layout, baseRevision, operationId });
+      })
+      .catch(() => undefined);
+    return this.queueChain;
   }
   private publish(state: Draft) {
     this.state = state;
@@ -89,7 +166,14 @@ class CanvasSaveQueue {
     this.cancelTimer();
     if (this.pending) await this.pending;
     const id = ++this.readGeneration;
-    if (discard) { try { localStorage.removeItem(this.cacheKey); } catch {} }
+    if (discard) {
+      try { localStorage.removeItem(this.cacheKey); } catch {}
+      setCanvasConflict(false);
+      this.operationId = null;
+      await this.queueChain;
+      if (this.workspaceId && this.chatId)
+        void discardPendingCanvasWrite(this.key).catch(() => undefined);
+    }
     this.publish(empty);
     if (!this.workspaceId || !this.chatId) { this.publish({ ...empty, ready: true }); return; }
     try {
@@ -103,10 +187,12 @@ class CanvasSaveQueue {
         return;
       }
       const cached = discard ? null : cachedDraft(this.cacheKey);
-      const different = cached && signature(cached.layout) !== signature(stored.layout);
+      const storedLayout = stored.layout?.version === "spine-v1" ? normalizeCanvasLayout(stored.layout) : stored.layout;
+      const different = cached && signature(cached.layout) !== signature(storedLayout);
       const conflict = Boolean(different && cached.revision !== stored.revision);
+      setCanvasConflict(conflict);
       this.publish({ ...empty, ready: true, revision: different ? cached.revision : stored.revision,
-        layout: different ? cached.layout : stored.layout?.version === "spine-v1" ? stored.layout : null,
+        layout: different ? cached.layout : storedLayout?.version === "spine-v1" ? storedLayout : null,
         dirty: Boolean(different), conflict, saveState: conflict ? "error" : different ? "saving" : "saved" });
       this.schedule();
       this.release();
@@ -124,8 +210,15 @@ class CanvasSaveQueue {
       this.transport.publishLayout(next);
       return;
     }
+    if (!this.operationId) this.operationId = createCanvasOperationId();
+    // While a failed save is queued, coalesce every newer edit into the pending
+    // record so reconnects never flush an older layout over this one.
+    const coalesceQueued = this.state.saveState === "error" && !this.state.conflict;
     this.publish({ ...this.state, layout: next, dirty: true,
       saveState: this.state.conflict || this.state.saveState === "error" ? "error" : "saving" });
+    if (coalesceQueued) {
+      void this.queueWrite(next, this.state.revision, this.operationId);
+    }
     this.schedule();
   };
   attachTransport = (transport: CanvasCollabTransport | null) => {
@@ -176,7 +269,13 @@ class CanvasSaveQueue {
     if (!this.listeners.size) { void this.save(); return; }
     this.timer = setTimeout(() => { void this.save(); }, 500);
   }
-  retrySave = () => { void this.save(); };
+  retrySave = () => {
+    if (this.pending) {
+      void this.pending.then(() => { void this.save(); });
+      return;
+    }
+    void this.save();
+  };
   private save(): Promise<void> {
     if (this.pending) return this.pending;
     const current = this.state;
@@ -186,17 +285,55 @@ class CanvasSaveQueue {
       this.publish({ ...current, dirty: false, saveState: "saved" }); return Promise.resolve();
     }
     const sent = current.layout;
+    const sentRevision = current.revision;
+    const operationId = this.operationId ?? (this.operationId = createCanvasOperationId());
     this.publish({ ...current, saving: true, saveState: "saving" });
     this.pending = (async () => {
+      // Let any coalesced pending-record writes finish before the direct save
+      // starts so the acknowledgement can safely clear/drop the queued record.
+      await this.queueChain;
+      const sentAt = Date.now();
       try {
-        const stored = await writeCanvasLayout(this.workspaceId!, this.chatId!, this.kind, current.revision, sent);
+        const stored = await writeCanvasLayout(this.workspaceId!, this.chatId!, this.kind, sentRevision, sent);
+        await confirmCanvasWriteAcknowledged(this.key, sent, stored.revision, sentAt).catch(() => undefined);
+        setCanvasConflict(false);
         const changed = signature(this.state.layout) !== signature(sent);
+        if (!changed) this.operationId = null;
         this.publish({ ...this.state, revision: stored.revision, saving: false, dirty: Boolean(changed),
           saveState: changed ? "saving" : "saved" });
       } catch (error) {
         const conflict = error instanceof ApiError && error.status === 409;
-        this.publish({ ...this.state, saving: false, conflict, saveState: "error" });
-        if (conflict) await readCanvasLayout(this.workspaceId!, this.chatId!, this.kind).catch(() => undefined);
+        if (conflict) {
+          const remote = await readCanvasLayout(
+            this.workspaceId!,
+            this.chatId!,
+            this.kind,
+          ).catch(() => null);
+          if (remote?.layout && signature(remote.layout) === signature(sent)) {
+            await confirmCanvasWriteAcknowledged(this.key, sent, remote.revision, sentAt).catch(
+              () => undefined,
+            );
+            setCanvasConflict(false);
+            const changed = signature(this.state.layout) !== signature(sent);
+            if (!changed) this.operationId = null;
+            this.publish({
+              ...this.state,
+              revision: remote.revision,
+              saving: false,
+              dirty: Boolean(changed),
+              conflict: false,
+              saveState: changed ? "saving" : "saved",
+            });
+          } else {
+            setCanvasConflict(true);
+            void markCanvasWriteConflict(this.key).catch(() => undefined);
+            this.publish({ ...this.state, saving: false, conflict, saveState: "error" });
+          }
+        } else {
+          this.publish({ ...this.state, saving: false, conflict, saveState: "error" });
+          const latest = this.state.layout ?? sent;
+          void this.queueWrite(latest, sentRevision, operationId);
+        }
       }
     })().finally(() => {
       this.pending = null;

@@ -72,13 +72,19 @@ def test_alembic_has_single_linear_head() -> None:
     )
     script = ScriptDirectory.from_config(config)
     heads = script.get_heads()
-    assert heads == ["20261215_0014"]
+    assert heads == ["20261215_0021"]
     revision = script.get_revision("20261215_0010")
     assert revision is not None
     assert revision.down_revision == "20261016_0009"
-    collaboration = script.get_revision("20261215_0014")
+    head_revision = script.get_revision("20261215_0011")
+    assert head_revision is not None
+    assert head_revision.down_revision == "20261215_0010"
+    self_assessment = script.get_revision("20261215_0018")
+    assert self_assessment is not None
+    assert self_assessment.down_revision == "20261215_0017"
+    collaboration = script.get_revision("20261215_0021")
     assert collaboration is not None
-    assert collaboration.down_revision == "20261215_0013"
+    assert collaboration.down_revision == "20261215_0020_onboarding"
 
 
 @pytest.mark.asyncio

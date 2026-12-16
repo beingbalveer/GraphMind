@@ -31,4 +31,7 @@ export interface CanvasLayout {
   positions: Record<string, CanvasPoint>;
   viewport: { x: number; y: number; zoom: number } | null;
   topologyKey: string;
+  collapsedNodeIds: string[];
+  focusMode: boolean;
+  focusNodeId: string | null;
 }

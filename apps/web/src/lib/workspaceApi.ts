@@ -11,7 +11,18 @@ import {
   WorkspaceMasterySummary,
   WorkspaceTimelineResponse,
 } from "@graphmind/shared";
-import { apiFetch } from "./apiClient";
+import { apiFetch, apiFetchBlob } from "./apiClient";
+import {
+  cacheGraphSnapshot,
+  cacheWorkspaceChats,
+  cacheWorkspaceMetadata,
+  listCachedWorkspaces,
+  readCachedGraphSnapshot,
+  readCachedWorkspace,
+  readCachedWorkspaceChats,
+} from "@/lib/offline/graphCache";
+import { markFreshData, markServedFromCache } from "@/lib/offline/status";
+import type { ForkedFrom } from "./roadmapTypes";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "";
 
@@ -25,6 +36,7 @@ export interface WorkspaceCurriculumSummary {
   completedTopics: number;
   progressPercent: number;
   sourceSnapshotRef?: string | null;
+  forkedFrom?: ForkedFrom | null;
   originJobId?: string | null;
   updatedAt?: string | null;
 }
@@ -187,6 +199,11 @@ export async function fetchWorkspaces(): Promise<WorkspaceItem[]> {
     return data.workspaces;
   } catch (err) {
     console.warn("Could not fetch workspaces from API, using local storage:", err);
+    const cached = await listCachedWorkspaces().catch(() => []);
+    if (cached.length) {
+      markServedFromCache();
+      return cached;
+    }
     return [];
   }
 }
@@ -217,9 +234,17 @@ export async function fetchWorkspace(
   workspaceId: string,
 ): Promise<WorkspaceItem | null> {
   try {
-    return await apiFetch<WorkspaceItem>(`/workspaces/${workspaceId}`);
+    const workspace = await apiFetch<WorkspaceItem>(`/workspaces/${workspaceId}`);
+    await cacheWorkspaceMetadata(workspaceId, workspace).catch(() => undefined);
+    markFreshData();
+    return workspace;
   } catch (err) {
     console.warn("Could not fetch workspace metadata:", err);
+    const cached = await readCachedWorkspace(workspaceId).catch(() => null);
+    if (cached) {
+      markServedFromCache();
+      return cached;
+    }
     return null;
   }
 }
@@ -273,9 +298,15 @@ export async function seedDemoWorkspace(): Promise<{ workspaceId: string; initia
 export async function fetchWorkspaceChats(workspaceId: string): Promise<ChatItem[]> {
   try {
     const data = await apiFetch<ChatListResponse>(`/workspaces/${workspaceId}/chats`);
+    await cacheWorkspaceChats(workspaceId, data.chats).catch(() => undefined);
     return data.chats;
   } catch (err) {
     console.warn("Could not fetch chats for workspace:", err);
+    const cached = await readCachedWorkspaceChats(workspaceId).catch(() => null);
+    if (cached !== null) {
+      markServedFromCache();
+      return cached;
+    }
     return [];
   }
 }
@@ -469,8 +500,16 @@ export async function fetchGraphSnapshot(
     const endpoint = rootId
       ? `/workspaces/${workspaceId}/graph?root_id=${encodeURIComponent(rootId)}`
       : `/workspaces/${workspaceId}/graph`;
-    return await apiFetch<GraphSnapshotResponse>(endpoint);
+    const snapshot = await apiFetch<GraphSnapshotResponse>(endpoint);
+    await cacheGraphSnapshot(workspaceId, rootId, snapshot).catch(() => undefined);
+    markFreshData();
+    return snapshot;
   } catch {
+    const cached = await readCachedGraphSnapshot(workspaceId, rootId).catch(() => null);
+    if (cached) {
+      markServedFromCache();
+      return cached;
+    }
     return null;
   }
 }
@@ -501,10 +540,56 @@ export async function deleteWorkspace(workspaceId: string): Promise<boolean> {
   }
 }
 
+export interface WorkspaceExportNode {
+  id: string;
+  parentId?: string | null;
+  role: string;
+  content: string;
+  highlightedContext?: string | null;
+  provider?: string | null;
+  model?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface WorkspaceExportEdge {
+  id: string;
+  sourceId: string;
+  targetId: string;
+  relationType: string;
+  highlightedContext?: string | null;
+  createdAt?: string;
+}
+
+export interface WorkspaceExportConcept {
+  id: string;
+  name: string;
+  description?: string | null;
+  masteryLevel: string;
+  confidenceScore: number;
+  timesQuizzed?: number;
+  timesCorrect?: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface WorkspaceExportFlashcard {
+  id: string;
+  sourceNodeId: string;
+  question: string;
+  answer: string;
+  position: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface WorkspaceExportArchive {
   exportVersion: string;
   exportedAt: string;
-  workspace: { id: string; name: string } & Record<string, unknown>;
+  workspace: { id: string; name: string; description?: string | null } & Record<
+    string,
+    unknown
+  >;
   counts: {
     nodes: number;
     edges: number;
@@ -512,6 +597,11 @@ export interface WorkspaceExportArchive {
     flashcards: number;
     files: number;
   };
+  nodes?: WorkspaceExportNode[];
+  edges?: WorkspaceExportEdge[];
+  concepts?: WorkspaceExportConcept[];
+  flashcards?: WorkspaceExportFlashcard[];
+  files?: Array<Record<string, unknown>>;
   [key: string]: unknown;
 }
 
@@ -523,6 +613,97 @@ export async function exportWorkspace(
   workspaceId: string
 ): Promise<WorkspaceExportArchive> {
   return apiFetch<WorkspaceExportArchive>(`/workspaces/${workspaceId}/export`);
+}
+
+export type WorkspaceExportFormat = "markdown" | "pdf" | "apkg" | "mermaid";
+
+export interface WorkspaceExportDownload {
+  blob: Blob;
+  filename: string;
+  mediaType: string;
+}
+
+/**
+ * Download a workspace export in one of the supported formats (BD-120).
+ * Returns the raw Blob and the server-provided filename; callers surface
+ * failures so the UI can offer a retry.
+ */
+export async function fetchWorkspaceExport(
+  workspaceId: string,
+  format: WorkspaceExportFormat,
+): Promise<WorkspaceExportDownload> {
+  const response = await apiFetchBlob(`/workspaces/${workspaceId}/export/${format}`, {
+    method: "GET",
+  });
+  const blob = await response.blob();
+  const disposition = response.headers.get("content-disposition") || "";
+  const filenameMatch = /filename="?([^";]+)"?/i.exec(disposition);
+  const fallbackName: Record<WorkspaceExportFormat, string> = {
+    markdown: "graphmind_notes.md",
+    pdf: "graphmind_study_guide.pdf",
+    apkg: "graphmind_flashcards.apkg",
+    mermaid: "graphmind_graph.mmd",
+  };
+  return {
+    blob,
+    filename: filenameMatch?.[1] || fallbackName[format],
+    mediaType: response.headers.get("content-type") || blob.type,
+  };
+}
+
+export interface WorkspaceImportProvenance {
+  kind: string;
+  title: string;
+  source_url?: string | null;
+  filename?: string | null;
+  fetched_at: string;
+  chunk_count: number;
+  extraction_method: string;
+  source_type?: string | null;
+  [key: string]: unknown;
+}
+
+export interface WorkspaceImportResult {
+  workspaceId: string;
+  rootNodeId: string;
+  kind: string;
+  title: string;
+  provenance: WorkspaceImportProvenance;
+  createdNodes: number;
+  createdEdges: number;
+  createdConcepts: number;
+  chunkCount: number;
+  warnings: string[];
+  extractionMethod: string;
+}
+
+/**
+ * Import a YouTube URL, article URL or GitHub README URL into a workspace as a
+ * persisted provenance-tagged graph draft (BD-120).
+ */
+export async function importWorkspaceUrl(
+  workspaceId: string,
+  sourceUrl: string,
+): Promise<WorkspaceImportResult> {
+  return apiFetch<WorkspaceImportResult>(`/workspaces/${workspaceId}/import`, {
+    method: "POST",
+    body: JSON.stringify({ sourceUrl }),
+  });
+}
+
+/**
+ * Import an uploaded PDF/TXT/Markdown document into a workspace graph draft.
+ */
+export async function importWorkspaceFile(
+  workspaceId: string,
+  file: File,
+): Promise<WorkspaceImportResult> {
+  const formData = new FormData();
+  formData.append("file", file);
+  return apiFetch<WorkspaceImportResult>(`/workspaces/${workspaceId}/import`, {
+    method: "POST",
+    body: formData,
+  });
 }
 
 export async function uploadWorkspaceFile(
