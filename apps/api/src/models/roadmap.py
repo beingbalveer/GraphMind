@@ -1,11 +1,12 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any
 
 from database import Base
 from sqlalchemy import (
     JSON,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
@@ -445,6 +446,28 @@ class KnowledgeCheck(Base):
     rubric: Mapped[dict[str, Any]] = mapped_column(JSON)
     result: Mapped[dict[str, Any]] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+
+class AutoCurriculumPlan(Timestamps, Base):
+    """Persisted deadline schedule for a roadmap (one plan per roadmap)."""
+
+    __tablename__ = "auto_curriculum_plans"
+    __table_args__ = (
+        CheckConstraint(
+            "daily_minutes BETWEEN 15 AND 600", name="ck_auto_curriculum_plan_daily_minutes"
+        ),
+        CheckConstraint("catch_up_through_day >= 0", name="ck_auto_curriculum_plan_catch_up"),
+        CheckConstraint("target_date >= start_date", name="ck_auto_curriculum_plan_dates"),
+    )
+    roadmap_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("roadmaps.id", ondelete="CASCADE"), primary_key=True
+    )
+    revision_id: Mapped[str] = mapped_column(String(64))
+    start_date: Mapped[date] = mapped_column(Date)
+    target_date: Mapped[date] = mapped_column(Date)
+    daily_minutes: Mapped[int] = mapped_column(Integer)
+    catch_up_through_day: Mapped[int] = mapped_column(Integer, default=0)
+    schedule: Mapped[dict[str, Any]] = mapped_column(JSON)
 
 
 class TopicPracticeDraft(Base):

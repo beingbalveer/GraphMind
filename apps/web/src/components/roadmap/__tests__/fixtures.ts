@@ -1,4 +1,99 @@
-import type { CurriculumView, CurriculumItemData } from "@/lib/roadmapTypes";
+import type {
+  CurriculumView,
+  CurriculumItemData,
+  DailyPlanData,
+} from "@/lib/roadmapTypes";
+export function dailyPlanFixture(
+  overrides: Partial<DailyPlanData> = {},
+): DailyPlanData {
+  const base: DailyPlanData = {
+    roadmapId: "roadmap",
+    revisionId: "revision",
+    startDate: "2026-12-15",
+    targetDate: "2026-12-20",
+    dailyMinutes: 60,
+    totalDays: 2,
+    today: "2026-12-15",
+    todayDay: 1,
+    effectiveDay: 1,
+    catchUpThroughDay: 0,
+    fullyUnlocked: false,
+    canCatchUp: true,
+    todayLessons: [
+      {
+        topicId: "chosen",
+        title: "chosen",
+        brief: "Learn chosen",
+        day: 1,
+        date: "2026-12-15",
+        minutes: 60,
+        status: "not_started",
+        unlocked: true,
+        overdue: false,
+      },
+    ],
+    overdueLessons: [],
+    topics: [
+      {
+        topicId: "chosen",
+        title: "chosen",
+        brief: "Learn chosen",
+        day: 1,
+        date: "2026-12-15",
+        minutes: 60,
+        status: "not_started",
+        unlocked: true,
+        overdue: false,
+      },
+      {
+        topicId: "topic2",
+        title: "topic2",
+        brief: "Learn topic2",
+        day: 2,
+        date: "2026-12-16",
+        minutes: 60,
+        status: "not_started",
+        unlocked: false,
+        overdue: false,
+      },
+    ],
+    days: [
+      {
+        day: 1,
+        date: "2026-12-15",
+        minutes: 60,
+        locked: false,
+        entries: [
+          {
+            topicId: "chosen",
+            title: "chosen",
+            minutes: 60,
+            sequence: 0,
+            status: "not_started",
+            unlocked: true,
+          },
+        ],
+      },
+      {
+        day: 2,
+        date: "2026-12-16",
+        minutes: 60,
+        locked: true,
+        entries: [
+          {
+            topicId: "topic2",
+            title: "topic2",
+            minutes: 60,
+            sequence: 0,
+            status: "not_started",
+            unlocked: false,
+          },
+        ],
+      },
+    ],
+  };
+  return { ...base, ...overrides };
+}
 export function curriculumFixture(): CurriculumView {
   const item = (
     id: string,
@@ -51,6 +146,9 @@ export function curriculumFixture(): CurriculumView {
       hoursPerWeek: null,
       studyWeeks: null,
       weeklyMinutes: null,
+      startDate: null,
+      targetDate: null,
+      dailyMinutes: null,
       outcome: "Draw from observation",
       assumptions: [],
       knownSkills: [],

@@ -34,6 +34,7 @@ from schemas.roadmap_edit import (
 )
 from schemas.roadmap_job import JobCheckpoint, JobSnapshot, PromotionSourceSnapshot
 from services.roadmap.curriculum_repository import CurriculumRepository
+from services.roadmap.daily_plan import DailyScheduleError, refresh_active_plan
 from services.roadmap.progress import ProgressService
 from services.roadmap.tutor import TutorService
 from services.roadmap.validation import validate_curriculum
@@ -131,9 +132,19 @@ class RevisionService:
         report = validate_curriculum(candidate, view.profile, sources, manual=True)
         if not report.valid:
             raise RevisionValidationError(report)
-        await CurriculumRepository(self.session, owner_id).save_revision(
+        revision_id = await CurriculumRepository(self.session, owner_id).save_revision(
             view.roadmap_id, base_id, candidate, sources, report, "active"
         )
+        try:
+            await refresh_active_plan(
+                self.session,
+                roadmap_id=view.roadmap_id,
+                revision_id=revision_id,
+                candidate=candidate,
+                profile=view.profile,
+            )
+        except DailyScheduleError as error:
+            raise RevisionValidationError(message=str(error)) from None
         result = await CurriculumRepository(self.session, owner_id).read(view.workspace_id)
         assert result is not None
         logger.info(
@@ -300,6 +311,16 @@ class RevisionService:
         previous.status = "archived"
         revision.status = "active"
         roadmap.current_revision_id = revision.id
+        try:
+            await refresh_active_plan(
+                self.session,
+                roadmap_id=roadmap.id,
+                revision_id=revision.id,
+                candidate=proposed.candidate,
+                profile=view.profile,
+            )
+        except DailyScheduleError as error:
+            raise RevisionValidationError(message=str(error)) from None
         proposal_job = await self.session.scalar(
             select(RoadmapJob).where(
                 RoadmapJob.operation == "refine",
@@ -491,6 +512,8 @@ class RevisionService:
             background=base.profile.background,
             duration=base.profile.duration,
             hours_per_week=base.profile.hours_per_week,
+            target_date=base.profile.target_date,
+            daily_minutes=base.profile.daily_minutes,
         )
         jobs = JobRepository(self.session)
         job = await jobs.create(

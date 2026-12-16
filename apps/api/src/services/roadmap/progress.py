@@ -67,6 +67,11 @@ class ProgressService:
             await self.repository(owner_id).read_brief(workspace_id, topic_id)
         except ValueError:
             raise HTTPException(404, "Topic not found") from None
+        from services.roadmap.daily_plan import locked_topic_info, topic_locked_error
+
+        locked, unlock_date = await locked_topic_info(self.session, roadmap, topic_id)
+        if locked:
+            raise topic_locked_error(unlock_date)
         row = await self.session.get(TopicProgress, (roadmap.id, topic_id, owner_id))
         if row is None:
             row = TopicProgress(
