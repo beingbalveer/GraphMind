@@ -1,7 +1,7 @@
 """add auto-curriculum daily plan table
 
-Revision ID: 20261216_0002_bd122_curriculum
-Revises: 20261215_0020_onboarding
+Revision ID: 20261216_0005_bd122_curriculum
+Revises: 20261216_0004_bd108_quiz
 Create Date: 2026-12-15
 """
 
@@ -11,8 +11,8 @@ import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
-revision: str = "20261216_0002_bd122_curriculum"
-down_revision: Union[str, None] = "20261215_0020_onboarding"
+revision: str = "20261216_0005_bd122_curriculum"
+down_revision: Union[str, None] = "20261216_0004_bd108_quiz"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

@@ -3178,6 +3178,7 @@ export function ChatContainer({
                             flashcardGenerationConfig={
                               flashcardGenerationConfig
                             }
+                            quizGenerationConfig={flashcardGenerationConfig}
                             challengeGenerationConfig={
                               flashcardGenerationConfig
                             }
@@ -3308,6 +3309,7 @@ export function ChatContainer({
           tree={tree}
           workspaceId={currentWorkspace?.id}
           flashcardGenerationConfig={flashcardGenerationConfig}
+          quizGenerationConfig={flashcardGenerationConfig}
           challengeGenerationConfig={flashcardGenerationConfig}
           onChallengeCreated={handleChallengeCreated}
           historyStack={sidePeekStack}
