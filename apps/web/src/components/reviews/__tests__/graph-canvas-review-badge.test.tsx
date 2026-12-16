@@ -33,6 +33,16 @@ vi.mock("@/lib/workspaceApi", () => ({
   getWorkspaceTimeline: vi.fn(async () => null),
 }));
 
+vi.mock("@/lib/weeklyReportApi", () => ({
+  getWeeklyReport: vi.fn(async () => null),
+  dismissWeeklyReport: vi.fn(),
+  applyWeeklyReportItemAction: vi.fn(),
+}));
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+}));
+
 import { GraphCanvas } from "../../canvas/GraphCanvas";
 
 const tree: ConversationTree = {
