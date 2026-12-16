@@ -3,14 +3,14 @@
 **Date:** 2026-12-15 (updated 2026-12-16 after review follow-ups)
 **Issue:** BD-115 (`01a278ec-6963-7b7d-934a-9a735b547e78`)
 **Branch:** `agent/coder/bd-115`
-**Base commit:** task started at `685269d4bd4e1a19e27999cd3f88de9647fb94dd`; merged latest `origin/stage` (`44a349a`) on 2026-12-16 (target merge branch: `stage`)
+**Base commit:** task started at `685269d4bd4e1a19e27999cd3f88de9647fb94dd`; merged latest `origin/stage` (`a7f7a32`) on 2026-12-16 (target merge branch: `stage`)
 **Feature scope:** FEATURE_RESEARCH §6.2 (Node Annotation & Personal Notes) and §6.3 ("Explain It Again Differently" Regeneration).
 
 ## What changed
 
 ### Backend
 - Added `NodeAnnotationModel` (`node_annotations` table) with `id`, `workspace_id`, `node_id`, `user_id`, `type` (`note|insight|confusion|mastery`), `content`, timestamps, cascade FKs, and workspace/user + node/user indexes.
-- Added additive, idempotent Alembic migration `20261215_0017_add_node_annotations.py`, re-chained after the latest `stage` head `20261215_0016` (single linear head).
+- Added additive, idempotent Alembic migration `20261215_0021_add_node_annotations.py`, re-chained after the latest `stage` head `20261215_0020_onboarding` (single linear head).
 - Added Pydantic schemas for annotation CRUD and re-explain (`apps/api/src/schemas/annotation.py`): note/insight require non-empty content; all content capped at 4000 chars; update requires at least one field.
 - Added `AnnotationService` with ownership filters on every query/mutation (`user_id == current_user.id`) and node-in-workspace validation.
 - Added annotation router under `/api/v1/workspaces/{workspace_id}`:
@@ -61,8 +61,17 @@
 - Re-chained the node annotations migration as `20261215_0017_add_node_annotations.py` after the latest stage head `20261215_0016`; updated `test_annotation_migration.py` path/assertions and linear-head assertions in `test_challenge_migration.py`, `test_social_learning_migration.py`, `test_study_planner_migration.py`, and `test_teach_back_migration.py`.
 - Extended the partial `@/lib/apiClient` mock in stage-added `chat-shortcuts.test.tsx` to provide annotation `apiClient` methods so the full web suite stays free of spurious annotation load errors.
 
+## Review follow-up (2026-12-16, round 3 — final re-chain)
+
+- Merged current `origin/stage` (`a7f7a32`, onboarding career templates, head `20261215_0020_onboarding`) into `agent/coder/bd-115` and resolved conflicts while preserving both sides:
+  - `apps/api/src/models/__init__.py`: kept `NodeAnnotationModel` and stage's `UserOnboardingProfile` exports.
+  - `apps/web/src/components/canvas/CanvasCard.tsx`: kept stage's `locked`/`lockedLabel` props, lock icon, and `data-locked` styling alongside the branch's `annotations` prop and `AnnotationIndicator`.
+  - `apps/api/tests/test_challenge_migration.py`, `test_social_learning_migration.py`, `test_study_planner_migration.py`, `test_teach_back_migration.py`: resolved head assertions to the new single head `20261215_0021`; also updated stage's `test_debate_weekly_report_migration.py` head assertion.
+- Re-chained the node annotations migration as `20261215_0021_add_node_annotations.py` with `revision = "20261215_0021"`, `down_revision = "20261215_0020_onboarding"`; updated `test_annotation_migration.py` path/revision/down_revision.
+- Verified on a fresh isolated DB: `alembic heads` → single `20261215_0021 (head)`; alembic upgrade → downgrade -1 → upgrade cycle recreated/dropped `node_annotations` and both indexes; all targeted backend/frontend checks, lint, typecheck, build, and full web suite pass.
+
 ## Changed files
-- `apps/api/alembic/versions/20261215_0017_add_node_annotations.py` (new)
+- `apps/api/alembic/versions/20261215_0021_add_node_annotations.py` (new)
 - `apps/api/src/models/annotation.py` (new)
 - `apps/api/src/models/__init__.py`
 - `apps/api/src/schemas/annotation.py` (new)
@@ -78,6 +87,7 @@
 - `apps/api/tests/test_social_learning_migration.py`
 - `apps/api/tests/test_study_planner_migration.py`
 - `apps/api/tests/test_teach_back_migration.py`
+- `apps/api/tests/test_debate_weekly_report_migration.py`
 - `apps/web/src/lib/annotationApi.ts` (new)
 - `apps/web/src/hooks/useNodeAnnotations.ts` (new)
 - `apps/web/src/hooks/useChatStream.ts`
@@ -108,7 +118,7 @@
 Fresh dedicated isolated `*_test` database used to avoid stale schema and collisions with concurrent agents on shared test databases:
 
 ```bash
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd115_r3_test" \
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd115_r5_test" \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest \
   apps/api/tests/test_annotations.py \
   apps/api/tests/test_reexplain.py \
@@ -121,10 +131,11 @@ ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/grap
   apps/api/tests/test_study_planner_migration.py \
   apps/api/tests/test_social_learning_migration.py \
   apps/api/tests/test_canvas_view_state_migration.py \
-  apps/api/tests/test_canvas_topology_key_migration.py -q
+  apps/api/tests/test_canvas_topology_key_migration.py \
+  apps/api/tests/test_debate_weekly_report_migration.py -q
 ```
 
-Result: **46 passed, 13 warnings in 17.73s** (warnings are existing Starlette `HTTP_422_UNPROCESSABLE_ENTITY` deprecation notices and existing Alembic config deprecation notices).
+Result: **48 passed, 13 warnings in 56.10s** (warnings are existing Starlette `HTTP_422_UNPROCESSABLE_ENTITY` deprecation notices and existing Alembic config deprecation notices).
 
 ### Ruff
 ```bash
@@ -133,24 +144,39 @@ Result: **46 passed, 13 warnings in 17.73s** (warnings are existing Starlette `H
   apps/api/src/schemas/annotation.py apps/api/src/services/annotation_service.py \
   apps/api/src/services/reexplain_service.py apps/api/src/routers/annotations.py \
   apps/api/src/routers/reexplain.py apps/api/src/main.py \
-  apps/api/alembic/versions/20261215_0017_add_node_annotations.py \
+  apps/api/alembic/versions/20261215_0021_add_node_annotations.py \
   apps/api/tests/test_annotations.py apps/api/tests/test_reexplain.py \
   apps/api/tests/test_annotation_migration.py \
   apps/api/tests/test_challenge_migration.py \
   apps/api/tests/test_social_learning_migration.py \
   apps/api/tests/test_study_planner_migration.py \
-  apps/api/tests/test_teach_back_migration.py
+  apps/api/tests/test_teach_back_migration.py \
+  apps/api/tests/test_debate_weekly_report_migration.py
 ```
 
 Result: **All checks passed!**
 
 ### Alembic head
 ```bash
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd115_test" \
-  /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m alembic heads
+cd /<worktree>
+/Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m alembic heads
 ```
 
-Result: `20261215_0017 (head)` — single linear head after merging `origin/stage` (`44a349a`), with no duplicate-revision warnings.
+Result: `20261215_0021 (head)` — single linear head after merging `origin/stage` (`a7f7a32`) and re-chaining after `20261215_0020_onboarding`, with no duplicate-revision warnings.
+
+### Migration upgrade / downgrade / upgrade cycle (isolated `*_test` DB)
+```bash
+# Fresh DB graphmind_bd115_r5_mig_test: Base.metadata.create_all, drop node_annotations,
+# alembic stamp 20261215_0020_onboarding, then:
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd115_r5_mig_test" \
+  /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m alembic upgrade head
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd115_r5_mig_test" \
+  /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m alembic downgrade -1
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd115_r5_mig_test" \
+  /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m alembic upgrade head
+```
+
+Result: upgrade reached `20261215_0021 (head)` with `node_annotations` + both indexes present; downgrade returned to `20261215_0020_onboarding` and dropped `node_annotations`; second upgrade recreated the table and both indexes at `20261215_0021 (head)`.
 
 ### Frontend typecheck
 ```bash
@@ -182,10 +208,10 @@ Result: **7 test files passed, 43 tests passed**.
 
 ### Frontend full suite
 ```bash
-pnpm --filter @graphmind/web test
+pnpm --filter @graphmind/web exec vitest run --minWorkers=2 --maxWorkers=4
 ```
 
-Result: **166 test files passed, 911 tests passed**.
+Result: **177 test files passed, 987 tests passed**. Note: the default 8-worker invocation (`pnpm --filter @graphmind/web test`) was attempted twice and each run hit one different unrelated `waitFor` timeout flake under load (`prerequisite-validator.test.tsx` and `StudioTopicChatHistory.test.tsx`); both files pass in isolation and the full suite passes with bounded workers.
 
 ### Frontend production build
 ```bash
