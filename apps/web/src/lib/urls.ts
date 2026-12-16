@@ -27,6 +27,10 @@ export const buildSettingsUrl = (workspaceId: string): string =>
 export const buildPlannerUrl = (workspaceId: string): string =>
   `/w/${workspaceId}/planner`;
 
+/** /w/{workspaceId}/mobile-review — Mobile-first spaced-repetition review queue */
+export const buildMobileReviewUrl = (workspaceId: string): string =>
+  `/w/${workspaceId}/mobile-review`;
+
 /** /w/{workspaceId}/chat/{chatId} — Chat / thread view */
 export const buildChatUrl = (
   workspaceId: string,
