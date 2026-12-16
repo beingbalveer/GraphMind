@@ -106,8 +106,8 @@ unavailable.
 
 ## Database migration
 
-Additive migration `20261216_0003_bd127_audit_cmek.py` (revises
-`20261215_0020_onboarding`) creates `audit_log_entries`, `audit_chain_heads`,
+Additive migration `20261216_0005_bd127_audit_cmek.py` (revises
+`20261216_0004_bd108_quiz`) creates `audit_log_entries`, `audit_chain_heads`,
 `workspace_cmek_configs`, and `workspace_cmek_keys`. It is inspector-guarded
 and idempotent, and downgrade drops only those four tables. `workspace_cmek_*`
 rows cascade with workspace deletion; audit tables intentionally have no
