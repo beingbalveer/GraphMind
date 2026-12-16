@@ -3,6 +3,7 @@ import {
   buildRoadmapPrompt,
   buildRoadmapTitle,
   CaptureValidationError,
+  isPublicReferenceUrl,
   normalizePageUrl,
   type PageCapture,
 } from "./capture";
@@ -310,17 +311,20 @@ export async function generateRoadmapFromPage(
     );
   }
   const key = options.idempotencyKey?.trim() || generateIdempotencyKey();
+  const body: Record<string, unknown> = {
+    title: buildRoadmapTitle(capture),
+    prompt: buildRoadmapPrompt(capture),
+  };
+  if (isPublicReferenceUrl(capture.url)) {
+    body.referenceUrl = capture.url;
+  }
   const response = await requestJson<RoadmapJobResponse>(
     settings,
     "/api/v1/roadmap/jobs",
     {
       method: "POST",
       headers: { "Idempotency-Key": key },
-      body: {
-        title: buildRoadmapTitle(capture),
-        prompt: buildRoadmapPrompt(capture),
-        referenceUrl: capture.url,
-      },
+      body,
     },
     options.fetchImpl ?? defaultFetch,
   );

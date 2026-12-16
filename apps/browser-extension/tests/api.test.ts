@@ -136,6 +136,64 @@ describe("browser extension API client", () => {
     expect(body.prompt.length).toBeGreaterThanOrEqual(10);
   });
 
+  it("omits referenceUrl for localhost, private hosts, and non-standard ports", async () => {
+    const blockedUrls = [
+      "http://localhost:3300/docs",
+      "https://app.localhost/notes",
+      "http://127.0.0.1:8000/guide",
+      "http://10.0.0.5/internal",
+      "http://192.168.1.20/wiki",
+      "http://172.16.4.2/runbook",
+      "http://[::1]:8080/docs",
+      "http://[fe80::1]/docs",
+      "http://intranet/runbook",
+      "http://printer.local/status",
+      "https://example.com:8443/article",
+      "https://docs.example.com:3000/page",
+    ];
+    const bodies: Array<Record<string, unknown>> = [];
+    const fakeFetch: FetchLike = async (_url, init) => {
+      bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      return response(202, { id: `job-${bodies.length}`, status: "queued" });
+    };
+    const settings = { apiBaseUrl: "http://localhost:3300" };
+
+    for (const url of blockedUrls) {
+      await generateRoadmapFromPage(settings, { url, title: "Page" }, { fetchImpl: fakeFetch });
+    }
+
+    expect(bodies).toHaveLength(blockedUrls.length);
+    bodies.forEach((body, index) => {
+      expect(body.referenceUrl).toBeUndefined();
+      expect(String(body.prompt)).toContain(blockedUrls[index]);
+    });
+  });
+
+  it("keeps referenceUrl for public pages on standard ports", async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    const fakeFetch: FetchLike = async (_url, init) => {
+      bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      return response(202, { id: "job-ok", status: "queued" });
+    };
+    const settings = { apiBaseUrl: "http://localhost:3300" };
+    const publicUrls = [
+      "https://example.com/article#part",
+      "http://example.com:80/article",
+      "https://example.com:443/article",
+      "https://[2606:4700:4700::1111]/article",
+    ];
+
+    for (const url of publicUrls) {
+      await generateRoadmapFromPage(settings, { url, title: "Public" }, { fetchImpl: fakeFetch });
+    }
+
+    expect(bodies).toHaveLength(publicUrls.length);
+    expect(bodies[0].referenceUrl).toBe("https://example.com/article");
+    expect(bodies[1].referenceUrl).toBe("http://example.com/article");
+    expect(bodies[2].referenceUrl).toBe("https://example.com/article");
+    expect(bodies[3].referenceUrl).toBe("https://[2606:4700:4700::1111]/article");
+  });
+
   it("generates a unique idempotency key when none is supplied", async () => {
     const keys: string[] = [];
     const fakeFetch: FetchLike = async (_url, init) => {

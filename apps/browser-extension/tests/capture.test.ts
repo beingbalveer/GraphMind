@@ -5,6 +5,7 @@ import {
   buildPagePayload,
   buildRoadmapPrompt,
   buildRoadmapTitle,
+  isPublicReferenceUrl,
   normalizePageUrl,
   normalizeSelection,
 } from "../src/capture";
@@ -48,6 +49,26 @@ describe("browser extension capture logic", () => {
     expect(
       buildPagePayload({ selection: "", url: "https://example.com", title: "Example" }).selection,
     ).toBe("");
+  });
+
+  it("classifies public versus local/private reference URLs", () => {
+    expect(isPublicReferenceUrl("https://example.com/docs")).toBe(true);
+    expect(isPublicReferenceUrl("http://example.com:80/docs")).toBe(true);
+    expect(isPublicReferenceUrl("https://example.com:443/docs")).toBe(true);
+    expect(isPublicReferenceUrl("http://localhost/docs")).toBe(false);
+    expect(isPublicReferenceUrl("http://localhost:3300/docs")).toBe(false);
+    expect(isPublicReferenceUrl("http://127.0.0.1/docs")).toBe(false);
+    expect(isPublicReferenceUrl("http://169.254.169.254/latest/meta-data")).toBe(false);
+    expect(isPublicReferenceUrl("http://192.168.0.10/docs")).toBe(false);
+    expect(isPublicReferenceUrl("http://[::1]/docs")).toBe(false);
+    expect(isPublicReferenceUrl("http://[fc00::1]/docs")).toBe(false);
+    expect(isPublicReferenceUrl("http://[2001:db8::1]/docs")).toBe(false);
+    expect(isPublicReferenceUrl("https://example.com:8443/docs")).toBe(false);
+    expect(isPublicReferenceUrl("http://intranet/docs")).toBe(false);
+    expect(isPublicReferenceUrl("http://service.internal/docs")).toBe(false);
+    expect(isPublicReferenceUrl("ftp://example.com/docs")).toBe(false);
+    expect(isPublicReferenceUrl("https://user:pass@example.com/docs")).toBe(false);
+    expect(isPublicReferenceUrl("not a url")).toBe(false);
   });
 
   it("bounds roadmap title and prompt sizes", () => {

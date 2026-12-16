@@ -4,8 +4,8 @@ A self-contained Manifest V3 extension that captures highlighted page text into 
 
 ## Features
 
-- **Add to GraphMind** — highlight text on any `http(s)` page, click the accessible floating **Add to GraphMind** action (or use the popup / right-click context menu), and create a persisted workspace node with `{ source: "browser-extension", sourceUrl, pageTitle, capturedAt }` metadata.
-- **Generate roadmap from this page** — submit `POST /api/v1/roadmap/jobs` with the page title, URL, and highlighted excerpt (idempotent via `Idempotency-Key`).
+- **Add to GraphMind** — highlight text on any `http(s)` page, click the accessible floating **Add to GraphMind** action (or use the popup / right-click context menu), and create a persisted workspace node with `{ source: "browser-extension", sourceUrl, pageTitle, capturedAt }` metadata. Context-menu actions read `{ url, title, selection }` from the page's content script (`GET_PAGE_CAPTURE`) so ordinary pages work without the broad `tabs` permission, falling back to the tab URL and menu selection text only when the content script is unavailable.
+- **Generate roadmap from this page** — submit `POST /api/v1/roadmap/jobs` with the page title, URL, and highlighted excerpt (idempotent via `Idempotency-Key`). `referenceUrl` is sent only for public http(s) hosts on port 80/443; localhost, private hosts, and non-standard ports are omitted (the page URL stays in the prompt) so job creation does not fail with `URL_BLOCKED`/422 on local or intranet pages.
 - **Popup** — pick the active workspace, preview the current selection, and see clear success/error feedback.
 - **Options** — configure the GraphMind base URL, active workspace, and an optional API bearer token. Browser session cookies are used automatically when present.
 
