@@ -12,6 +12,7 @@ import {
   WorkspaceTimelineResponse,
 } from "@graphmind/shared";
 import { apiFetch } from "./apiClient";
+import type { ForkedFrom } from "./roadmapTypes";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "";
 
@@ -25,6 +26,7 @@ export interface WorkspaceCurriculumSummary {
   completedTopics: number;
   progressPercent: number;
   sourceSnapshotRef?: string | null;
+  forkedFrom?: ForkedFrom | null;
   originJobId?: string | null;
   updatedAt?: string | null;
 }

@@ -33,11 +33,13 @@ def _client(token: str | None = None) -> AsyncClient:
 
 
 @pytest.fixture(autouse=True)
-async def cleanup_buddies(curriculum_session):
+async def cleanup_buddies():
     yield
-    await curriculum_session.rollback()
-    await curriculum_session.execute(delete(User).where(User.email.like(f"{PREFIX}%")))
-    await curriculum_session.commit()
+    from database import get_session_factory
+
+    async with get_session_factory()() as session:
+        await session.execute(delete(User).where(User.email.like(f"{PREFIX}%")))
+        await session.commit()
 
 
 async def _user(session, role: str) -> User:
@@ -59,6 +61,21 @@ async def _workspace_with_roadmap(session, user: User, name: str):
     for resource in candidate.resources:
         resource.evidence_excerpt = EVIDENCE
         resource.objective_index = 0
+    suffix = uuid.uuid4().hex[:6]
+    source_id_map = {f"s{i}": f"s{i}-{suffix}" for i in (1, 2)}
+    for item in candidate.items:
+        item.id = f"{item.id}-{suffix}"
+    for relation in candidate.relations:
+        relation.source_id = f"{relation.source_id}-{suffix}"
+        relation.target_id = f"{relation.target_id}-{suffix}"
+    for choice in candidate.choices:
+        choice.choice_id = f"{choice.choice_id}-{suffix}"
+        choice.selected_id = f"{choice.selected_id}-{suffix}"
+    for weekly_session in candidate.sessions:
+        weekly_session.topic_id = f"{weekly_session.topic_id}-{suffix}"
+    for resource in candidate.resources:
+        resource.topic_id = f"{resource.topic_id}-{suffix}"
+        resource.source_id = source_id_map.get(resource.source_id, resource.source_id)
     profile = normalize_profile(
         RoadmapRequest(
             prompt="Learn beginner drawing through short practical exercises",
@@ -68,7 +85,7 @@ async def _workspace_with_roadmap(session, user: User, name: str):
     )
     sources = [
         SourceData(
-            id=f"s{i}-{uuid.uuid4().hex[:6]}",
+            id=source_id_map[f"s{i}"],
             title=f"Drawing source {i}",
             url=f"https://example.com/drawing-{i}",
             reference_id=None,
@@ -114,56 +131,60 @@ async def test_pair_signals_notes_and_revocation():
         bob_ws, bob_view = await _workspace_with_roadmap(session, bob, "Bob roadmap")
         carol_ws, _ = await _workspace_with_roadmap(session, carol, "Carol roadmap")
 
-    topics = [
-        item for item in bob_view.candidate.items if item.kind == "topic" and item.participation == "active"
-    ]
-    explored = topics[0]
-    # Bob completed one topic with an active topic chat; its lesson body/brief must never leak.
-    secret_content = "SECRET_PRIVATE_LESSON_CONTENT"
-    node = NodeModel(
-        id=f"node_{uuid.uuid4().hex[:12]}",
-        workspace_id=bob_ws.id,
-        role="assistant",
-        content=secret_content,
-        metadata_payload={},
-    )
-    session.add(node)
-    await session.flush()
-    session.add(
-        TopicProgress(
-            roadmap_id=bob_view.roadmap_id,
-            topic_id=explored.id,
-            owner_id=bob.id,
-            status="completed",
-            completed_at=datetime.now(timezone.utc),
+        topics = [
+            item
+            for item in bob_view.candidate.items
+            if item.kind == "topic" and item.participation == "active"
+        ]
+        explored = topics[0]
+        # Bob completed one topic with an active topic chat; its lesson body/brief must never leak.
+        secret_content = "SECRET_PRIVATE_LESSON_CONTENT"
+        node = NodeModel(
+            id=f"node_{uuid.uuid4().hex[:12]}",
+            workspace_id=bob_ws.id,
+            role="assistant",
+            content=secret_content,
+            metadata_payload={},
         )
-    )
-    session.add(
-        TopicChat(
-            id=new_id("lesson"),
-            roadmap_id=bob_view.roadmap_id,
-            topic_id=explored.id,
-            owner_id=bob.id,
-            chat_id=node.id,
-            revision_id=bob_view.revision_id,
-            request_key=f"req-{uuid.uuid4().hex[:8]}",
-            default_key=None,
-            lesson_start_state="started",
+        session.add(node)
+        await session.flush()
+        session.add(
+            TopicProgress(
+                roadmap_id=bob_view.roadmap_id,
+                topic_id=explored.id,
+                owner_id=bob.id,
+                status="completed",
+                completed_at=datetime.now(timezone.utc),
+            )
         )
-    )
-    alice_topic = next(
-        item for item in alice_view.candidate.items if item.kind == "topic" and item.participation == "active"
-    )
-    session.add(
-        TopicProgress(
-            roadmap_id=alice_view.roadmap_id,
-            topic_id=alice_topic.id,
-            owner_id=alice.id,
-            status="in_progress",
-            completed_at=None,
+        session.add(
+            TopicChat(
+                id=new_id("lesson"),
+                roadmap_id=bob_view.roadmap_id,
+                topic_id=explored.id,
+                owner_id=bob.id,
+                chat_id=node.id,
+                revision_id=bob_view.revision_id,
+                request_key=f"req-{uuid.uuid4().hex[:8]}",
+                default_key=None,
+                lesson_start_state="started",
+            )
         )
-    )
-    await session.commit()
+        alice_topic = next(
+            item
+            for item in alice_view.candidate.items
+            if item.kind == "topic" and item.participation == "active"
+        )
+        session.add(
+            TopicProgress(
+                roadmap_id=alice_view.roadmap_id,
+                topic_id=alice_topic.id,
+                owner_id=alice.id,
+                status="in_progress",
+                completed_at=None,
+            )
+        )
+        await session.commit()
 
     alice_token = create_access_token(alice.id)
     bob_token = create_access_token(bob.id)

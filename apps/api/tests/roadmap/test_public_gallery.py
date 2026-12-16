@@ -65,6 +65,7 @@ async def test_publication_rejects_non_owner_and_anonymous(
     curriculum_workspace, curriculum_session
 ):
     workspace_id = curriculum_workspace.view.workspace_id
+    await curriculum_session.commit()
     outsider = await _user(curriculum_session, "outsider")
 
     async with _client() as anonymous:
@@ -90,6 +91,7 @@ async def test_publish_gallery_privacy_and_unpublish(
 ):
     workspace_id = curriculum_workspace.view.workspace_id
     owner_id = curriculum_workspace.owner_id
+    await curriculum_session.commit()
     slug = f"{PREFIX}drawing-{uuid.uuid4().hex[:6]}"
     token = create_access_token(owner_id)
 
@@ -123,7 +125,13 @@ async def test_publish_gallery_privacy_and_unpublish(
         # Republishing identical content is idempotent.
         again = await api.post(
             f"/api/v1/workspaces/{workspace_id}/publication",
-            json={"slug": slug, "category": "visual-arts", "level": "beginner"},
+            json={
+                "slug": slug,
+                "category": "visual-arts",
+                "level": "beginner",
+                "summary": "A gallery drawing roadmap.",
+                "tags": ["drawing", "practice"],
+            },
         )
         assert again.status_code == 201
         assert again.json()["snapshotVersion"] == state["snapshotVersion"]
@@ -180,6 +188,7 @@ async def test_publish_slug_cannot_be_hijacked_by_another_workspace(
     curriculum_workspace, curriculum_session
 ):
     owner_id = curriculum_workspace.owner_id
+    await curriculum_session.commit()
     slug = f"{PREFIX}owned-{uuid.uuid4().hex[:6]}"
     async with _client(token=create_access_token(owner_id)) as api:
         first = await api.post(
@@ -221,6 +230,21 @@ async def _build_user_roadmap(session, user: User, name: str):
     for resource in candidate.resources:
         resource.evidence_excerpt = evidence
         resource.objective_index = 0
+    suffix = uuid.uuid4().hex[:6]
+    source_id_map = {f"s{i}": f"s{i}-{suffix}" for i in (1, 2)}
+    for item in candidate.items:
+        item.id = f"{item.id}-{suffix}"
+    for relation in candidate.relations:
+        relation.source_id = f"{relation.source_id}-{suffix}"
+        relation.target_id = f"{relation.target_id}-{suffix}"
+    for choice in candidate.choices:
+        choice.choice_id = f"{choice.choice_id}-{suffix}"
+        choice.selected_id = f"{choice.selected_id}-{suffix}"
+    for weekly_session in candidate.sessions:
+        weekly_session.topic_id = f"{weekly_session.topic_id}-{suffix}"
+    for resource in candidate.resources:
+        resource.topic_id = f"{resource.topic_id}-{suffix}"
+        resource.source_id = source_id_map.get(resource.source_id, resource.source_id)
     profile = normalize_profile(
         RoadmapRequest(
             prompt="Learn beginner drawing through short practical exercises",
@@ -230,7 +254,7 @@ async def _build_user_roadmap(session, user: User, name: str):
     )
     sources = [
         SourceData(
-            id=f"s{i}-{uuid.uuid4().hex[:6]}",
+            id=source_id_map[f"s{i}"],
             title=f"Drawing source {i}",
             url=f"https://example.com/drawing-{i}",
             reference_id=None,
@@ -268,6 +292,7 @@ async def _build_user_roadmap(session, user: User, name: str):
 
 async def test_fork_provenance_survives_unpublish(curriculum_workspace, curriculum_session):
     owner_id = curriculum_workspace.owner_id
+    await curriculum_session.commit()
     slug = f"{PREFIX}fork-{uuid.uuid4().hex[:6]}"
     title = curriculum_workspace.view.candidate.title
     async with _client(token=create_access_token(owner_id)) as api:

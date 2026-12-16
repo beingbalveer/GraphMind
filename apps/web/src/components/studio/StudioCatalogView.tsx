@@ -223,6 +223,14 @@ export function StudioCatalogView({
                   <h2 className="mt-4 text-base font-semibold tracking-tight">
                     {roadmap.title}
                   </h2>
+                  {roadmap.authorLabel && (
+                    <p
+                      data-testid={`public-roadmap-author-${roadmap.slug}`}
+                      className="mt-1 text-xs text-foreground-subtle"
+                    >
+                      By {roadmap.authorLabel}
+                    </p>
+                  )}
                   <p className="mt-2 line-clamp-3 text-sm leading-6 text-foreground-muted">
                     {roadmap.summary}
                   </p>

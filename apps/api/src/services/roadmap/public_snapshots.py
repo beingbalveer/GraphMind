@@ -124,6 +124,7 @@ class SanitizedSnapshot:
     phases: list[SanitizedPhase]
     topics: list[SanitizedTopic]
     sources: list[SanitizedSource]
+    author_label: str | None = None
 
 
 @dataclass(frozen=True)
@@ -171,6 +172,7 @@ def sanitize_curriculum(
     *,
     template_id: str,
     publication: PublicSnapshotPublication,
+    author_label: str | None = None,
 ) -> SanitizedSnapshot:
     """Project a validated private curriculum into vetted public content only.
 
@@ -348,6 +350,7 @@ def sanitize_curriculum(
         phases=phase_rows,
         topics=topic_rows,
         sources=source_rows,
+        author_label=author_label,
     )
 
 
@@ -469,7 +472,10 @@ class PublicSnapshotService:
             )
 
         sanitized = sanitize_curriculum(
-            view, template_id=publication.template_id, publication=publication
+            view,
+            template_id=publication.template_id,
+            publication=publication,
+            author_label=author_label,
         )
         content_hash = _content_hash(sanitized)
 

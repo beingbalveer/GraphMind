@@ -426,7 +426,14 @@ class SaveCopyService:
                 id=source_ids[source.source_id],
                 title=source.title,
                 url=source.url,
-                reference_id=f"public:{snapshot.template_id}:{source.source_id}",
+                reference_id=(
+                    "public:"
+                    + uuid.uuid5(
+                        uuid.NAMESPACE_URL,
+                        "graphmind:public-source:"
+                        f"{snapshot.template_id}:{snapshot.snapshot_version}:{source.source_id}",
+                    ).hex
+                ),
                 locator=source.locator,
                 verified_at=snapshot.published_at,
                 status="grounded",

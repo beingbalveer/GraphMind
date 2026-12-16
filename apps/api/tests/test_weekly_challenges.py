@@ -42,17 +42,30 @@ def _client(token: str | None = None) -> AsyncClient:
 
 
 @pytest.fixture(autouse=True)
-async def cleanup_challenges(curriculum_session):
+async def cleanup_challenges():
     yield
-    await curriculum_session.rollback()
-    await curriculum_session.execute(
-        delete(WeeklyChallenge).where(WeeklyChallenge.week_key.like(f"{PREFIX}%"))
-    )
-    await curriculum_session.execute(
-        delete(PublicSnapshot).where(PublicSnapshot.template_id.like(f"{PREFIX}%"))
-    )
-    await curriculum_session.execute(delete(User).where(User.email.like(f"{PREFIX}%")))
-    await curriculum_session.commit()
+    from database import get_session_factory
+
+    async with get_session_factory()() as session:
+        await session.execute(
+            delete(WeeklyChallenge).where(WeeklyChallenge.week_key.like(f"{PREFIX}%"))
+        )
+        await session.execute(
+            delete(PublicSnapshot).where(PublicSnapshot.template_id.like(f"{PREFIX}%"))
+        )
+        await session.execute(delete(User).where(User.email.like(f"{PREFIX}%")))
+        await session.commit()
+
+
+@pytest.fixture
+async def curriculum_session():
+    from database import get_session_factory
+
+    async with get_session_factory()() as session:
+        try:
+            yield session
+        finally:
+            await session.rollback()
 
 
 async def _user(session, role: str) -> User:
@@ -74,6 +87,21 @@ async def _workspace_with_roadmap(session, user: User, name: str):
     for resource in candidate.resources:
         resource.evidence_excerpt = EVIDENCE
         resource.objective_index = 0
+    suffix = uuid.uuid4().hex[:6]
+    source_id_map = {f"s{i}": f"s{i}-{suffix}" for i in (1, 2)}
+    for item in candidate.items:
+        item.id = f"{item.id}-{suffix}"
+    for relation in candidate.relations:
+        relation.source_id = f"{relation.source_id}-{suffix}"
+        relation.target_id = f"{relation.target_id}-{suffix}"
+    for choice in candidate.choices:
+        choice.choice_id = f"{choice.choice_id}-{suffix}"
+        choice.selected_id = f"{choice.selected_id}-{suffix}"
+    for weekly_session in candidate.sessions:
+        weekly_session.topic_id = f"{weekly_session.topic_id}-{suffix}"
+    for resource in candidate.resources:
+        resource.topic_id = f"{resource.topic_id}-{suffix}"
+        resource.source_id = source_id_map.get(resource.source_id, resource.source_id)
     profile = normalize_profile(
         RoadmapRequest(
             prompt="Learn beginner drawing through short practical exercises",
@@ -83,7 +111,7 @@ async def _workspace_with_roadmap(session, user: User, name: str):
     )
     sources = [
         SourceData(
-            id=f"s{i}-{uuid.uuid4().hex[:6]}",
+            id=source_id_map[f"s{i}"],
             title=f"Drawing source {i}",
             url=f"https://example.com/drawing-{i}",
             reference_id=None,
@@ -317,13 +345,16 @@ async def test_join_progress_completion_badge_and_authorization(curriculum_sessi
         listed = await api.get("/api/v1/weekly-challenges")
         item = next(i for i in listed.json()["items"] if i["id"] == challenge_id)
         assert item["joined"] is False and item["badge"] is None
-        # A valid own workspace is accepted for the intruder's own join.
+        # A valid own empty workspace is accepted for the intruder's own join.
+        empty_ws = await api.post("/api/v1/workspaces", json={"name": "Intruder empty"})
+        assert empty_ws.status_code == 201
+        empty_workspace_id = empty_ws.json()["id"]
         own = await api.post(
             f"/api/v1/weekly-challenges/{challenge_id}/join",
-            json={"workspaceId": intruder_ws.id},
+            json={"workspaceId": empty_workspace_id},
         )
         assert own.status_code == 200
-        assert own.json()["workspaceId"] == intruder_ws.id
+        assert own.json()["workspaceId"] == empty_workspace_id
         assert own.json()["completedCount"] == 0
 
     # Persisted badge uniqueness: repeated refreshes never duplicate rows.
