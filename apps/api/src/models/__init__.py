@@ -37,6 +37,7 @@ from models.roadmap import (
     TopicPracticeDraft,
     TopicProgress,
     TopicResource,
+    TopicSelfAssessment,
     WeeklyAssignment,
 )
 from models.roadmap_job import RoadmapJob, RoadmapJobEvent, RoadmapJobReference, RoadmapToolReceipt
@@ -85,6 +86,7 @@ __all__ = [
     "TopicResource",
     "TopicProgress",
     "TopicPracticeDraft",
+    "TopicSelfAssessment",
     "TopicChat",
     "KnowledgeCheck",
     "RevisionSource",

@@ -34,7 +34,9 @@ import { RightSidebar } from "./RightSidebar";
 import { useTopicSession } from "@/hooks/useTopicSession";
 import { TopicBriefDrawer } from "@/components/roadmap/TopicBriefDrawer";
 import { BranchPromotionModal } from "@/components/roadmap/BranchPromotionModal";
-import { openTopicSession } from "@/lib/roadmapApi";
+import { PrerequisiteGuidance } from "@/components/roadmap/PrerequisiteGuidance";
+import { openTopicSession, validatePrerequisites } from "@/lib/roadmapApi";
+import type { PrerequisiteValidationResult } from "@/lib/roadmapTypes";
 import { useRoadmap } from "@/hooks/useRoadmap";
 import { RoadmapWorkspace } from "@/components/roadmap/RoadmapWorkspace";
 import { RoadmapHeader } from "@/components/roadmap/RoadmapHeader";
@@ -415,6 +417,12 @@ export function ChatContainer({
   const [selectedRoadmapTopicIds, setSelectedRoadmapTopicIds] = useState<string[]>([]);
   const [roadmapContextError, setRoadmapContextError] = useState<string | null>(null);
   const [isSavingRoadmapContext, setIsSavingRoadmapContext] = useState(false);
+  const [prerequisiteGuidance, setPrerequisiteGuidance] =
+    useState<PrerequisiteValidationResult | null>(null);
+  const [prerequisiteTopicId, setPrerequisiteTopicId] = useState<string | null>(
+    null,
+  );
+  const guidanceRequestRef = useRef(0);
   const [promotionSource, setPromotionSource] = useState<{
     chatId: string;
     nodeId: string;
@@ -468,6 +476,12 @@ export function ChatContainer({
       : null;
   const activeTopicSessionId =
     typeof rootSessionId === "string" ? rootSessionId : null;
+  const rootTopicId =
+    tree?.rootNodeId === activeChatId
+      ? tree?.nodes[tree.rootNodeId]?.metadata?.topicId
+      : null;
+  const activeTopicId =
+    typeof rootTopicId === "string" ? rootTopicId : null;
   const persistedRoadmapTopicIds = useMemo(() => {
     if (!tree || tree.rootNodeId !== activeChatId) return [] as string[];
     const value = tree.nodes[tree.rootNodeId]?.metadata?.roadmapTopicIds;
@@ -493,6 +507,31 @@ export function ChatContainer({
   const selectedActiveRoadmapTopicIds = useMemo(
     () => selectedRoadmapTopicIds.filter((id) => activeRoadmapTopicIds.has(id)),
     [selectedRoadmapTopicIds, activeRoadmapTopicIds],
+  );
+  const requestPrerequisiteGuidance = useCallback(
+    (
+      prompt: string,
+      topicIds: string[],
+      topicId?: string | null,
+    ) => {
+      if (!roadmap.view) return;
+      const requestId = ++guidanceRequestRef.current;
+      void validatePrerequisites(roadmap.view.workspaceId, {
+        ...(topicId ? { topicId } : {}),
+        ...(topicIds.length > 0 ? { topicIds } : {}),
+        prompt: prompt.trim(),
+      })
+        .then((result) => {
+          if (requestId !== guidanceRequestRef.current) return;
+          if (result?.needsAttention) setPrerequisiteGuidance(result);
+          else setPrerequisiteGuidance(null);
+        })
+        .catch(() => {
+          if (requestId !== guidanceRequestRef.current) return;
+          setPrerequisiteGuidance(null);
+        });
+    },
+    [roadmap.view],
   );
   const handleRoadmapTopicSelection = useCallback(
     async (topicId: string, selected: boolean) => {
@@ -1024,6 +1063,7 @@ export function ChatContainer({
       setIsNewWorkspaceChatOpen(false);
       setSidePeekState({ stack: [], index: 0 });
       setSelectedRoadmapTopicIds(chat.roadmapTopicIds);
+      requestPrerequisiteGuidance(chat.prompt, chat.roadmapTopicIds);
       activeChatIdRef.current = chat.rootNodeId;
       setActiveChatId(chat.rootNodeId);
       setLoadingChatId(chat.rootNodeId);
@@ -1053,7 +1093,7 @@ export function ChatContainer({
       setLoadingChatId(null);
       setPendingPreparedChat(chat);
     },
-    [router, loadTree],
+    [router, loadTree, requestPrerequisiteGuidance],
   );
 
   const preparedStartInFlight = useRef<string | null>(null);
@@ -1368,6 +1408,12 @@ export function ChatContainer({
       const effectiveSocraticMode =
         sendOptions?.socraticMode ?? socraticMode;
 
+      requestPrerequisiteGuidance(
+        prompt,
+        activeTopicSessionId ? [] : selectedActiveRoadmapTopicIds,
+        activeTopicSessionId ? activeTopicId : null,
+      );
+
       const isFirstMessageInNewChat =
         !activeChatId || !tree || Object.keys(tree.nodes).length === 0;
 
@@ -1530,6 +1576,8 @@ export function ChatContainer({
       currentWorkspace,
       activeChatId,
       activeTopicSessionId,
+      activeTopicId,
+      requestPrerequisiteGuidance,
       roadmap.view,
       selectedActiveRoadmapTopicIds,
       tree,
@@ -1562,6 +1610,7 @@ export function ChatContainer({
           .filter((id): id is string => typeof id === "string" && activeRoadmapTopicIds.has(id))
           .slice(0, 3)
       : [];
+    requestPrerequisiteGuidance(root.content, roadmapTopicIds);
     let assistantNodeId: string | null = null;
     let assistantGeneration: number | null = null;
     try {
@@ -1644,6 +1693,7 @@ export function ChatContainer({
     activeChatId,
     activeTopicSessionId,
     activeRoadmapTopicIds,
+    requestPrerequisiteGuidance,
     sendMessage,
     llmConfig,
     getEffectiveApiKey,
@@ -2875,6 +2925,7 @@ export function ChatContainer({
               onProgress={roadmap.updateProgress}
               onSaved={roadmap.view.canWrite ? roadmap.updateView : undefined}
               onReload={roadmap.refresh}
+              onOpenTopic={setSelectedTopicId}
             />
           </>
         ) : viewMode === "stats" ? (
@@ -3162,6 +3213,23 @@ export function ChatContainer({
                 </Button>
               )}
 
+              {prerequisiteGuidance?.needsAttention && roadmap.view && (
+                <div className="mx-auto w-full max-w-[var(--chat-content-max)] px-4 pb-2">
+                  <PrerequisiteGuidance
+                    message={prerequisiteGuidance.message}
+                    prerequisites={prerequisiteGuidance.missingPrerequisites}
+                    onOpen={(topicId) => {
+                      setPrerequisiteGuidance(null);
+                      if (roadmap.view?.canWrite) {
+                        void startTopic(topicId);
+                      } else if (roadmap.view) {
+                        setPrerequisiteTopicId(topicId);
+                      }
+                    }}
+                  />
+                </div>
+              )}
+
               {socraticModeError && (
                 <p
                   role="alert"
@@ -3235,6 +3303,17 @@ export function ChatContainer({
           onPromoteToRoadmap={handleRequestPromotion}
           isPromotableNode={isPromotableBranchNode}
         />
+
+        {!roadmapMode && roadmap.view && (
+          <TopicBriefDrawer
+            view={roadmap.view}
+            topicId={prerequisiteTopicId}
+            onClose={() => setPrerequisiteTopicId(null)}
+            onProgress={roadmap.updateProgress}
+            onReload={roadmap.refresh}
+            onOpenTopic={setPrerequisiteTopicId}
+          />
+        )}
       </WorkspaceShell>
 
       {currentWorkspace && roadmap.view?.canWrite && (
