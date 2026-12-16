@@ -9,9 +9,11 @@ import * as workspaceApi from "@/lib/workspaceApi";
 
 // Mock router
 const mockPush = vi.fn();
+const mockReplace = vi.fn();
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
     push: mockPush,
+    replace: mockReplace,
   }),
 }));
 

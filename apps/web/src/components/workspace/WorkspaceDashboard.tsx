@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import {
   Clock,
@@ -13,6 +13,7 @@ import {
   Plus,
   FolderOpen,
   Trash2,
+  GraduationCap,
 } from "lucide-react";
 import {
   fetchWorkspaces,
@@ -22,7 +23,12 @@ import {
   WorkspaceItem,
 } from "@/lib/workspaceApi";
 import { ApiError } from "@/lib/apiClient";
-import { buildWorkspaceUrl } from "@/lib/urls";
+import {
+  buildCareerTemplatesUrl,
+  buildOnboardingUrl,
+  buildWorkspaceUrl,
+} from "@/lib/urls";
+import { getOnboardingState } from "@/lib/onboardingApi";
 import { LogoBadge } from "@/components/ui/Logo";
 import { Button } from "@/components/ui/button";
 import { SegmentedTabs } from "@/components/ui/segmented-tabs";
@@ -65,6 +71,29 @@ export function WorkspaceDashboard() {
   const [deletingWorkspace, setDeletingWorkspace] = useState<WorkspaceItem | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+
+  const routerRef = useRef(router);
+  routerRef.current = router;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let disposed = false;
+    // Redirect only on an explicit server `needsOnboarding` answer; any status
+    // failure fails open so existing learners are never trapped in onboarding.
+    void getOnboardingState(controller.signal)
+      .then((state) => {
+        if (!disposed && state.needsOnboarding) {
+          routerRef.current.replace(buildOnboardingUrl());
+        }
+      })
+      .catch(() => {
+        /* Fail open to the dashboard when onboarding status is unavailable. */
+      });
+    return () => {
+      disposed = true;
+      controller.abort();
+    };
+  }, []);
 
   const loadWorkspaces = useCallback(async () => {
     setLoading(true);
@@ -173,6 +202,12 @@ export function WorkspaceDashboard() {
               <NavigationItem icon={<Compass />} onClick={() => setIsRoadmapOpen(true)}>
                 Plan a learning roadmap
               </NavigationItem>
+              <NavigationItem
+                icon={<GraduationCap />}
+                onClick={() => router.push(buildCareerTemplatesUrl())}
+              >
+                Career templates
+              </NavigationItem>
             </div>
             <nav aria-label="Workspaces" className="min-h-0 flex-1 overflow-y-auto px-2 pt-6">
               <p className="px-2.5 pb-2 text-label text-foreground-subtle">Workspaces</p>
@@ -193,6 +228,14 @@ export function WorkspaceDashboard() {
           <header className="flex h-13 shrink-0 items-center justify-between gap-3 bg-background px-4 sm:px-6">
             <h1 className="truncate text-lg font-medium text-foreground">Workspaces</h1>
             <div className="flex shrink-0 items-center gap-2">
+              <Button
+                onClick={() => router.push(buildCareerTemplatesUrl())}
+                variant="outline"
+                aria-label="Browse career templates"
+              >
+                <GraduationCap className="size-4 sm:hidden" />
+                <span className="hidden sm:inline">Templates</span>
+              </Button>
               <Button onClick={() => setIsRoadmapOpen(true)} variant="outline" aria-label="Generate roadmap">
                 <Compass className="size-4 sm:hidden" />
                 <span className="hidden sm:inline">Generate roadmap</span>

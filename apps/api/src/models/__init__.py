@@ -15,6 +15,7 @@ from models.learning_stats import (
     LearningStreak,
     StreakFreeze,
 )
+from models.onboarding import UserOnboardingProfile
 from models.public_snapshot import (
     PublicSnapshot,
     PublicSnapshotOrigin,
@@ -116,6 +117,7 @@ __all__ = [
     "ConceptModel",
     "node_concepts",
     "FlashcardModel",
+    "UserOnboardingProfile",
     "StudyPlan",
     "StudyPlanItem",
     "DailyRevisionDigest",
