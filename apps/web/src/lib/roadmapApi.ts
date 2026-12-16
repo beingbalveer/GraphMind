@@ -199,6 +199,31 @@ export const submitPracticeAttempt = (
   );
 
 import type {
+  PrerequisiteValidationRequest,
+  PrerequisiteValidationResult,
+  SelfAssessmentStatus,
+  TopicSelfAssessmentData,
+} from "./roadmapTypes";
+export const validatePrerequisites = (
+  workspaceId: string,
+  request: PrerequisiteValidationRequest,
+  signal?: AbortSignal,
+) =>
+  apiFetch<PrerequisiteValidationResult>(
+    `${curriculumPath(workspaceId)}/prerequisites/validate`,
+    { method: "POST", body: JSON.stringify(request), signal },
+  );
+export const setTopicSelfAssessment = (
+  workspaceId: string,
+  topicId: string,
+  status: SelfAssessmentStatus,
+) =>
+  apiFetch<TopicSelfAssessmentData>(
+    `${curriculumPath(workspaceId)}/topics/${encodeURIComponent(topicId)}/self-assessment`,
+    { method: "POST", body: JSON.stringify({ status }) },
+  );
+
+import type {
   EditRequest,
   RevisionSummary,
   ArchivedTopic,

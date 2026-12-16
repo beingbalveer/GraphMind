@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
 import { apiFetch } from "@/lib/apiClient";
+import { clearOfflineCache } from "@/lib/offline/graphCache";
 
 export interface User {
   id: string;
@@ -124,6 +125,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch (err) {
       console.warn("Logout error:", err);
     } finally {
+      try {
+        await clearOfflineCache();
+      } catch {
+        // Offline cache cleanup must not block logout.
+      }
       setUser(null);
       if (typeof window !== "undefined") {
         try {

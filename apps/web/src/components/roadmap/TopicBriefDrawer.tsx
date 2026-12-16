@@ -1,13 +1,20 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { Lock } from "lucide-react";
 import { Drawer } from "@/components/ui/drawer";
 import { Button } from "@/components/ui/button";
-import { readTopicBrief, openTopicSession, listTopicSessions } from "@/lib/roadmapApi";
+import {
+  readTopicBrief,
+  openTopicSession,
+  listTopicSessions,
+  setTopicSelfAssessment,
+} from "@/lib/roadmapApi";
 import { buildChatUrl } from "@/lib/urls";
 import { buildNodeUrl } from "@/lib/urls";
 import type {
   CurriculumView,
+  SelfAssessmentStatus,
   TopicBrief,
   TopicProgressData,
   TopicSessionSummary,
@@ -16,6 +23,10 @@ import { TopicEditor } from "./TopicEditor";
 import { CurriculumGroup } from "./CurriculumGroup";
 import { SourcesList } from "./SourcesList";
 import { TopicProgressControl } from "./TopicProgressControl";
+import {
+  PrerequisiteGuidance,
+  formatPrerequisiteMessage,
+} from "./PrerequisiteGuidance";
 export function TopicBriefDrawer({
   view,
   topicId,
@@ -25,6 +36,7 @@ export function TopicBriefDrawer({
   onReload,
   locked = false,
   unlockDate,
+  onOpenTopic,
 }: {
   view: CurriculumView;
   topicId: string | null;
@@ -34,22 +46,33 @@ export function TopicBriefDrawer({
   onReload?: () => Promise<void>;
   locked?: boolean;
   unlockDate?: string | null;
+  onOpenTopic?: (topicId: string) => void;
 }) {
   const [editing, setEditing] = useState(false);
   const canWrite = view.canWrite !== false;
   const canEdit = canWrite && Boolean(onSaved);
   const router = useRouter();
   const pathname = usePathname();
+  const [localTopicId, setLocalTopicId] = useState<string | null>(null);
+  useEffect(() => {
+    setLocalTopicId(null);
+  }, [topicId]);
+  const activeTopicId = localTopicId ?? topicId;
   const requestScope = useRef(0);
   useEffect(() => {
     requestScope.current += 1;
     return () => {
       requestScope.current += 1;
     };
-  }, [pathname, view.workspaceId, view.revisionId, topicId]);
+  }, [pathname, view.workspaceId, view.revisionId, activeTopicId]);
   function close() {
     requestScope.current += 1;
+    setLocalTopicId(null);
     onClose();
+  }
+  function openTopic(nextTopicId: string) {
+    setLocalTopicId(nextTopicId);
+    onOpenTopic?.(nextTopicId);
   }
   const [brief, setBrief] = useState<TopicBrief | null>(null);
   const [sessions, setSessions] = useState<TopicSessionSummary[]>([]);
@@ -58,6 +81,9 @@ export function TopicBriefDrawer({
   const [pending, setPending] = useState(false);
   const [reload, setReload] = useState(0);
   const [historyReload, setHistoryReload] = useState(0);
+  const [assessmentPending, setAssessmentPending] =
+    useState<SelfAssessmentStatus | null>(null);
+  const [assessmentError, setAssessmentError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(new Set<string>());
   const keys = useRef(new Map<string, string>());
   const busy = useRef(false);
@@ -66,10 +92,12 @@ export function TopicBriefDrawer({
     setSessions([]);
     setError(null);
     setHistoryError(null);
+    setAssessmentError(null);
+    setAssessmentPending(null);
     setExpanded(new Set());
-    if (!topicId) return;
+    if (!activeTopicId) return;
     const controller = new AbortController();
-    void readTopicBrief(view.workspaceId, topicId, controller.signal)
+    void readTopicBrief(view.workspaceId, activeTopicId, controller.signal)
       .then((data) => {
         if (!controller.signal.aborted) setBrief(data);
       })
@@ -82,13 +110,13 @@ export function TopicBriefDrawer({
           );
       });
     return () => controller.abort();
-  }, [view.workspaceId, view.revisionId, topicId, reload]);
+  }, [view.workspaceId, view.revisionId, activeTopicId, reload]);
   useEffect(() => {
     setSessions([]);
     setHistoryError(null);
-    if (!topicId) return;
+    if (!activeTopicId) return;
     const controller = new AbortController();
-    void listTopicSessions(view.workspaceId, topicId, 20, controller.signal)
+    void listTopicSessions(view.workspaceId, activeTopicId, 20, controller.signal)
       .then((history) => {
         if (!controller.signal.aborted) setSessions(history.sessions);
       })
@@ -101,7 +129,7 @@ export function TopicBriefDrawer({
           );
       });
     return () => controller.abort();
-  }, [view.workspaceId, topicId, historyReload]);
+  }, [view.workspaceId, activeTopicId, historyReload]);
   const toggle = (id: string) =>
     setExpanded((old) => {
       const next = new Set(old);
@@ -154,6 +182,39 @@ export function TopicBriefDrawer({
   function change(progress: TopicProgressData) {
     setBrief((old) => (old ? { ...old, progress } : old));
     onProgress(progress);
+    void onReload?.();
+  }
+  async function assess(status: SelfAssessmentStatus) {
+    if (
+      !brief ||
+      !canWrite ||
+      brief.item.participation === "archived" ||
+      assessmentPending
+    )
+      return;
+    const scope = requestScope.current;
+    setAssessmentPending(status);
+    setAssessmentError(null);
+    try {
+      const saved = await setTopicSelfAssessment(
+        view.workspaceId,
+        brief.item.id,
+        status,
+      );
+      if (scope !== requestScope.current) return;
+      setBrief((old) => (old ? { ...old, selfAssessment: saved } : old));
+      setReload((old) => old + 1);
+      void onReload?.();
+    } catch (error) {
+      if (scope !== requestScope.current) return;
+      setAssessmentError(
+        error instanceof Error
+          ? error.message
+          : "Could not save self-assessment. Try again.",
+      );
+    } finally {
+      if (scope === requestScope.current) setAssessmentPending(null);
+    }
   }
   function sessionStateLabel(state: TopicSessionSummary["lessonStartState"]) {
     switch (state) {
@@ -163,13 +224,22 @@ export function TopicBriefDrawer({
       case "interrupted": return "Interrupted";
     }
   }
-  const origin = topicId
-    ? view.origins?.find((candidate) => candidate.topicId === topicId)
+  const origin = activeTopicId
+    ? view.origins?.find((candidate) => candidate.topicId === activeTopicId)
     : undefined;
+  const missingPrerequisites =
+    brief?.missingPrerequisites ?? brief?.gate?.missingPrerequisites ?? [];
+  const prerequisiteMessage =
+    brief && missingPrerequisites.length
+      ? formatPrerequisiteMessage(
+          brief.item.title,
+          missingPrerequisites.map((prerequisite) => prerequisite.title),
+        )
+      : "";
   return (
     <>
       <Drawer
-        isOpen={Boolean(topicId)}
+        isOpen={Boolean(activeTopicId)}
         onClose={close}
         title="Learning brief"
       >
@@ -223,7 +293,20 @@ export function TopicBriefDrawer({
                 <p className="reading-text text-reading-foreground">
                   {brief.item.brief}
                 </p>
+                {brief.gate?.locked && (
+                  <p className="flex items-center gap-1.5 text-xs text-foreground-muted">
+                    <Lock aria-hidden="true" className="size-3" />
+                    Locked until prerequisites are completed
+                  </p>
+                )}
               </div>
+              {missingPrerequisites.length > 0 && (
+                <PrerequisiteGuidance
+                  message={prerequisiteMessage}
+                  prerequisites={missingPrerequisites}
+                  onOpen={openTopic}
+                />
+              )}
               {origin && (
                 <section className="space-y-2 rounded-xl border border-border-subtle bg-background-secondary p-3">
                   <h3 className="text-sm font-medium">Added from exploration</h3>
@@ -247,6 +330,76 @@ export function TopicBriefDrawer({
                     >
                       Open source branch
                     </Button>
+                  )}
+                </section>
+              )}
+              {canWrite && (
+                <section
+                  aria-labelledby="topic-self-assessment-heading"
+                  className="space-y-2 rounded-xl border border-border-subtle bg-background-secondary p-3"
+                >
+                  <h3
+                    id="topic-self-assessment-heading"
+                    className="text-sm font-medium"
+                  >
+                    Self-assessment
+                  </h3>
+                  <p className="text-xs text-foreground-muted">
+                    Already know this topic? Mark it ready to unlock dependent
+                    topics. You can change this anytime.
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      variant={
+                        brief.selfAssessment?.status === "ready"
+                          ? "default"
+                          : "outline"
+                      }
+                      size="sm"
+                      aria-pressed={brief.selfAssessment?.status === "ready"}
+                      disabled={
+                        Boolean(assessmentPending) ||
+                        brief.item.participation === "archived"
+                      }
+                      onClick={() => void assess("ready")}
+                    >
+                      {assessmentPending === "ready"
+                        ? "Saving…"
+                        : "I already know this"}
+                    </Button>
+                    <Button
+                      variant={
+                        brief.selfAssessment?.status === "needs_practice"
+                          ? "secondary"
+                          : "outline"
+                      }
+                      size="sm"
+                      aria-pressed={
+                        brief.selfAssessment?.status === "needs_practice"
+                      }
+                      disabled={
+                        Boolean(assessmentPending) ||
+                        brief.item.participation === "archived"
+                      }
+                      onClick={() => void assess("needs_practice")}
+                    >
+                      {assessmentPending === "needs_practice"
+                        ? "Saving…"
+                        : "Not yet"}
+                    </Button>
+                  </div>
+                  {brief.selfAssessment && (
+                    <p className="text-xs text-foreground-muted">
+                      Saved:{" "}
+                      {brief.selfAssessment.status === "ready"
+                        ? "I already know this"
+                        : "Not yet"}
+                    </p>
+                  )}
+                  {assessmentError && (
+                    <p role="alert" className="text-xs text-destructive">
+                      {assessmentError}
+                    </p>
                   )}
                 </section>
               )}
