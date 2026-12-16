@@ -7,7 +7,8 @@ import { projectConversation, filterConversationByTime } from "@/lib/canvas/conv
 import { canvasTopologyKey, layoutSpine } from "@/lib/canvas/spineLayout";
 import { reconcilePositions } from "@/lib/canvas/layoutState";
 import { getWorkspaceMastery, getWorkspaceMasteryHeatmap, getWorkspaceTimeline } from "@/lib/workspaceApi";
-import type { CanvasItem } from "@/lib/canvas/types";
+import type { CanvasItem, CanvasLayout } from "@/lib/canvas/types";
+import { applyCollapse, focusBranchIds, minimapZone, minimapZoneColor } from "@/lib/canvas/graphViewState";
 import { cn } from "@/lib/utils";
 import { CanvasSurface } from "./CanvasSurface";
 import { ConversationCanvasCard, type ThreadMasteryInfo } from "./ThreadGraphNode";
@@ -102,13 +103,13 @@ export function GraphCanvas({ tree, workspaceId, chatId, isStreaming = false, lo
     setReopenWeeklyReport(false);
   }, [workspaceId]);
   useEffect(() => {
-    if (!showMastery) return;
+    if (!showMastery && !showMinimap) return;
     void loadMastery();
     void loadHeatmap();
     const updated = () => { void loadMastery(); void loadHeatmap(); };
     window.addEventListener("concept-mastery-updated", updated);
     return () => { request.current++; heatmapRequest.current++; window.removeEventListener("concept-mastery-updated", updated); };
-  }, [showMastery, loadMastery, loadHeatmap]);
+  }, [showMastery, showMinimap, loadMastery, loadHeatmap]);
   useEffect(() => { if (replay) void loadTimeline(); else setPlaying(false); }, [replay, loadTimeline]);
   useEffect(() => {
     if (!replay) return;
@@ -132,19 +133,92 @@ export function GraphCanvas({ tree, workspaceId, chatId, isStreaming = false, lo
     ? filterConversationByTime(tree, timeline.events[eventIndex].timestamp) : tree, [tree, replay, timeline, eventIndex]);
   const liveGraph = useMemo(() => tree ? projectConversation(tree) : { items: [], links: [] }, [tree]);
   const graph = useMemo(() => visibleTree ? projectConversation(visibleTree) : { items: [], links: [] }, [visibleTree]);
-  const topology = canvasTopologyKey(liveGraph);
   const replayTopology = canvasTopologyKey(graph);
-  const stored = useCanvasLayout(workspaceId, chatId ?? tree?.rootNodeId, "conversation");
-  const generated = useMemo(() => layoutSpine(liveGraph, {}), [topology]);
-  const liveLayout = stored.layout ?? generated;
+  const {
+    layout: storedLayout, setLayout: setStoredLayout, ready: storedReady,
+    loadError: storedLoadError, saveState: storedSaveState, conflict: storedConflict,
+    reload: storedReload, retrySave: storedRetrySave,
+  } = useCanvasLayout(workspaceId, chatId ?? tree?.rootNodeId, "conversation");
+  const generated = useMemo(() => layoutSpine(liveGraph, {}), [liveGraph]);
+  const liveLayout = storedLayout ?? generated;
   const graphReady = Boolean(liveGraph.items.length && tree?.rootNodeId === (chatId ?? tree?.rootNodeId));
   const [replayLayout, setReplayLayout] = useState(() => layoutSpine(graph, {}));
   useEffect(() => {
-    if (stored.ready && graphReady) stored.setLayout(current => current ? reconcilePositions(current, generated) : generated);
-  }, [stored.ready, graphReady, generated, stored.setLayout]);
-  useEffect(() => { if (replay) setReplayLayout(reconcilePositions(liveLayout, layoutSpine(graph, {}))); }, [replay, replayTopology]);
+    if (storedReady && graphReady) setStoredLayout(current => current ? reconcilePositions(current, generated) : generated);
+  }, [storedReady, graphReady, generated, setStoredLayout]);
+  useEffect(() => { if (replay) setReplayLayout(reconcilePositions(liveLayout, layoutSpine(graph, {}))); }, [replay, replayTopology, liveLayout, graph]);
   const layout = replay ? replayLayout : liveLayout;
-  const setLayout = replay ? setReplayLayout : stored.setLayout;
+  const collapsedIds = useMemo(() => liveLayout.collapsedNodeIds ?? [], [liveLayout.collapsedNodeIds]);
+  const collapsedSet = useMemo(() => new Set(collapsedIds), [collapsedIds]);
+  const collapsedView = useMemo(() => applyCollapse(graph, collapsedSet), [graph, collapsedSet]);
+  const activeItemId = useMemo(
+    () => liveGraph.items.find(item => item.itemIds.includes(tree?.activeNodeId ?? ""))?.id ?? null,
+    [liveGraph, tree?.activeNodeId],
+  );
+  const focusMode = Boolean(liveLayout.focusMode);
+  const focusNodeId = liveLayout.focusNodeId ?? activeItemId;
+  const focusItemIds = useMemo(
+    () => focusMode && focusNodeId ? focusBranchIds(collapsedView.graph, focusNodeId) : null,
+    [focusMode, focusNodeId, collapsedView.graph],
+  );
+  useEffect(() => {
+    if (replay || !storedReady || !graphReady || !focusMode || !activeItemId) return;
+    if (liveLayout.focusNodeId === activeItemId) return;
+    setStoredLayout(current => {
+      const base = current ?? liveLayout;
+      if (base.focusNodeId === activeItemId) return base;
+      return { ...base, focusNodeId: activeItemId };
+    });
+  }, [replay, storedReady, graphReady, focusMode, activeItemId, liveLayout, setStoredLayout]);
+  const toggleCollapse = useCallback((nodeId: string) => {
+    if (replay) return;
+    setStoredLayout(current => {
+      const base = current ?? generated;
+      const next = new Set(base.collapsedNodeIds ?? []);
+      if (next.has(nodeId)) next.delete(nodeId);
+      else next.add(nodeId);
+      return { ...base, collapsedNodeIds: [...next].sort() };
+    });
+  }, [replay, setStoredLayout, generated]);
+  const toggleFocusMode = useCallback(() => {
+    if (replay) return;
+    setStoredLayout(current => {
+      const base = current ?? generated;
+      const next = !base.focusMode;
+      return {
+        ...base,
+        focusMode: next,
+        focusNodeId: next ? (activeItemId ?? base.focusNodeId ?? null) : null,
+      };
+    });
+  }, [replay, setStoredLayout, generated, activeItemId]);
+  const applyLayoutChange = useCallback((next: CanvasLayout) => {
+    if (replay) {
+      setReplayLayout(next);
+      return;
+    }
+    setStoredLayout(current => {
+      if (!current) return next;
+      const hiddenPositions = Object.fromEntries(
+        Object.entries(current.positions).filter(([id]) => !(id in next.positions)),
+      );
+      return {
+        ...next,
+        positions: { ...hiddenPositions, ...next.positions },
+        collapsedNodeIds: current.collapsedNodeIds ?? next.collapsedNodeIds ?? [],
+        focusMode: current.focusMode ?? next.focusMode ?? false,
+        focusNodeId: current.focusNodeId ?? next.focusNodeId ?? null,
+        viewport: next.viewport ?? current.viewport,
+      };
+    });
+  }, [replay, setStoredLayout]);
+  const minimapNodeColor = useCallback((itemId: string) => {
+    const item =
+      collapsedView.graph.items.find(candidate => candidate.id === itemId) ??
+      liveGraph.items.find(candidate => candidate.id === itemId);
+    if (!item) return minimapZoneColor("ghost");
+    return minimapZoneColor(minimapZone(item, mastery?.concepts));
+  }, [collapsedView.graph, liveGraph, mastery]);
   const lineage = useMemo(() => new Set(tree ? getAncestorPath(tree, tree.activeNodeId).map(node => node.id) : []), [tree]);
   const activeItems = useMemo(() => new Set(graph.items.filter(item => item.itemIds.some(id => lineage.has(id))).map(item => item.id)), [graph, lineage]);
   const activeAssistantNodeId = useMemo(() => {
@@ -187,12 +261,18 @@ export function GraphCanvas({ tree, workspaceId, chatId, isStreaming = false, lo
       !replay && workspaceId && teachBackNode
         ? () => setTeachBackTarget({ nodeId: teachBackNode.id, preview: teachBackNode.content })
         : undefined;
+    const collapsed = collapsedSet.has(item.id);
     return <ConversationCanvasCard item={item} selected={activeItems.has(item.id)}
       streaming={isStreaming && item.itemIds.includes(tree?.activeNodeId ?? "")} onSelect={onSelectNode}
       onDelete={replay ? undefined : onDeleteBranch} onTeachBack={onTeachBack}
       mastery={evidence} heat={heat}
-      onEnrich={!replay && workspaceId && chatId ? handleEnrichRequest : undefined} />;
-  }, [showMastery, mastery, heatmap, activeItems, isStreaming, tree, tree?.activeNodeId, onSelectNode, onDeleteBranch, replay, workspaceId, chatId, handleEnrichRequest]);
+      onEnrich={!replay && workspaceId && chatId ? handleEnrichRequest : undefined}
+      dimmed={Boolean(focusItemIds && !focusItemIds.has(item.id))}
+      collapsed={collapsed}
+      hiddenCount={collapsed ? collapsedView.hiddenCounts[item.id] ?? 0 : 0}
+      onToggleCollapse={replay ? undefined : toggleCollapse} />;
+  }, [showMastery, mastery, heatmap, activeItems, isStreaming, tree, onSelectNode, onDeleteBranch, replay, workspaceId, chatId,
+    handleEnrichRequest, focusItemIds, collapsedSet, collapsedView.hiddenCounts, toggleCollapse]);
   const enrichNodeId = enrichTarget?.nodeId ?? activeAssistantNodeId ?? tree?.activeNodeId ?? null;
   if (loading && !graphReady)
     return (
@@ -230,10 +310,11 @@ export function GraphCanvas({ tree, workspaceId, chatId, isStreaming = false, lo
     {replay ? "No conversation at this point in the timeline." : "Your conversation will appear here."}
   </div>;
   return <div className="relative h-full w-full">
-    <CanvasSurface graph={graph} renderItem={renderItem} layout={layout} onLayoutChange={setLayout}
+    <CanvasSurface graph={collapsedView.graph} renderItem={renderItem} layout={layout} onLayoutChange={applyLayoutChange}
       onSelect={onSelectNode} onPaneClick={onPaneClick} activeSelectionId={tree?.activeNodeId}
-      activeItemIds={activeItems} sidePanelWidth={isSidePeekOpen ? 540 : 0} readOnly={replay || !stored.ready}
-      ready={stored.ready && graphReady}
+      activeItemIds={activeItems} sidePanelWidth={isSidePeekOpen ? 540 : 0} readOnly={replay || !storedReady}
+      ready={storedReady && graphReady}
+      focusItemIds={focusItemIds} minimapNodeColor={minimapNodeColor}
       showMinimap={showMinimap} onToggleMinimap={() => setShowMinimap(value => !value)}
       onFitViewRef={onFitViewRef} onCenterActiveRef={onCenterActiveRef} onAutoLayoutRef={onAutoLayoutRef}
       advancedControls={workspaceId ? (
@@ -249,12 +330,18 @@ export function GraphCanvas({ tree, workspaceId, chatId, isStreaming = false, lo
           <span>Heatmap</span>
         </Button>
       ) : undefined}
-      advancedItems={workspaceId ? [
-        { label: showMastery ? "Hide mastery" : "Show mastery", onClick: () => setShowMastery(value => !value) },
-        { label: "Knowledge signals", onClick: () => setShowSignals(true) },
-        { label: "Weekly report", onClick: () => { if (!showWeeklyReport) setReopenWeeklyReport(true); setShowWeeklyReport(true); } },
-        { label: replay ? "Exit timeline" : "Open timeline", onClick: () => setReplay(value => !value) },
-      ] : []} />
+      advancedItems={[
+        ...(replay ? [] : [{
+          label: focusMode ? "Exit focus mode" : "Focus selected branch",
+          onClick: toggleFocusMode,
+        }]),
+        ...(workspaceId ? [
+          { label: showMastery ? "Hide mastery" : "Show mastery", onClick: () => setShowMastery(value => !value) },
+          { label: "Knowledge signals", onClick: () => setShowSignals(true) },
+          { label: "Weekly report", onClick: () => { if (!showWeeklyReport) setReopenWeeklyReport(true); setShowWeeklyReport(true); } },
+          { label: replay ? "Exit timeline" : "Open timeline", onClick: () => setReplay(value => !value) },
+        ] : []),
+      ]} />
     {!replay && workspaceId && chatId && (
       <div className="pointer-events-none absolute right-4 top-4 z-20 flex max-h-[calc(100%-2rem)] w-80 max-w-[calc(100%-2rem)] flex-col gap-3 overflow-y-auto">
         {tree?.activeNodeId && (
@@ -284,10 +371,10 @@ export function GraphCanvas({ tree, workspaceId, chatId, isStreaming = false, lo
         )}
       </div>
     )}
-    {!replay && (stored.loadError || stored.saveState === "error") && <div role="alert" className="absolute bottom-4 right-4 z-20 flex items-center gap-2 rounded-xl border border-border bg-surface p-3 text-xs text-foreground-muted">
-      {stored.loadError ?? (stored.conflict ? "This canvas changed in another tab." : "Your canvas changes haven’t been saved.")}
-      <Button size="sm" variant="ghost" onClick={stored.loadError || stored.conflict ? () => { void stored.reload(); } : stored.retrySave}>
-        {stored.loadError ? "Retry load" : stored.conflict ? "Reload latest" : "Retry save"}
+    {!replay && (storedLoadError || storedSaveState === "error") && <div role="alert" className="absolute bottom-4 right-4 z-20 flex items-center gap-2 rounded-xl border border-border bg-surface p-3 text-xs text-foreground-muted">
+      {storedLoadError ?? (storedConflict ? "This canvas changed in another tab." : "Your canvas changes haven’t been saved.")}
+      <Button size="sm" variant="ghost" onClick={storedLoadError || storedConflict ? () => { void storedReload(); } : storedRetrySave}>
+        {storedLoadError ? "Retry load" : storedConflict ? "Reload latest" : "Retry save"}
       </Button>
     </div>}
     {error && <div role="alert" className="absolute bottom-4 left-4 flex items-center gap-2 rounded-xl border border-border bg-surface p-3 text-xs text-foreground-muted">
