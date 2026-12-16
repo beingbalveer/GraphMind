@@ -23,7 +23,9 @@ import {
   getLearningActionDisplayPrompt,
   type LearningActionId,
 } from "./LearningActions";
-import { ChatInput } from "./ChatInput";
+import { ChatInput, type ChatInputHandle } from "./ChatInput";
+import { RevisionQueueDrawer } from "./RevisionQueueDrawer";
+import { FlashcardModal } from "@/components/flashcards/FlashcardModal";
 import { BranchBreadcrumbs, BreadcrumbStep } from "./BranchBreadcrumbs";
 
 import { ChatSidebar } from "./ChatSidebar";
@@ -59,6 +61,8 @@ import { useModelConfig } from "@/hooks/useModelConfig";
 import { usePreferences } from "@/context/PreferencesContext";
 import { useScrollAnchor } from "@/hooks/useScrollAnchor";
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
+import { nearestAssistantNode, selectedContextNodeId } from "@/lib/chatTargets";
+import { buildPromptSuggestions, type PromptSuggestion } from "@/lib/promptSuggestions";
 import { safeGetItem, safeSetItem } from "@/lib/storage";
 
 import {
@@ -148,6 +152,12 @@ export function ChatContainer({
   } = useChatStream();
 
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
+  const [isRevisionQueueOpen, setIsRevisionQueueOpen] = useState(false);
+  const [flashcardTargetNodeId, setFlashcardTargetNodeId] = useState<string | null>(null);
+  const [pendingComposerFocus, setPendingComposerFocus] = useState(false);
+  const composerRef = useRef<ChatInputHandle | null>(null);
+  const paletteSearchRef = useRef<HTMLInputElement | null>(null);
+  const pendingPaletteSearchFocus = useRef(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isRightSidebarOpen, setIsRightSidebarOpen] = useState<boolean>(() => {
     const saved = safeGetItem("graphmind_right_sidebar_open_v1");
@@ -1991,6 +2001,39 @@ export function ChatContainer({
     [handleSendBranchStream],
   );
 
+  const promptSuggestions = useMemo(
+    () =>
+      buildPromptSuggestions({
+        tree,
+        isStreaming,
+        workspaceId: currentWorkspace?.id ?? null,
+      }),
+    [tree, isStreaming, currentWorkspace?.id],
+  );
+
+  const handleSuggestionSelect = useCallback(
+    (suggestion: PromptSuggestion) => {
+      if (!currentWorkspace || isStreaming) return;
+      if (suggestion.kind === "flashcards") {
+        if (suggestion.nodeId) setFlashcardTargetNodeId(suggestion.nodeId);
+        return;
+      }
+      if (!suggestion.parentNodeId) return;
+      if (suggestion.kind === "quiz") {
+        void handleLearningAction(suggestion.parentNodeId, "quiz");
+        return;
+      }
+      if (!suggestion.prompt) return;
+      void handleSendBranchStream(
+        suggestion.prompt,
+        suggestion.parentNodeId,
+        suggestion.highlightedText ?? suggestion.label,
+        { mode: "open", displayPrompt: suggestion.label },
+      );
+    },
+    [currentWorkspace, isStreaming, handleLearningAction, handleSendBranchStream],
+  );
+
   const handleChallengeCreated = useCallback(
     async (_challenge: CodeChallenge) => {
       if (!currentWorkspace || !activeChatId) return;
@@ -2325,7 +2368,11 @@ export function ChatContainer({
   }, [tree, switchBranch, handleJumpToMessage, viewMode]);
 
   const handleEscape = useCallback(() => {
-    if (isSidePeekOpen) {
+    if (isRevisionQueueOpen) {
+      setIsRevisionQueueOpen(false);
+    } else if (flashcardTargetNodeId) {
+      setFlashcardTargetNodeId(null);
+    } else if (isSidePeekOpen) {
       handleCloseSidePeek();
     } else if (isPaletteOpen) {
       setIsPaletteOpen(false);
@@ -2333,12 +2380,134 @@ export function ChatContainer({
       clearBranchContext();
     }
   }, [
+    isRevisionQueueOpen,
+    flashcardTargetNodeId,
     isSidePeekOpen,
     handleCloseSidePeek,
     isPaletteOpen,
     activeBranch,
     clearBranchContext,
   ]);
+
+  useEffect(() => {
+    if (!pendingComposerFocus || viewMode !== "chat") return;
+    composerRef.current?.focus();
+    setPendingComposerFocus(false);
+  }, [pendingComposerFocus, viewMode]);
+
+  useEffect(() => {
+    if (!isPaletteOpen || !pendingPaletteSearchFocus.current) return;
+    pendingPaletteSearchFocus.current = false;
+    paletteSearchRef.current?.focus();
+  }, [isPaletteOpen]);
+
+  const handleOpenPromptShortcut = useCallback(() => {
+    if (roadmapMode || isStreaming) return false;
+    if (viewMode !== "chat" && viewMode !== "canvas") return false;
+    if (viewMode === "canvas") {
+      const nodeId = tree?.activeNodeId ?? tree?.rootNodeId;
+      if (nodeId) handleSwitchToChat(nodeId);
+      setPendingComposerFocus(true);
+      return true;
+    }
+    if (!composerRef.current) return false;
+    composerRef.current.focus();
+    return true;
+  }, [
+    roadmapMode,
+    isStreaming,
+    viewMode,
+    tree?.activeNodeId,
+    tree?.rootNodeId,
+    handleSwitchToChat,
+  ]);
+
+  const handleCycleCanvasNode = useCallback(
+    (direction: 1 | -1) => {
+      if (viewMode !== "canvas" || roadmapMode) return false;
+      const cards = Array.from(
+        document.querySelectorAll<HTMLElement>("[data-canvas-node-card]"),
+      );
+      if (cards.length === 0) return false;
+      const activeElement =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      const currentIndex = activeElement ? cards.indexOf(activeElement) : -1;
+      if (
+        activeElement &&
+        activeElement !== document.body &&
+        currentIndex === -1 &&
+        !activeElement.closest("[data-canvas-node-wrapper]")
+      ) {
+        return false;
+      }
+      const nextIndex =
+        currentIndex === -1
+          ? direction === 1
+            ? 0
+            : cards.length - 1
+          : (currentIndex + direction + cards.length) % cards.length;
+      cards[nextIndex]?.focus();
+      return true;
+    },
+    [viewMode, roadmapMode],
+  );
+
+  const handleQuickQuizShortcut = useCallback(() => {
+    if (roadmapMode || isStreaming) return false;
+    if (viewMode !== "chat" && viewMode !== "canvas") return false;
+    const parentId = selectedContextNodeId(tree);
+    if (!parentId) return false;
+    void handleLearningAction(parentId, "quiz");
+    return true;
+  }, [roadmapMode, isStreaming, viewMode, tree, handleLearningAction]);
+
+  const handleGenerateFlashcardsShortcut = useCallback(() => {
+    if (roadmapMode || isStreaming) return false;
+    if (viewMode !== "chat" && viewMode !== "canvas") return false;
+    if (!currentWorkspace) return false;
+    const target = nearestAssistantNode(tree);
+    if (!target) return false;
+    setFlashcardTargetNodeId(target.id);
+    return true;
+  }, [roadmapMode, isStreaming, viewMode, currentWorkspace, tree]);
+
+  const handleOpenRevisionQueue = useCallback(() => {
+    if (!currentWorkspace) return false;
+    setIsRevisionQueueOpen(true);
+    return true;
+  }, [currentWorkspace]);
+
+  const handleFocusSearchShortcut = useCallback(() => {
+    if (roadmapMode) return false;
+    if (isPaletteOpen) {
+      paletteSearchRef.current?.focus();
+      return Boolean(paletteSearchRef.current);
+    }
+    pendingPaletteSearchFocus.current = true;
+    setIsPaletteOpen(true);
+    return true;
+  }, [roadmapMode, isPaletteOpen]);
+
+  const handleOpenRevisionSource = useCallback(
+    async (nodeId: string) => {
+      if (!currentWorkspace) return;
+      if (tree?.nodes?.[nodeId]) {
+        handleSwitchToChat(nodeId);
+        return;
+      }
+      for (const chat of chats) {
+        const snapshot = await fetchGraphSnapshot(currentWorkspace.id, chat.id);
+        if (snapshot?.nodes?.some((node) => node.id === nodeId)) {
+          lastProcessedNodeRef.current = null;
+          router.push(buildNodeUrl(currentWorkspace.id, chat.id, nodeId), {
+            scroll: false,
+          });
+          return;
+        }
+      }
+    },
+    [currentWorkspace, tree, chats, handleSwitchToChat, router],
+  );
 
   useKeyboardShortcuts({
     onPrevBranch: handlePrevBranch,
@@ -2354,6 +2523,13 @@ export function ChatContainer({
     onToggleSidebar: () => setIsSidebarOpen((prev) => !prev),
     onNewChat: roadmap.view && !roadmap.view.canWrite ? undefined : handleRequestNewChat,
     onOpenSettings: handleOpenSettings,
+    onOpenPrompt: handleOpenPromptShortcut,
+    onNextNode: () => handleCycleCanvasNode(1),
+    onPrevNode: () => handleCycleCanvasNode(-1),
+    onQuickQuiz: handleQuickQuizShortcut,
+    onGenerateFlashcards: handleGenerateFlashcardsShortcut,
+    onRevisionQueue: handleOpenRevisionQueue,
+    onFocusSearch: handleFocusSearchShortcut,
   });
 
   const starterPrompts = [
@@ -2899,12 +3075,15 @@ export function ChatContainer({
               )}
 
               <ChatInput
+                ref={composerRef}
                 workspaceId={currentWorkspace?.id}
                 onSendMessage={handleSendMessage}
                 onStopStreaming={stopStreaming}
                 isStreaming={isStreaming}
                 activeBranch={activeBranch}
                 onClearBranch={clearBranchContext}
+                suggestions={promptSuggestions}
+                onSelectSuggestion={handleSuggestionSelect}
                 socraticMode={socraticMode}
                 onSocraticModeChange={handleSocraticModeChange}
               />
@@ -3099,6 +3278,7 @@ export function ChatContainer({
       {!roadmapMode && (
         <CommandPalette
           isOpen={isPaletteOpen}
+          searchInputRef={paletteSearchRef}
           onClose={() => setIsPaletteOpen(false)}
           tree={tree}
           viewMode={viewMode}
@@ -3125,6 +3305,31 @@ export function ChatContainer({
           }}
         />
       )}
+
+      {currentWorkspace && flashcardTargetNodeId && tree?.nodes?.[flashcardTargetNodeId] && (
+        <FlashcardModal
+          isOpen
+          onClose={() => setFlashcardTargetNodeId(null)}
+          workspaceId={currentWorkspace.id}
+          nodeId={flashcardTargetNodeId}
+          sourcePreview={tree.nodes[flashcardTargetNodeId]?.content ?? ""}
+          generationConfig={flashcardGenerationConfig}
+          onGoToSource={() => {
+            const target = flashcardTargetNodeId;
+            setFlashcardTargetNodeId(null);
+            if (target) handleSwitchToChat(target);
+          }}
+        />
+      )}
+
+      <RevisionQueueDrawer
+        isOpen={isRevisionQueueOpen}
+        onClose={() => setIsRevisionQueueOpen(false)}
+        workspaceId={currentWorkspace?.id}
+        onOpenSource={(nodeId) => {
+          void handleOpenRevisionSource(nodeId);
+        }}
+      />
 
       {/* Non-intrusive Floating Toast Notification */}
       {unsavedAssistant && (

@@ -76,6 +76,9 @@ def test_alembic_has_single_linear_head() -> None:
     revision = script.get_revision("20261215_0010")
     assert revision is not None
     assert revision.down_revision == "20261016_0009"
+    head_revision = script.get_revision("20261215_0011")
+    assert head_revision is not None
+    assert head_revision.down_revision == "20261215_0010"
 
 
 @pytest.mark.asyncio

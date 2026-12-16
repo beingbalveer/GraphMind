@@ -41,6 +41,7 @@ interface CanvasCardProps {
   compact?: boolean;
   expanded?: boolean;
   completed?: boolean;
+  dimmed?: boolean;
   heat?: CardHeatInfo;
 }
 
@@ -53,6 +54,7 @@ export function CanvasCard({
   compact = false,
   expanded,
   completed,
+  dimmed = false,
   heat,
 }: CanvasCardProps) {
   const depthLabel = heat ? DEPTH_LABELS[heat.depth] : undefined;
@@ -82,6 +84,8 @@ export function CanvasCard({
             : undefined
       }
       aria-expanded={expanded}
+      data-canvas-node-card={item.id}
+      data-dimmed={dimmed ? "true" : undefined}
       data-heat-temperature={heat?.temperature}
       data-exploration-depth={heat?.depth}
       onClick={(event) => {
@@ -107,6 +111,7 @@ export function CanvasCard({
             : isChallenge
               ? "border-challenge-border"
               : "border-border",
+        dimmed && "opacity-40",
       )}
     >
       <span className="flex w-full items-center justify-center gap-1">
