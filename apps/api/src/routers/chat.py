@@ -234,6 +234,11 @@ async def _verified_topic_context(
                         selected_topic_ids=body.roadmap_topic_ids,
                     )
                     return [], user.id, verified.lineage, verified.roadmap_context
+                if body.workspace_id:
+                    if user is None:
+                        raise HTTPException(401, "Authentication required")
+                    await require_workspace_contribute_base(body.workspace_id, user, session)
+                    return [], user.id, None, ""
                 return [], user.id if user else None, None, ""
             if user is None:
                 raise HTTPException(401, "Authentication required")
@@ -241,6 +246,9 @@ async def _verified_topic_context(
             row, roadmap = await service.read_session(body.topic_session_id, user.id)
             if body.workspace_id != roadmap.workspace_id or body.parent_node_id != row.chat_id:
                 raise HTTPException(404, "Topic session does not belong to this conversation")
+            await require_workspace_contribute_base(
+                roadmap.workspace_id, user, session, branch_node_id=row.chat_id
+            )
             body.topic_session_id = row.id
             return await service.build_context(row.id, user.id), user.id, None, ""
 
@@ -934,13 +942,14 @@ async def stream_chat(
         factory = get_session_factory()
         async with factory() as session:
             user = await get_optional_user(request, session)
-            if user:
-                await require_workspace_contribute_base(
-                    body.workspace_id,
-                    user,
-                    session,
-                    branch_node_id=_request_target_node_id(body),
-                )
+            if user is None:
+                raise HTTPException(401, "Authentication required")
+            await require_workspace_contribute_base(
+                body.workspace_id,
+                user,
+                session,
+                branch_node_id=_request_target_node_id(body),
+            )
 
     logger.info(
         "Received chat stream request",

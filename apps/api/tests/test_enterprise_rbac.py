@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from unittest.mock import patch
 
 import pytest
-from ai_core import ChatRole, GenerationResult
+from ai_core import ChatRole, GenerationResult, StreamChunk
 from database import get_session_factory
 from httpx import ASGITransport, AsyncClient
 from main import app
@@ -84,6 +84,112 @@ async def _add_member_via_api(admin_client: AsyncClient, ws_id: str, email: str,
     )
     assert resp.status_code == 201, resp.text
     return resp.json()
+
+
+_ROADMAP_EVIDENCE = (
+    "Practise contour lines by observing the boundary of an object, then compare "
+    "proportions and draw simple forms from direct observation."
+)
+
+
+async def _create_roadmap_workspace(owner_id: str, name: str) -> tuple[str, str]:
+    """Create a workspace with a persisted roadmap and return (workspace_id, topic_id)."""
+    from pathlib import Path
+
+    from schemas.curriculum import CurriculumCandidate, RoadmapRequest, SourceData
+    from schemas.workspace import NodeCreate, WorkspaceCreate
+    from services.roadmap.curriculum_repository import CurriculumRepository
+    from services.roadmap.validation import validate_curriculum
+    from services.roadmap.workload import normalize_profile
+    from services.workspace_service import WorkspaceService
+
+    fixture = Path(__file__).parent / "roadmap" / "fixtures" / "intro-curriculum.json"
+    candidate = CurriculumCandidate.model_validate_json(fixture.read_text())
+    for resource in candidate.resources:
+        resource.evidence_excerpt = _ROADMAP_EVIDENCE
+        resource.objective_index = 0
+    suffix = uuid.uuid4().hex[:6]
+    source_id_map = {f"s{i}": f"s{i}-{suffix}" for i in (1, 2)}
+    for item in candidate.items:
+        item.id = f"{item.id}-{suffix}"
+    for relation in candidate.relations:
+        relation.source_id = f"{relation.source_id}-{suffix}"
+        relation.target_id = f"{relation.target_id}-{suffix}"
+    for choice in candidate.choices:
+        choice.choice_id = f"{choice.choice_id}-{suffix}"
+        choice.selected_id = f"{choice.selected_id}-{suffix}"
+    for weekly_session in candidate.sessions:
+        weekly_session.topic_id = f"{weekly_session.topic_id}-{suffix}"
+    for resource in candidate.resources:
+        resource.topic_id = f"{resource.topic_id}-{suffix}"
+        resource.source_id = source_id_map.get(resource.source_id, resource.source_id)
+    profile = normalize_profile(
+        RoadmapRequest(
+            prompt="Learn beginner drawing through short practical exercises",
+            hours_per_week=6,
+            duration={"value": 2, "unit": "weeks"},
+        )
+    )
+    now = datetime.now(timezone.utc)
+    sources = [
+        SourceData(
+            id=source_id_map[f"s{i}"],
+            title=f"Drawing source {i}",
+            url=f"https://example.com/drawing-{i}",
+            reference_id=None,
+            locator="section:practice",
+            verified_at=now,
+            status="inspected",
+            access="free",
+            kind="article",
+            evidence=_ROADMAP_EVIDENCE,
+            provenance={"testFixture": True},
+        )
+        for i in (1, 2)
+    ]
+    async with get_session_factory()() as session:
+        ws = await WorkspaceService.create_workspace(
+            session, WorkspaceCreate(name=name), owner_id=owner_id
+        )
+        anchor = await WorkspaceService.add_node_and_edge(
+            session,
+            ws.id,
+            NodeCreate(
+                id=f"node_{uuid.uuid4().hex[:12]}",
+                role="user",
+                content="Roadmap anchor",
+            ),
+            compute_embedding=False,
+        )
+        await CurriculumRepository(session, reader_id=owner_id).create(
+            owner_id,
+            ws.id,
+            anchor.id,
+            profile,
+            candidate,
+            sources,
+            validate_curriculum(candidate, profile, sources),
+        )
+        await session.commit()
+    return ws.id, f"t1-{suffix}"
+
+
+async def _open_topic_session(client: AsyncClient, workspace_id: str, topic_id: str) -> dict:
+    response = await client.post(
+        f"/api/v1/workspaces/{workspace_id}/roadmap/topics/{topic_id}/sessions",
+        headers={"Idempotency-Key": str(uuid.uuid4())},
+        json={"fresh": False},
+    )
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+class _FakeTutorProvider:
+    async def generate(self, messages, config, tools=None):  # type: ignore[no-untyped-def]
+        return GenerationResult(model_name="scripted", content="A manageable lesson")
+
+    async def stream(self, messages, config, tools=None):  # type: ignore[no-untyped-def]
+        yield StreamChunk(content="A manageable lesson")
 
 
 @pytest.mark.asyncio
@@ -915,3 +1021,165 @@ async def test_create_subnode_tool_enforces_actor_and_branch_permissions() -> No
     assert "denied no actor" not in contents
     assert "denied restricted branch" not in contents
     assert "denied viewer" not in contents
+
+
+@pytest.mark.asyncio
+async def test_self_assessment_allows_contributor_denies_viewer_and_hides_outsider() -> None:
+    owner = await _create_user("sa_owner")
+    contributor = await _create_user("sa_contributor")
+    viewer = await _create_user("sa_viewer")
+    outsider = await _create_user("sa_outsider")
+    ws_id, topic_id = await _create_roadmap_workspace(owner.id, "Self assessment RBAC")
+
+    async with _client(owner.id) as admin_client:
+        await _add_member_via_api(admin_client, ws_id, contributor.email, "contributor")
+        await _add_member_via_api(admin_client, ws_id, viewer.email, "viewer")
+
+    url = f"/api/v1/workspaces/{ws_id}/roadmap/topics/{topic_id}/self-assessment"
+    async with _client(contributor.id) as client:
+        response = await client.post(url, json={"status": "ready"})
+        assert response.status_code == 200, response.text
+        data = response.json()
+        assert data["topicId"] == topic_id
+        assert data["status"] == "ready"
+
+    async with _client(viewer.id) as client:
+        denied = await client.post(url, json={"status": "ready"})
+        assert denied.status_code == 403, denied.text
+
+    async with _client(outsider.id) as client:
+        hidden = await client.post(url, json={"status": "ready"})
+        assert hidden.status_code == 404, hidden.text
+
+
+@pytest.mark.asyncio
+async def test_topic_session_chat_requires_contribute_and_branch_scope(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from routers import chat as chat_router
+
+    monkeypatch.setattr(chat_router, "get_provider", lambda *a, **k: _FakeTutorProvider())
+
+    owner = await _create_user("topic_owner")
+    contributor = await _create_user("topic_contributor")
+    demoted = await _create_user("topic_demoted")
+    editor = await _create_user("topic_editor")
+    outsider = await _create_user("topic_outsider")
+    ws_id, topic_id = await _create_roadmap_workspace(owner.id, "Topic chat RBAC")
+
+    async with _client(owner.id) as admin_client:
+        await _add_member_via_api(admin_client, ws_id, contributor.email, "contributor")
+        demoted_member = await _add_member_via_api(
+            admin_client, ws_id, demoted.email, "contributor"
+        )
+        editor_member = await _add_member_via_api(
+            admin_client, ws_id, editor.email, "editor"
+        )
+
+    # Sessions are opened while the demoted member is still a contributor.
+    async with _client(demoted.id) as client:
+        demoted_session = await _open_topic_session(client, ws_id, topic_id)
+    async with _client(editor.id) as client:
+        editor_session = await _open_topic_session(client, ws_id, topic_id)
+    async with _client(contributor.id) as client:
+        contributor_session = await _open_topic_session(client, ws_id, topic_id)
+
+    async with _client(owner.id) as admin_client:
+        demote_resp = await admin_client.patch(
+            f"/api/v1/workspaces/{ws_id}/members/{demoted_member['id']}",
+            json={"role": "viewer"},
+        )
+        assert demote_resp.status_code == 200, demote_resp.text
+        override_resp = await admin_client.put(
+            f"/api/v1/workspaces/{ws_id}/members/{editor_member['id']}"
+            f"/branches/{editor_session['chatId']}",
+            json={"role": "viewer"},
+        )
+        assert override_resp.status_code == 200, override_resp.text
+
+    def payload(session: dict) -> dict:
+        return {
+            "prompt": "Teach me line control",
+            "provider": "mock",
+            "workspaceId": ws_id,
+            "topicSessionId": session["id"],
+            "parentNodeId": session["chatId"],
+            "enableRag": False,
+        }
+
+    async with _client(contributor.id) as client:
+        allowed = await client.post("/api/v1/chat/completions", json=payload(contributor_session))
+        assert allowed.status_code == 200, allowed.text
+        allowed_stream = await client.post(
+            "/api/v1/chat/stream", json=payload(contributor_session)
+        )
+        assert allowed_stream.status_code == 200, allowed_stream.text
+
+    async with _client(demoted.id) as client:
+        denied = await client.post("/api/v1/chat/completions", json=payload(demoted_session))
+        assert denied.status_code == 403, denied.text
+        denied_stream = await client.post("/api/v1/chat/stream", json=payload(demoted_session))
+        assert denied_stream.status_code == 403, denied_stream.text
+
+    async with _client(editor.id) as client:
+        restricted = await client.post("/api/v1/chat/completions", json=payload(editor_session))
+        assert restricted.status_code == 403, restricted.text
+        restricted_stream = await client.post(
+            "/api/v1/chat/stream", json=payload(editor_session)
+        )
+        assert restricted_stream.status_code == 403, restricted_stream.text
+
+    async with _client(outsider.id) as client:
+        hidden = await client.post("/api/v1/chat/completions", json=payload(contributor_session))
+        assert hidden.status_code == 404, hidden.text
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as anonymous:
+        unauthenticated = await anonymous.post(
+            "/api/v1/chat/completions", json=payload(contributor_session)
+        )
+        assert unauthenticated.status_code == 401, unauthenticated.text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("endpoint", ["/api/v1/chat/completions", "/api/v1/chat/stream"])
+async def test_workspace_scoped_fallback_chat_requires_contribution(endpoint: str) -> None:
+    owner = await _create_user("fallback_owner")
+    contributor = await _create_user("fallback_contributor")
+    viewer = await _create_user("fallback_viewer")
+    outsider = await _create_user("fallback_outsider")
+    ws = await _create_workspace(owner.id, "Fallback chat RBAC")
+
+    async with _client(owner.id) as admin_client:
+        await _add_member_via_api(admin_client, ws.id, contributor.email, "contributor")
+        await _add_member_via_api(admin_client, ws.id, viewer.email, "viewer")
+
+    body = {
+        "prompt": "Hello from a workspace-scoped chat",
+        "provider": "mock",
+        "workspaceId": ws.id,
+        "enableRag": False,
+    }
+
+    async with _client(contributor.id) as client:
+        allowed = await client.post(endpoint, json=body)
+        assert allowed.status_code == 200, allowed.text
+
+    async with _client(viewer.id) as client:
+        denied = await client.post(endpoint, json=body)
+        assert denied.status_code == 403, denied.text
+
+    async with _client(outsider.id) as client:
+        hidden = await client.post(endpoint, json=body)
+        assert hidden.status_code == 404, hidden.text
+
+    async with AsyncClient(
+        transport=ASGITransport(app=app),
+        base_url="http://test",
+        cookies={"access_token": "not-a-valid-token"},
+    ) as invalid_client:
+        invalid = await invalid_client.post(endpoint, json=body)
+        assert invalid.status_code == 401, invalid.text
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as anonymous:
+        unauthenticated = await anonymous.post(endpoint, json=body)
+        assert unauthenticated.status_code in (401, 404), unauthenticated.text

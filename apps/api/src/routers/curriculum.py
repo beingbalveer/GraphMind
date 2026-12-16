@@ -223,7 +223,7 @@ async def set_topic_self_assessment(
     body: SelfAssessmentRequest,
     db: DB,
     user: Actor,
-    access: WriteAccess,
+    access: ContributeAccess,
 ) -> TopicSelfAssessmentData:
     result = await PrerequisiteService(db).set_self_assessment(
         workspace_id, topic_id, user.id, body.status
