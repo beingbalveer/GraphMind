@@ -17,9 +17,9 @@ class CanvasViewport(CanvasPoint):
 
 class CanvasLayout(BaseSchema):
     version: str = Field(min_length=1, max_length=32)
-    positions: dict[str, CanvasPoint] = Field(max_length=2000)
+    positions: dict[str, CanvasPoint] = Field(max_length=20000)
     viewport: CanvasViewport | None
-    topology_key: str = Field(max_length=100000)
+    topology_key: str = Field(max_length=2000000)
     collapsed_node_ids: list[str] = Field(default_factory=list, max_length=500)
     focus_mode: bool = Field(default=False, strict=True)
     focus_node_id: str | None = Field(default=None, max_length=64)

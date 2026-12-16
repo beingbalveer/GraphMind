@@ -94,7 +94,7 @@ async def test_canvas_validation_and_concurrent_first_write() -> None:
         url = endpoint(wid, cid)
         for invalid in [
             {**LAYOUT, "viewport": {"x": 0, "y": 0, "zoom": 0}},
-            {**LAYOUT, "positions": {str(i): {"x": 0, "y": 0} for i in range(2001)}},
+            {**LAYOUT, "positions": {str(i): {"x": 0, "y": 0} for i in range(20001)}},
         ]:
             assert (await client.put(url, json={"baseRevision": 0, "layout": invalid})).status_code == 422
         assert (await client.get(url)).json()["revision"] == 0
@@ -103,6 +103,28 @@ async def test_canvas_validation_and_concurrent_first_write() -> None:
         ])
         assert sorted(r.status_code for r in results) == [200, 409]
         assert (await client.get(url)).json()["revision"] == 1
+
+
+@pytest.mark.asyncio
+async def test_canvas_accepts_large_virtualized_layout() -> None:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        await register(client)
+        wid, cid = await create_chat(client)
+        large = {
+            **LAYOUT,
+            "positions": {
+                f"node:{i}": {"x": (i % 100) * 320, "y": (i // 100) * 144}
+                for i in range(10000)
+            },
+            "topologyKey": "k" * 150000,
+        }
+        saved = await client.put(endpoint(wid, cid), json={"baseRevision": 0, "layout": large})
+        assert saved.status_code == 200
+        assert saved.json()["revision"] == 1
+        loaded = await client.get(endpoint(wid, cid))
+        assert loaded.status_code == 200
+        assert len(loaded.json()["layout"]["positions"]) == 10000
+        assert len(loaded.json()["layout"]["topologyKey"]) == 150000
 
 
 @pytest.mark.asyncio
