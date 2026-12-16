@@ -1,10 +1,10 @@
 # Evidence — Enterprise SSO (SAML 2.0 / OIDC) and scoped RBAC (BD-126)
 
 - **Date:** 2026-12-15 (merge/review follow-ups finalized 2026-12-16)
-- **Branch:** `agent/coder/bd-126` (based on `3c848e1`; merged current `origin/stage` `88dd317` in review round 2 follow-up, targets `stage`)
+- **Branch:** `agent/coder/bd-126` (based on `3c848e1`; merged current `origin/stage` `efea16e` in review round 2 follow-up, targets `stage`)
 - **Feature:** `docs/ROADMAP.md` §3.2 identity and access — Enterprise SSO (OIDC/SAML) and role-based access control (Viewer, Contributor, Editor, Admin scoped per workspace and branch)
 - **Merge / review follow-ups:** Merged current `origin/stage` (`8e233e5`, which includes BD-121 social learning, BD-124 mobile/extensions, BD-128 canvas topology expansion, and BD-111 learning stats) after review sent the branch back. Resolved merge conflicts in the migration head assertions, keeping both stage additions and RBAC/SSO. Re-IDed the enterprise migration from the colliding `20261215_0016` to `20261215_0018` (`down_revision = "20261215_0017"`) after stage's `20261215_0016_expand_canvas_topology_key` and `20261215_0017_add_learning_stats`; updated all single-head assertions to `20261215_0018`. Fixed branch-override bypasses on body-scoped node routes: `POST /discovery/related/accept`, `POST /discovery/enrich`, and `POST /comparisons` now authorize using the request-body node IDs (comparisons checks both nodes), with regression coverage in `test_enterprise_rbac.py::test_body_node_routes_enforce_branch_overrides`.
-- **Round-2 follow-up (2026-12-16):** Merged current `origin/stage` (`88dd317`, BD-118 prerequisite gates; stage head `20261215_0018_add_topic_self_assessments`) and re-chained the enterprise migration to `20261215_0019_add_enterprise_rbac_sso.py` (`down_revision = "20261215_0018"`), updating all single-head assertions to `20261215_0019`. Fixed contributor denial on learning-stats writes: `POST /learning-stats/activity`, `.../flashcards/{id}/reviews`, and `.../streak/freeze` now use `require_workspace_contribute`. Fixed tree-scoped chat authorizing the root instead of the active node: chat completions/stream now authorize `parent_node_id or tree.active_node_id`. Hardened server-side `create_subnode` tool writes to fail closed without an authenticated actor context and to enforce `content.contribute` on the resolved parent branch; chat tool calls are bound to the request workspace/target with the actor set server-side.
+- **Round-2 follow-up (2026-12-16):** Merged current `origin/stage` (`efea16e`, BD-118 prerequisite gates, BD-120 import/export, BD-123 debate/weekly reports; stage head `20261215_0019_bd123`) and re-chained the enterprise migration to `20261215_0020_add_enterprise_rbac_sso.py` (`down_revision = "20261215_0019_bd123"`), updating all single-head assertions to `20261215_0020`. Fixed contributor denial on learning-stats writes: `POST /learning-stats/activity`, `.../flashcards/{id}/reviews`, and `.../streak/freeze` now use `require_workspace_contribute`. Fixed tree-scoped chat authorizing the root instead of the active node: chat completions/stream now authorize `parent_node_id or tree.active_node_id`. Hardened server-side `create_subnode` tool writes to fail closed without an authenticated actor context and to enforce `content.contribute` on the resolved parent branch; chat tool calls are bound to the request workspace/target with the actor set server-side.
 
 ## What changed
 
@@ -27,7 +27,7 @@
 - `apps/api/src/routers/sso.py` — admin provider CRUD (`/workspaces/{id}/sso/providers`, write-only OIDC secret, `hasClientSecret` only), public domain discovery (`/api/v1/auth/sso/discover`), start/callback routes setting normal auth cookies and server-validated safe relative return paths.
 - `apps/api/src/routers/auth.py`, `apps/api/src/config.py`, `apps/api/src/main.py` — SSO settings (`SSO_CALLBACK_BASE_URL`), router registration, existing email/password and Google auth preserved.
 - `apps/api/src/schemas/sso.py` — redacted provider schemas, camelCase aliases, validation for domains/roles.
-- `apps/api/alembic/versions/20261215_0019_add_enterprise_rbac_sso.py` — additive, idempotent/reversible migration chained after `20261215_0018`, with owner-membership backfill/legacy-role normalization.
+- `apps/api/alembic/versions/20261215_0020_add_enterprise_rbac_sso.py` — additive, idempotent/reversible migration chained after `20261215_0019_bd123`, with owner-membership backfill/legacy-role normalization.
 
 ### Frontend
 - `apps/web/src/lib/accessApi.ts` — typed access/members/branch-overrides/SSO API client.
@@ -39,37 +39,37 @@
 ### Tests
 - `apps/api/tests/test_enterprise_rbac.py` — role/action matrix, cross-workspace isolation, last-admin/owner protection, branch overrides and non-member non-grant, body-scoped node routes (discovery accept/enrich, comparisons) respecting branch overrides; learning-stats contributor writes (activity/flashcard review/streak freeze 201, viewer 403, outsider 404); tree chat authorizing `tree.activeNodeId` with no `parentNodeId` (restricted 403 on completions and stream, allowed root 200); `create_subnode` tool fail-closed without actor context and branch-override enforcement; also covers merged stage routes (study buddy invite/state, gallery publication owner/admin boundary, workspace flashcards read, weekly-challenge workspace authorization).
 - `apps/api/tests/test_enterprise_sso.py` — OIDC CRUD/discovery/secret redaction, mocked OIDC flow/JIT/role mapping/validation/replay, existing-user linking, mocked SAML flow/signature validation, domain uniqueness, open-redirect helpers, existing auth regression.
-- `apps/api/tests/test_enterprise_rbac_sso_migration.py` — single linear head assertion (`20261215_0019`), fresh/idempotent/reversible migration, owner-membership backfill and legacy-row preservation.
+- `apps/api/tests/test_enterprise_rbac_sso_migration.py` — single linear head assertion (`20261215_0020`), fresh/idempotent/reversible migration, owner-membership backfill and legacy-row preservation.
 - Updated merged stage migration head assertions in `test_challenge_migration.py`, `test_study_planner_migration.py`, `test_teach_back_migration.py`, `test_social_learning_migration.py`, and `test_enterprise_rbac_sso_migration.py`.
 
 ## Commands run and results
 
-Isolated DBs (never the live dev DB): `graphmind_bd126_r5_test` for app tests and `graphmind_bd126_r5_mig_test` for the Alembic chain round-trip (round-2 follow-up run, 2026-12-16, via `uv run --project apps/api`).
+Isolated DBs (never the live dev DB): `graphmind_bd126_r5_test` for app tests and `graphmind_bd126_r6_mig_test` for the Alembic chain round-trip (round-2 follow-up run, 2026-12-16, via `uv run --project apps/api`).
 
 ```bash
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd:1234@localhost:5432/graphmind_bd126_r5_mig_test" \
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd:1234@localhost:5432/graphmind_bd126_r6_mig_test" \
   uv run --project apps/api alembic heads
-# 20261215_0019 (head)
+# 20261215_0020 (head)
 
 # Isolated DB initialized with Base.metadata.create_all, enterprise-owned tables dropped,
-# then stamped at previous head 20261215_0018:
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd:1234@localhost:5432/graphmind_bd126_r5_mig_test" \
+# then stamped at previous head 20261215_0019_bd123:
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd:1234@localhost:5432/graphmind_bd126_r6_mig_test" \
   uv run --project apps/api alembic upgrade head
-# 20261215_0018 -> 20261215_0019: add enterprise RBAC branch roles and SSO tables
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd:1234@localhost:5432/graphmind_bd126_r5_mig_test" \
+# 20261215_0019_bd123 -> 20261215_0020: add enterprise RBAC branch roles and SSO tables
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd:1234@localhost:5432/graphmind_bd126_r6_mig_test" \
   uv run --project apps/api alembic upgrade head
 # no-op (idempotent)
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd:1234@localhost:5432/graphmind_bd126_r5_mig_test" \
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd:1234@localhost:5432/graphmind_bd126_r6_mig_test" \
   uv run --project apps/api alembic current
-# 20261215_0019 (head)
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd:1234@localhost:5432/graphmind_bd126_r5_mig_test" \
-  uv run --project apps/api alembic downgrade 20261215_0018
-# 20261215_0019 -> 20261215_0018: drops enterprise-owned tables/indexes
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd:1234@localhost:5432/graphmind_bd126_r5_mig_test" \
+# 20261215_0020 (head)
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd:1234@localhost:5432/graphmind_bd126_r6_mig_test" \
+  uv run --project apps/api alembic downgrade 20261215_0019_bd123
+# 20261215_0020 -> 20261215_0019_bd123: drops enterprise-owned tables/indexes
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd:1234@localhost:5432/graphmind_bd126_r6_mig_test" \
   uv run --project apps/api alembic upgrade head
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd:1234@localhost:5432/graphmind_bd126_r5_mig_test" \
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd:1234@localhost:5432/graphmind_bd126_r6_mig_test" \
   uv run --project apps/api alembic current
-# 20261215_0019 (head)
+# 20261215_0020 (head)
 ```
 
 ```bash
@@ -93,13 +93,13 @@ ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/grap
 
 ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd:1234@localhost:5432/graphmind_bd126_r5_test" \
   uv run --project apps/api python -m pytest apps/api/tests -q
-# 790 passed, 14 warnings (round-2 focused rerun: test_enterprise_rbac.py 9 passed,
-# including the 3 new round-2 regressions; test_graph_tools.py + test_learning_stats.py green)
+# 821 passed, 18 warnings (round-2 focused rerun: test_enterprise_rbac.py 9 passed,
+# including the 3 new round-2 regressions; debate/import/export + migration suites green)
 ```
 
 ```bash
 /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m ruff check \
-  apps/api/alembic/versions/20261215_0019_add_enterprise_rbac_sso.py \
+  apps/api/alembic/versions/20261215_0020_add_enterprise_rbac_sso.py \
   apps/api/src/config.py apps/api/src/dependencies.py apps/api/src/errors.py apps/api/src/main.py \
   apps/api/src/models/__init__.py apps/api/src/models/rbac.py apps/api/src/models/sso.py \
   apps/api/src/routers/auth.py apps/api/src/routers/canvas.py apps/api/src/routers/challenges.py \
@@ -151,7 +151,7 @@ pnpm --filter @graphmind/web exec vitest run \
 # 7 files passed, 27 tests passed
 
 pnpm --filter @graphmind/web exec vitest run
-# 169 files passed, 932 tests passed
+# 173 files passed, 964 tests passed
 
 pnpm --filter @graphmind/web typecheck   # tsc --noEmit passed
 pnpm --filter @graphmind/web lint        # passed (pre-existing warnings in unrelated files only)
