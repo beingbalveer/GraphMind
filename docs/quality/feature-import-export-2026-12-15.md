@@ -152,15 +152,15 @@ pnpm --filter @graphmind/web build
 ```bash
 ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_codex_roadmap_test" \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m alembic -c alembic.ini heads
-# 20261215_0011 (head) — single linear head
+# 20261215_0017 (head) — single linear head
 ```
 
 No live provider, search or external network calls were made; all backend tests
 used deterministic fetcher/provider fixtures and the isolated
 `graphmind_codex_roadmap_test` database. No database migration was added because
 import provenance reuses existing JSON metadata columns; the branch is merged
-with `origin/stage` (`372eef2`) and keeps a single linear Alembic head
-(`20261215_0011`).
+with `origin/stage` (`8e233e5`) and keeps a single linear Alembic head
+(`20261215_0017`).
 
 ## Review follow-up (2026-12-16)
 
@@ -186,6 +186,62 @@ Addressed the Reviewer's changes-needed findings on `788c91f`:
 
 Re-ran the full verification above after these fixes (all passing). The `.apkg`
 schema remains structurally validated only, as documented in Limitations.
+
+## Stage merge follow-up (2026-12-16, round 2)
+
+Addressed the Reviewer's round-2 changes-needed findings on `13ef7a7`:
+
+- **Branch merges cleanly into current `origin/stage` (`8e233e5`)** — merged
+  `origin/stage` into `agent/coder/bd-120` and resolved the three content
+  conflicts as unions, preserving both sides:
+  - `apps/api/src/main.py` — kept `imports,` plus `learning_modes,` and
+    `learning_stats,`; `app.include_router(imports.router, prefix="/api/v1")`
+    remains registered alongside all stage routers.
+  - `apps/web/src/components/settings/SettingsPage.tsx` — kept
+    `WorkspaceExportFormat` in the `workspaceApi` type import plus stage's
+    `SHORTCUT_CATALOG`, `StudyBuddyPanel`, and `WeeklyChallengesPanel` imports.
+  - `apps/web/src/lib/workspaceApi.ts` — kept `apiFetch` and `apiFetchBlob`
+    plus stage's offline cache/status imports and `ForkedFrom` type import.
+- **Evidence record / handoff refreshed** — this section and the Alembic head
+  references now match the merged branch (`origin/stage` `8e233e5`, single
+  linear Alembic head `20261215_0017`; BD-120 adds no migration).
+
+Re-ran verification after the merge on the merged branch:
+
+```bash
+# Backend focused tests (isolated *_test DB)
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_codex_roadmap_test" \
+  /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest \
+  apps/api/tests/test_workspace_import.py apps/api/tests/test_export_formats.py \
+  apps/api/tests/test_workspace_export.py apps/api/tests/test_files_lsi033.py -q
+# 26 passed in 18.05s
+
+/Users/balveerd/Projects/AI/GraphMind/.venv/bin/ruff check \
+  apps/api/src/services/import_service.py apps/api/src/services/export_formats_service.py \
+  apps/api/src/routers/imports.py apps/api/src/routers/workspaces.py \
+  apps/api/src/schemas/imports.py apps/api/src/main.py \
+  apps/api/tests/test_workspace_import.py apps/api/tests/test_export_formats.py
+# All checks passed!
+
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_codex_roadmap_test" \
+  /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m alembic -c alembic.ini heads
+# 20261215_0017 (head) — single linear head
+
+pnpm --filter @graphmind/web exec vitest run \
+  src/lib/__tests__/export-formats.test.ts \
+  src/components/settings/__tests__/export-settings.test.tsx \
+  src/components/workspace/__tests__/import-source-modal.test.tsx
+# Test Files 3 passed (3); Tests 23 passed (23)
+
+pnpm --filter @graphmind/web typecheck
+# tsc --noEmit — passed
+
+pnpm --filter @graphmind/web test
+# Test Files 167 passed (167); Tests 929 passed (929)
+
+pnpm --filter @graphmind/web build
+# Next.js production build succeeded (routes compiled; pre-existing lint warnings only)
+```
 
 ## Manual QA checklist
 
