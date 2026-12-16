@@ -2,7 +2,7 @@
 
 Issue: BD-122 (`[Phase7] Auto-curriculum generator with deadline and daily unlocks`)
 Branch: `agent/coder/bd-122` (targets `stage`)
-Base: merged current `origin/stage` (`372eef2`) into the task branch on top of `3a6b827` (merge commit `8d65f98`); every deliverable commit sits on `agent/coder/bd-122`.
+Base: current `origin/stage` (`a7f7a32`) merged into the task branch at merge commit `8547577`; every deliverable commit sits on `agent/coder/bd-122`. The previous review's base (`372eef2`, `8d65f98`) was refreshed by merging `a7f7a32` and re-chaining the migration after stage's `20261215_0020_onboarding` head.
 
 ## What changed
 
@@ -15,7 +15,7 @@ Base: merged current `origin/stage` (`372eef2`) into the task branch on top of `
 - **Deterministic daily schedule + persistence + API**
   - `apps/api/src/services/roadmap/daily_plan.py` (new) — pure `build_daily_schedule` splitting prerequisite-first core topics across days of `dailyMinutes`, rejecting empty/cyclic/over-capacity/invalid plans; `create_plan` / `refresh_active_plan`; `DailyPlanService.read` and `catch_up`; `locked_topic_info` with server UTC unlock boundaries.
   - `apps/api/src/models/roadmap.py` + `apps/api/src/models/__init__.py` — `AutoCurriculumPlan` (`auto_curriculum_plans`, `roadmap_id` PK/FK cascade, revision/date/budget/catch-up/schedule JSON, check constraints).
-  - `apps/api/alembic/versions/20261215_0014_add_auto_curriculum_plans.py` (new) — additive, idempotent migration re-chained after merged `stage` head `20261215_0013` (renamed from the pre-merge `0011` revision to keep a single linear head).
+  - `apps/api/alembic/versions/20261216_0002_bd122_curriculum.py` (new) — additive, idempotent migration re-chained after current stage head `20261215_0020_onboarding` with unique revision id `20261216_0002_bd122_curriculum` (renamed from the pre-merge `20261215_0014` and intermediate merged `20261215_0021` names to keep one linear head).
   - `apps/api/src/services/roadmap/publication.py` — creates the plan during deadline publication; schedule failures become recoverable `PLAN_SCHEDULE_INVALID` job errors so retry succeeds.
   - `apps/api/src/services/roadmap/revision_service.py` — carries deadline fields through refinement requests and refreshes the persisted schedule on active-revision edits/refinements/restores while preserving plan dates/catch-up state.
   - `apps/api/src/routers/curriculum.py` — `GET /workspaces/{workspaceId}/roadmap/daily-plan` (read) and `POST .../daily-plan/catch-up` (write; `409 PLAN_FULLY_UNLOCKED` at final day); `404 PLAN_NOT_FOUND` when absent.
@@ -25,13 +25,13 @@ Base: merged current `origin/stage` (`372eef2`) into the task branch on top of `
   - `apps/web/src/hooks/useDailyPlan.ts` (new) — keyed fetch/catch-up hook with abort, loading/error/retry and catch-up error state; ignores `PLAN_NOT_FOUND` for non-deadline roadmaps.
   - `apps/web/src/components/workspace/RoadmapModal.tsx` — optional target-date and daily-minutes fields using shared `Input` / `Button` primitives with accessible inline validation; deadline submissions omit legacy duration/hours and non-deadline submissions are unchanged.
   - `apps/web/src/components/roadmap/DailyPlanPanel.tsx` (new) — today's unlocked lessons, overdue/progress badges, catch-up with error handling, read-only disabling, collapsible full day-by-day schedule with locked unlock dates; semantic tokens and dark-mode compliant.
-  - `apps/web/src/components/roadmap/RoadmapWorkspace.tsx`, `TopicRow.tsx`, `TopicBriefDrawer.tsx`, `TopicProgressControl.tsx` — locked rows/notice, disabled start/progress for locked topics, next unlocked incomplete CTA, next-unlock message; `apps/web/src/components/chat/ChatContainer.tsx` wires daily plan state and lock info without URL changes.
+  - `apps/web/src/components/roadmap/RoadmapWorkspace.tsx`, `TopicRow.tsx`, `TopicBriefDrawer.tsx`, `TopicProgressControl.tsx` — locked rows/notice and disabled start/progress for locked topics; merged tree preserves stage's BD-118 prerequisite gates (`gate?.locked`, guidance labels), `TopicRow` gate call sites, `Link`/`buildPublicRoadmapUrl`/`forkedFrom` provenance, and `onOpenTopic` navigation alongside the deadline lock props and daily-plan panel. `apps/web/src/components/chat/ChatContainer.tsx` wires daily plan state and lock info without URL changes.
 - **Tests**
   - `apps/api/tests/roadmap/test_auto_curriculum.py` (new) — schedule splitting, empty/cyclic/over-capacity rejection, deadline validation/normalization, deadline capacity validation, publish plan creation, recoverable schedule failure + retry, unlock boundaries before/on/after date, catch-up boundaries/errors, progress persistence and locked rejection, permissions/absent plan, active revision refresh, jobs API rejection, non-deadline `PLAN_NOT_FOUND`.
-  - `apps/api/tests/test_auto_curriculum_migration.py` (new) — single linear head at `20261215_0014`, idempotent upgrade/downgrade, table/column/constraint checks, defensive partial-table handling.
-  - `apps/api/tests/test_teach_back_migration.py`, `test_challenge_migration.py`, `test_study_planner_migration.py` — head assertion updated to `20261215_0014` after re-chaining.
+  - `apps/api/tests/test_auto_curriculum_migration.py` (new) — single linear head at `20261216_0002_bd122_curriculum`, idempotent upgrade/downgrade, table/column/constraint checks, defensive partial-table handling.
+  - `apps/api/tests/test_teach_back_migration.py`, `test_challenge_migration.py`, `test_study_planner_migration.py`, `test_social_learning_migration.py`, `test_debate_weekly_report_migration.py` — head assertions updated to the new single head `20261216_0002_bd122_curriculum`.
   - `apps/web/src/components/roadmap/__tests__/daily-plan.test.tsx` (new) — panel rendering, today's lessons/progress, catch-up, disabled states, error/retry, locked lesson start/progress notice.
-  - `apps/web/src/components/roadmap/__tests__/generation-flow.test.tsx`, `roadmap-workspace.test.tsx`, `fixtures.ts`, `apps/web/src/lib/__tests__/roadmap-api.test.ts` — deadline form validation/mapping/idempotency, locked rows/unlocked CTA, daily-plan client calls.
+  - `apps/web/src/components/roadmap/__tests__/generation-flow.test.tsx`, `roadmap-workspace.test.tsx`, `fixtures.ts`, `apps/web/src/lib/__tests__/roadmap-api.test.ts` — deadline form validation/mapping/idempotency, locked rows/unlocked CTA, daily-plan client calls, plus stage's `forkedFrom` provenance test preserved.
 - This evidence record.
 
 No shared status files (`docs/ROADMAP.md`, `docs/PRD.md`,
@@ -41,28 +41,28 @@ were edited. No live provider or network calls were made in tests.
 ## Commands and results
 
 Backend commands used the repository virtualenv interpreter from the worktree
-root with the isolated `graphmind_codex_roadmap_test` database:
+root with an isolated fresh `graphmind_bd122_verify_test` database (an existing
+`graphmind_codex_roadmap_test` schema predated stage's canvas view-state
+columns, so the fresh database was created to match current `stage`):
 
 ```bash
 /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m alembic heads
-# 20261215_0014 (head) — single linear chain after 20261215_0013
+# 20261216_0002_bd122_curriculum (head) — single linear chain after 20261215_0020_onboarding
 
 ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_codex_roadmap_test" \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest \
-  apps/api/tests/roadmap/test_auto_curriculum.py \
   apps/api/tests/test_auto_curriculum_migration.py \
+  apps/api/tests/roadmap/test_auto_curriculum.py \
   apps/api/tests/test_teach_back_migration.py \
   apps/api/tests/test_challenge_migration.py \
-  apps/api/tests/test_study_planner_migration.py -q
-# 21 passed
+  apps/api/tests/test_study_planner_migration.py \
+  apps/api/tests/test_social_learning_migration.py \
+  apps/api/tests/test_debate_weekly_report_migration.py -q
+# 25 passed
 
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_codex_roadmap_test" \
-  /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest apps/api/tests/roadmap -q
-# 485 passed
-
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_codex_roadmap_test" \
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd122_verify_test" \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest apps/api/tests -q
-# 729 passed
+# 841 passed
 
 /Users/balveerd/Projects/AI/GraphMind/.venv/bin/ruff check <changed API files>
 # All checks passed!
@@ -71,11 +71,8 @@ ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/grap
 Frontend commands from the worktree root after `pnpm install --frozen-lockfile`:
 
 ```bash
-pnpm --filter @graphmind/web test -- src/components/roadmap/__tests__/daily-plan.test.tsx \
-  src/components/roadmap/__tests__/generation-flow.test.tsx \
-  src/components/roadmap/__tests__/roadmap-workspace.test.tsx \
-  src/lib/__tests__/roadmap-api.test.ts
-# vitest run executed the full web suite: 145 files, 798 tests passed
+pnpm --filter @graphmind/web test
+# vitest run: 176 files, 988 tests passed
 
 pnpm --filter @graphmind/web typecheck
 # passed (tsc --noEmit)

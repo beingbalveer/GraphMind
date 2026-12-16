@@ -66,8 +66,6 @@ export function useDailyPlan(
     revisionId,
     profile?.targetDate,
     profile?.dailyMinutes,
-    profile?.startDate,
-    reload,
   ]);
 
   useEffect(() => {
