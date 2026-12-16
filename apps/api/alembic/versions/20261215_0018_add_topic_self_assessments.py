@@ -1,7 +1,7 @@
 """add topic self assessments table
 
-Revision ID: 20261215_0014
-Revises: 20261215_0013
+Revision ID: 20261215_0018
+Revises: 20261215_0017
 Create Date: 2026-12-15
 """
 
@@ -11,8 +11,8 @@ import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
-revision: str = "20261215_0014"
-down_revision: Union[str, None] = "20261215_0013"
+revision: str = "20261215_0018"
+down_revision: Union[str, None] = "20261215_0017"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

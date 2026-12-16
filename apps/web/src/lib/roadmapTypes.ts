@@ -238,11 +238,20 @@ export interface TopicBrief {
   missingPrerequisites?: PrerequisiteRef[];
   selfAssessment?: TopicSelfAssessmentData | null;
 }
+export interface ForkedFrom {
+  templateId: string;
+  slug: string;
+  title: string;
+  snapshotVersion: string;
+}
+
 export interface CurriculumView {
   roadmapId: string;
   workspaceId: string;
   /** Whether the current actor may change this workspace curriculum. */
   canWrite: boolean;
+  /** Whether the current actor owns this workspace (gallery publishing). */
+  isOwner?: boolean;
   canvasAnchorChatId: string;
   revisionId: string;
   profile: LearningProfile;
@@ -252,6 +261,7 @@ export interface CurriculumView {
   validation: ValidationReport;
   origins?: CurriculumTopicOrigin[];
   gates?: Record<string, TopicGateState>;
+  forkedFrom?: ForkedFrom | null;
 }
 
 export interface CurriculumTopicOrigin {

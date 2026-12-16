@@ -1,0 +1,21 @@
+{
+  "name": "@graphmind/browser-extension",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Manifest V3 web clipper and roadmap starter for GraphMind",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint . --ext .ts,.mjs --max-warnings=0",
+    "test": "vitest run",
+    "build": "node scripts/build.mjs"
+  },
+  "devDependencies": {
+    "@typescript-eslint/eslint-plugin": "^8.67.0",
+    "@typescript-eslint/parser": "^8.67.0",
+    "esbuild": "0.21.5",
+    "eslint": "^8.57.1",
+    "typescript": "^5.7.3",
+    "vitest": "^2.1.9"
+  }
+}

@@ -1,9 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildMobileReviewUrl,
   buildPublicCatalogUrl,
   buildPublicLessonUrl,
   buildPublicRoadmapUrl,
 } from "../urls";
+
+describe("mobile review URL helper", () => {
+  it("builds the canonical workspace-scoped mobile review route", () => {
+    expect(buildMobileReviewUrl("ws_1")).toBe("/w/ws_1/mobile-review");
+  });
+});
 
 describe("public URL helpers (LSI-029)", () => {
   it("builds the bare catalog landing without filters", () => {

@@ -45,6 +45,9 @@ async def read_layout(
             positions=model.positions,
             viewport=CanvasViewport.model_validate(model.viewport) if model.viewport else None,
             topology_key=model.topology_key,
+            collapsed_node_ids=list(model.collapsed_node_ids or []),
+            focus_mode=bool(model.focus_mode),
+            focus_node_id=model.focus_node_id,
         ),
         revision=model.revision,
     )
@@ -64,6 +67,9 @@ async def write_layout(
         "positions": {key: point.model_dump() for key, point in layout.positions.items()},
         "viewport": layout.viewport.model_dump() if layout.viewport else None,
         "topology_key": layout.topology_key,
+        "collapsed_node_ids": list(layout.collapsed_node_ids),
+        "focus_mode": layout.focus_mode,
+        "focus_node_id": layout.focus_node_id,
         "revision": request.base_revision + 1,
         "updated_at": utc_now(),
     }

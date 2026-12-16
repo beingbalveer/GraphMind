@@ -44,6 +44,7 @@ interface CanvasCardProps {
   completed?: boolean;
   locked?: boolean;
   lockedLabel?: string;
+  dimmed?: boolean;
   heat?: CardHeatInfo;
 }
 
@@ -58,6 +59,7 @@ export function CanvasCard({
   completed,
   locked = false,
   lockedLabel,
+  dimmed = false,
   heat,
 }: CanvasCardProps) {
   const normalizedTitle = item.title.replace(/\s+/g, " ").trim();
@@ -91,6 +93,8 @@ export function CanvasCard({
       }
       aria-expanded={expanded}
       data-locked={locked ? "true" : undefined}
+      data-canvas-node-card={item.id}
+      data-dimmed={dimmed ? "true" : undefined}
       data-heat-temperature={heat?.temperature}
       data-exploration-depth={heat?.depth}
       onClick={(event) => {
@@ -118,6 +122,7 @@ export function CanvasCard({
               ? "border-challenge-border"
               : "border-border",
         locked && "opacity-60",
+        dimmed && "opacity-40",
       )}
     >
       <span className="flex w-full items-center justify-center gap-1">
