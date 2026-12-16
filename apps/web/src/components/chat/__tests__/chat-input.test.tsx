@@ -94,6 +94,48 @@ describe("ChatInput", () => {
     );
   });
 
+  it("renders accessible suggestion chips only when provided and invokes the real action", () => {
+    const onSelectSuggestion = vi.fn();
+    const suggestions = [
+      {
+        id: "quiz",
+        kind: "quiz" as const,
+        label: "Quiz me",
+        description: "Run an active-recall check.",
+      },
+      {
+        id: "generate-flashcards",
+        kind: "flashcards" as const,
+        label: "Generate flashcards",
+        description: "Create study cards.",
+        nodeId: "a1",
+      },
+    ];
+    const { rerender } = render(
+      <ChatInput
+        {...baseProps}
+        suggestions={suggestions}
+        onSelectSuggestion={onSelectSuggestion}
+      />,
+    );
+    const group = screen.getByRole("group", { name: "Suggested prompts" });
+    expect(group).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Generate flashcards" }));
+    expect(onSelectSuggestion).toHaveBeenCalledWith(suggestions[1]);
+
+    rerender(<ChatInput {...baseProps} onSelectSuggestion={onSelectSuggestion} />);
+    expect(screen.queryByRole("group", { name: "Suggested prompts" })).not.toBeInTheDocument();
+    rerender(
+      <ChatInput
+        {...baseProps}
+        isStreaming
+        suggestions={suggestions}
+        onSelectSuggestion={onSelectSuggestion}
+      />,
+    );
+    expect(screen.queryByRole("group", { name: "Suggested prompts" })).not.toBeInTheDocument();
+  });
+
   it("keeps migrated composer styles on semantic color tokens", () => {
     const source = readFileSync(
       path.resolve(process.cwd(), "src/components/chat/ChatInput.tsx"),
