@@ -17,9 +17,13 @@ from schemas.curriculum import (
     PracticeDraftData,
     PracticeDraftRequest,
     PracticeStateData,
+    PrerequisiteValidationRequest,
+    PrerequisiteValidationResult,
+    SelfAssessmentRequest,
     SourceData,
     TopicBrief,
     TopicProgressData,
+    TopicSelfAssessmentData,
     TopicSessionData,
     TopicSessionHistory,
     TopicSessionSummary,
@@ -38,6 +42,7 @@ from schemas.roadmap_job import JobError, PublicJobSnapshot
 from services.roadmap.curriculum_repository import CurriculumRepository
 from services.roadmap.job_repository import JobStateError
 from services.roadmap.practice import PracticeService
+from services.roadmap.prerequisites import PrerequisiteService
 from services.roadmap.progress import ProgressService
 from services.roadmap.promotion import PromotionService
 from services.roadmap.revision_service import (
@@ -203,6 +208,33 @@ async def update_topic_progress(
     access: WriteAccess,
 ) -> TopicProgressData:
     return await ProgressService(db).set_status(workspace_id, topic_id, user.id, body.status)
+
+
+@router.post("/topics/{topic_id}/self-assessment", response_model=TopicSelfAssessmentData)
+async def set_topic_self_assessment(
+    workspace_id: str,
+    topic_id: str,
+    body: SelfAssessmentRequest,
+    db: DB,
+    user: Actor,
+    access: WriteAccess,
+) -> TopicSelfAssessmentData:
+    result = await PrerequisiteService(db).set_self_assessment(
+        workspace_id, topic_id, user.id, body.status
+    )
+    await db.commit()
+    return result
+
+
+@router.post("/prerequisites/validate", response_model=PrerequisiteValidationResult)
+async def validate_prerequisites(
+    workspace_id: str,
+    body: PrerequisiteValidationRequest,
+    db: DB,
+    user: Actor,
+    access: Access,
+) -> PrerequisiteValidationResult:
+    return await PrerequisiteService(db).validate(workspace_id, user.id, body)
 
 
 @router.get("/topics/{topic_id}/checks", response_model=PracticeStateData)
