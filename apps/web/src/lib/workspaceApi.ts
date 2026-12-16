@@ -7,10 +7,22 @@ import {
   GapAnalysisResponse,
   NextTopicsResponse,
   TreeNode,
+  WorkspaceMasteryHeatmap,
   WorkspaceMasterySummary,
   WorkspaceTimelineResponse,
 } from "@graphmind/shared";
 import { apiFetch, apiFetchBlob } from "./apiClient";
+import {
+  cacheGraphSnapshot,
+  cacheWorkspaceChats,
+  cacheWorkspaceMetadata,
+  listCachedWorkspaces,
+  readCachedGraphSnapshot,
+  readCachedWorkspace,
+  readCachedWorkspaceChats,
+} from "@/lib/offline/graphCache";
+import { markFreshData, markServedFromCache } from "@/lib/offline/status";
+import type { ForkedFrom } from "./roadmapTypes";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "";
 
@@ -24,6 +36,7 @@ export interface WorkspaceCurriculumSummary {
   completedTopics: number;
   progressPercent: number;
   sourceSnapshotRef?: string | null;
+  forkedFrom?: ForkedFrom | null;
   originJobId?: string | null;
   updatedAt?: string | null;
 }
@@ -186,6 +199,11 @@ export async function fetchWorkspaces(): Promise<WorkspaceItem[]> {
     return data.workspaces;
   } catch (err) {
     console.warn("Could not fetch workspaces from API, using local storage:", err);
+    const cached = await listCachedWorkspaces().catch(() => []);
+    if (cached.length) {
+      markServedFromCache();
+      return cached;
+    }
     return [];
   }
 }
@@ -216,9 +234,17 @@ export async function fetchWorkspace(
   workspaceId: string,
 ): Promise<WorkspaceItem | null> {
   try {
-    return await apiFetch<WorkspaceItem>(`/workspaces/${workspaceId}`);
+    const workspace = await apiFetch<WorkspaceItem>(`/workspaces/${workspaceId}`);
+    await cacheWorkspaceMetadata(workspaceId, workspace).catch(() => undefined);
+    markFreshData();
+    return workspace;
   } catch (err) {
     console.warn("Could not fetch workspace metadata:", err);
+    const cached = await readCachedWorkspace(workspaceId).catch(() => null);
+    if (cached) {
+      markServedFromCache();
+      return cached;
+    }
     return null;
   }
 }
@@ -272,9 +298,15 @@ export async function seedDemoWorkspace(): Promise<{ workspaceId: string; initia
 export async function fetchWorkspaceChats(workspaceId: string): Promise<ChatItem[]> {
   try {
     const data = await apiFetch<ChatListResponse>(`/workspaces/${workspaceId}/chats`);
+    await cacheWorkspaceChats(workspaceId, data.chats).catch(() => undefined);
     return data.chats;
   } catch (err) {
     console.warn("Could not fetch chats for workspace:", err);
+    const cached = await readCachedWorkspaceChats(workspaceId).catch(() => null);
+    if (cached !== null) {
+      markServedFromCache();
+      return cached;
+    }
     return [];
   }
 }
@@ -461,8 +493,16 @@ export async function fetchGraphSnapshot(
     const endpoint = rootId
       ? `/workspaces/${workspaceId}/graph?root_id=${encodeURIComponent(rootId)}`
       : `/workspaces/${workspaceId}/graph`;
-    return await apiFetch<GraphSnapshotResponse>(endpoint);
+    const snapshot = await apiFetch<GraphSnapshotResponse>(endpoint);
+    await cacheGraphSnapshot(workspaceId, rootId, snapshot).catch(() => undefined);
+    markFreshData();
+    return snapshot;
   } catch {
+    const cached = await readCachedGraphSnapshot(workspaceId, rootId).catch(() => null);
+    if (cached) {
+      markServedFromCache();
+      return cached;
+    }
     return null;
   }
 }
@@ -748,6 +788,20 @@ export async function getWorkspaceMastery(
     );
   } catch (err) {
     console.warn("Error fetching workspace mastery summary:", err);
+    return null;
+  }
+}
+
+export async function getWorkspaceMasteryHeatmap(
+  workspaceId: string,
+  stalenessDays: number = 14
+): Promise<WorkspaceMasteryHeatmap | null> {
+  try {
+    return await apiFetch<WorkspaceMasteryHeatmap>(
+      `/workspaces/${workspaceId}/mastery/heatmap?staleness_days=${stalenessDays}`
+    );
+  } catch (err) {
+    console.warn("Error fetching workspace mastery heatmap:", err);
     return null;
   }
 }

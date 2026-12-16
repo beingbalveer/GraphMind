@@ -32,6 +32,9 @@ graphmind.app/w/{workspaceId}/chat/{chatId}
 | `/w/{workspaceId}/chat/{chatId}` | `app/w/[workspaceId]/chat/[chatId]/page.tsx` | Chat (thread) view |
 | `/w/{workspaceId}/chat/{chatId}/canvas` | `app/w/[workspaceId]/chat/[chatId]/canvas/page.tsx` | Canvas/graph view for same chat |
 | `/w/{workspaceId}/settings` | `app/w/[workspaceId]/settings/page.tsx` | *(Future)* Workspace config |
+| `/w/{workspaceId}/stats` | `app/w/[workspaceId]/stats/page.tsx` | Learning dashboard, weekly consistency, and streak tracker |
+| `/w/{workspaceId}/planner` | `app/w/[workspaceId]/planner/page.tsx` | Study Session Planner (persisted micro-session plan) |
+| `/w/{workspaceId}/mobile-review` | `app/w/[workspaceId]/mobile-review/page.tsx` | Mobile-first review queue (standalone shell outside chat/canvas) |
 | `/w/{workspaceId}/search` | `app/w/[workspaceId]/search/page.tsx` | *(Future Phase 5)* Semantic search |
 | `/w/{workspaceId}/agents` | `app/w/[workspaceId]/agents/page.tsx` | *(Future Phase 6)* Agent runtime |
 

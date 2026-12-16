@@ -16,13 +16,19 @@ import { useParams, usePathname, useSearchParams } from "next/navigation";
  * only to satisfy the Next.js file-system router.
  */
 export default function WorkspaceLayout({
-  children: _children,
+  children,
 }: {
   children: React.ReactNode;
 }) {
   const params = useParams<{ workspaceId: string }>();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+
+  // Mobile review is a standalone shell: render the page without mounting
+  // ChatContainer (no graph canvas, rail, or chat composer).
+  if (pathname.endsWith("/mobile-review")) {
+    return <>{children}</>;
+  }
 
   // Parse chatId from the pathname: /w/{workspaceId}/chat/{chatId}[/canvas]
   const chatIdMatch = pathname.match(/\/chat\/([^/]+)/);
@@ -33,6 +39,10 @@ export default function WorkspaceLayout({
     ? "library"
     : pathname.endsWith("/settings")
     ? "settings"
+    : pathname.endsWith("/stats")
+    ? "stats"
+    : pathname.endsWith("/planner")
+    ? "planner"
     : "chat";
   const nodeId = searchParams.get("node") ?? undefined;
   const branchId = searchParams.get("branch") ?? undefined;

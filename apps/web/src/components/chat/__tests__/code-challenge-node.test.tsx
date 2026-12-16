@@ -101,10 +101,10 @@ describe("code challenge chat integration", () => {
       />,
     );
 
+    expect(screen.getByTestId("code-challenge-card")).toBeInTheDocument();
     await waitFor(() => {
-      expect(screen.getByTestId("code-challenge-card")).toBeInTheDocument();
+      expect(screen.getByText(createdChallenge.problemStatement)).toBeInTheDocument();
     });
-    expect(screen.getByText(createdChallenge.problemStatement)).toBeInTheDocument();
     expect(screen.getByText("Code challenge")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Create a code challenge" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Generate or review flashcards" })).not.toBeInTheDocument();

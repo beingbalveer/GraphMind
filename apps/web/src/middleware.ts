@@ -9,6 +9,9 @@ const PUBLIC_PREFIXES = [
   "/studio-preview",
 ];
 
+/** Public PWA assets that browsers fetch without session credentials. */
+const PUBLIC_FILES = new Set(["/sw.js", "/manifest.webmanifest"]);
+
 function isPublicRoute(pathname: string): boolean {
   return PUBLIC_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
@@ -17,6 +20,12 @@ function isPublicRoute(pathname: string): boolean {
 
 export function middleware(request: NextRequest) {
   const { pathname, search, searchParams } = request.nextUrl;
+
+  // Service worker and manifest must be reachable before authentication so
+  // browsers can install and register the PWA shell.
+  if (PUBLIC_FILES.has(pathname)) {
+    return NextResponse.next();
+  }
 
   const accessToken = request.cookies.get("access_token")?.value;
   const refreshToken = request.cookies.get("refresh_token")?.value;
@@ -58,9 +67,9 @@ export const config = {
      * - api/ (FastAPI proxy rewrites)
      * - _next/static (static assets)
      * - _next/image (image optimization)
-     * - favicon.ico, sitemap.xml, robots.txt
+     * - favicon.ico, sitemap.xml, robots.txt, sw.js, manifest.webmanifest
      * - public static files (svg, png, jpg, jpeg, gif, webp)
      */
-    "/((?!api|_next/static|_next/image|favicon.ico|sitemap.xml|robots.txt|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/((?!api|_next/static|_next/image|favicon.ico|sitemap.xml|robots.txt|sw\\.js|manifest\\.webmanifest|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };

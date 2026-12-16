@@ -1,6 +1,18 @@
 from models.canvas import CanvasLayoutModel
 from models.challenge import ChallengeSubmissionModel, CodeChallengeModel
 from models.flashcard import FlashcardModel
+from models.learning_modes import (
+    AnalogyModel,
+    AnalogyVoteModel,
+    ComparisonAttemptModel,
+    ComparisonModel,
+)
+from models.learning_stats import (
+    FlashcardReviewState,
+    LearningActivityEvent,
+    LearningStreak,
+    StreakFreeze,
+)
 from models.public_snapshot import (
     PublicSnapshot,
     PublicSnapshotOrigin,
@@ -27,6 +39,19 @@ from models.roadmap import (
     WeeklyAssignment,
 )
 from models.roadmap_job import RoadmapJob, RoadmapJobEvent, RoadmapJobReference, RoadmapToolReceipt
+from models.social_learning import (
+    ChallengeParticipant,
+    StudyBuddyNote,
+    StudyBuddyPair,
+    UserBadge,
+    WeeklyChallenge,
+)
+from models.study_planner import (
+    DailyRevisionDigest,
+    DigestOutboxMessage,
+    StudyPlan,
+    StudyPlanItem,
+)
 from models.teach_back import TeachBackEvaluationModel, TeachBackSessionModel
 from models.user import User, UserPreferences, WorkspaceMember
 from models.workspace import (
@@ -78,8 +103,25 @@ __all__ = [
     "ConceptModel",
     "node_concepts",
     "FlashcardModel",
+    "StudyPlan",
+    "StudyPlanItem",
+    "DailyRevisionDigest",
+    "DigestOutboxMessage",
     "CodeChallengeModel",
     "ChallengeSubmissionModel",
     "TeachBackSessionModel",
     "TeachBackEvaluationModel",
+    "StudyBuddyPair",
+    "StudyBuddyNote",
+    "WeeklyChallenge",
+    "ChallengeParticipant",
+    "UserBadge",
+    "AnalogyModel",
+    "AnalogyVoteModel",
+    "ComparisonModel",
+    "ComparisonAttemptModel",
+    "LearningActivityEvent",
+    "FlashcardReviewState",
+    "LearningStreak",
+    "StreakFreeze",
 ]

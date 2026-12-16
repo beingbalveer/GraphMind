@@ -1,10 +1,10 @@
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
-from typing import AsyncIterator, cast
+from typing import AsyncIterator, Optional, cast
 
 import structlog
 from config import get_settings
-from database import Base, get_engine
+from database import Base, get_engine, get_replica_status
 from errors import (
     RoadmapHTTPError,
     http_exception_handler,
@@ -24,16 +24,23 @@ from routers import (
     chat,
     curator,
     curriculum,
+    discovery,
     files,
     flashcards,
     imports,
+    learning_modes,
+    learning_stats,
     mastery,
     public_catalog,
     public_snapshots,
+    publications,
     roadmap,
     roadmap_jobs,
+    study_buddies,
+    study_planner,
     teach_back,
     users,
+    weekly_challenges,
     workspaces,
 )
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -198,14 +205,30 @@ app.include_router(roadmap_jobs.router, prefix="/api/v1")
 app.include_router(curriculum.router, prefix="/api/v1")
 app.include_router(mastery.router, prefix="/api/v1")
 app.include_router(curator.router, prefix="/api/v1")
+app.include_router(discovery.router, prefix="/api/v1")
 app.include_router(flashcards.router, prefix="/api/v1")
+app.include_router(flashcards.workspace_router, prefix="/api/v1")
 app.include_router(challenges.router, prefix="/api/v1")
 app.include_router(teach_back.router, prefix="/api/v1")
+app.include_router(learning_modes.analogies_router, prefix="/api/v1")
+app.include_router(learning_modes.comparisons_router, prefix="/api/v1")
+app.include_router(learning_stats.router, prefix="/api/v1")
 app.include_router(files.router)
 app.include_router(imports.router, prefix="/api/v1")
 app.include_router(public_snapshots.router, prefix="/api/v1")
 app.include_router(public_catalog.router, prefix="/api/v1")
+app.include_router(publications.router, prefix="/api/v1")
+app.include_router(study_buddies.router, prefix="/api/v1")
+app.include_router(weekly_challenges.router, prefix="/api/v1")
 app.include_router(users.router, prefix="/api/v1")
+app.include_router(study_planner.router, prefix="/api/v1")
+
+
+class ReadReplicaHealth(BaseModel):
+    configured: bool
+    active: bool
+    target: str
+    host: Optional[str] = None
 
 
 class HealthCheckResponse(BaseModel):
@@ -214,17 +237,25 @@ class HealthCheckResponse(BaseModel):
     version: str
     timestamp: str
     environment: str
+    read_replica: ReadReplicaHealth
 
 
 @app.get("/healthz", response_model=HealthCheckResponse, tags=["Health"])
 async def health_check() -> HealthCheckResponse:
     """Health check endpoint for container monitoring and sanity checks."""
+    replica = get_replica_status()
     return HealthCheckResponse(
         status="healthy",
         service="graphmind-api",
         version="0.1.0",
         timestamp=datetime.now(timezone.utc).isoformat(),
         environment=settings.ENVIRONMENT,
+        read_replica=ReadReplicaHealth(
+            configured=replica["configured"],
+            active=replica["active"],
+            target=replica["target"],
+            host=replica["host"],
+        ),
     )
 
 

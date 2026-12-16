@@ -122,6 +122,25 @@ it("hides the start-learning CTA for read-only roadmap views", () => {
   expect(start).not.toHaveBeenCalled();
 });
 
+it("shows durable fork provenance linked to the public roadmap", () => {
+  const view = {
+    ...curriculumFixture(),
+    forkedFrom: {
+      templateId: "beginner-drawing",
+      slug: "beginner-drawing",
+      title: "Beginner Drawing",
+      snapshotVersion: "2026-12-15.1",
+    },
+  };
+  render(<RoadmapWorkspace view={view} mode="page" />);
+  expect(screen.getByTestId("roadmap-forked-from")).toHaveTextContent(
+    "Forked from Beginner Drawing",
+  );
+  expect(
+    screen.getByRole("link", { name: "Beginner Drawing" }),
+  ).toHaveAttribute("href", "/learn/beginner-drawing");
+});
+
 it("shows capacity warnings without opening plan details", () => {
   const view = curriculumFixture();
   view.validation.issues = [
