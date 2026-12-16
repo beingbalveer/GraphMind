@@ -28,9 +28,11 @@ import {
   Loader2,
   StickyNote,
   Presentation,
+  Swords,
 } from "lucide-react";
 import { FlashcardModal } from "@/components/flashcards/FlashcardModal";
 import { TeachBackModal } from "@/components/teachback/TeachBackModal";
+import { DebateDrawer } from "@/components/chat/DebateDrawer";
 import type { FlashcardGenerationConfig } from "@/lib/flashcardApi";
 import { AnnotationIndicator } from "@/components/annotations/AnnotationIndicator";
 import { NodeAnnotations } from "@/components/annotations/NodeAnnotations";
@@ -406,6 +408,7 @@ export function ChatMessage({
   const [isCreatingChallenge, setIsCreatingChallenge] = useState(false);
   const [challengeError, setChallengeError] = useState<string | null>(null);
   const [isTeachBackModalOpen, setIsTeachBackModalOpen] = useState(false);
+  const [isDebateDrawerOpen, setIsDebateDrawerOpen] = useState(false);
   const [lightboxImage, setLightboxImage] = useState<{ src: string; name: string } | null>(null);
 
   const canToggleAnnotations = Boolean(
@@ -478,6 +481,7 @@ export function ChatMessage({
     Boolean(message.content?.trim()) &&
     !message.isStreaming;
   const canHaveTeachBack = canHaveFlashcards;
+  const canHaveDebate = canHaveFlashcards;
 
   const canCreateChallenge =
     !isUser &&
@@ -1233,6 +1237,19 @@ export function ChatMessage({
                   </IconButton>
                 )}
 
+                {canHaveDebate && (
+                  <IconButton
+                    variant="ghost"
+                    label="Debate this"
+                    onClick={() => setIsDebateDrawerOpen(true)}
+                    className="opacity-100 sm:opacity-0 text-foreground-subtle hover:text-foreground transition-opacity sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 shadow-none"
+                    title="Debate this"
+                    data-testid={`debate-trigger-${message.id}`}
+                  >
+                    <Swords aria-hidden="true" className="size-3.5 stroke-[1.75]" />
+                  </IconButton>
+                )}
+
                 {/* Response Rating: Thumbs Up */}
                 {onRateResponse && !message.isStreaming && (
                   <IconButton
@@ -1472,6 +1489,18 @@ export function ChatMessage({
             nodeId={message.id}
             sourcePreview={message.content}
             generationConfig={flashcardGenerationConfig}
+            canEdit={canEdit}
+          />
+        )}
+
+        {/* Debate Mode Drawer */}
+        {canHaveDebate && effectiveWorkspaceId && (
+          <DebateDrawer
+            isOpen={isDebateDrawerOpen}
+            onClose={() => setIsDebateDrawerOpen(false)}
+            workspaceId={effectiveWorkspaceId}
+            nodeId={message.id}
+            sourcePreview={message.content}
             canEdit={canEdit}
           />
         )}

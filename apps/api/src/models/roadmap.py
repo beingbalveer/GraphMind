@@ -349,6 +349,34 @@ class TopicProgress(Base):
     )
 
 
+class TopicSelfAssessment(Base):
+    """Learner-declared readiness for a topic; read by prerequisite gates."""
+
+    __tablename__ = "topic_self_assessments"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["roadmap_id", "topic_id"],
+            ["curriculum_items.roadmap_id", "curriculum_items.id"],
+            ondelete="CASCADE",
+            name="fk_self_assessment_identity",
+        ),
+        CheckConstraint(
+            "status IN ('ready','needs_practice')", name="ck_self_assessment_status"
+        ),
+        Index("idx_self_assessment_owner", "owner_id", "roadmap_id"),
+    )
+    roadmap_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    topic_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    owner_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    status: Mapped[str] = mapped_column(String(20), default="ready")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, onupdate=utc_now
+    )
+
+
 class TopicChat(Timestamps, Base):
     __tablename__ = "topic_chats"
     __table_args__ = (

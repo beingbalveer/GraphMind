@@ -39,6 +39,8 @@ export default function WorkspaceLayout({
     ? "library"
     : pathname.endsWith("/settings")
     ? "settings"
+    : pathname.endsWith("/stats")
+    ? "stats"
     : pathname.endsWith("/planner")
     ? "planner"
     : "chat";

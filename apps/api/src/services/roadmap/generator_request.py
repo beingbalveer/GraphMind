@@ -18,6 +18,7 @@ published snapshot table without changing the request contract.
 from dataclasses import dataclass
 
 from schemas.curriculum import RoadmapRequest
+from services.roadmap.career_templates import CareerTemplateError, resolve_career_template
 from services.roadmap.source_fetcher import SourceFetchError, canonical_source_url
 
 MAX_REFERENCE_URL_LENGTH = 2048
@@ -97,4 +98,9 @@ def extend_generator_request(
         updates["reference_url"] = normalize_reference_url(request.reference_url)
     if request.sample_template_ref:
         resolve_sample_template(request.sample_template_ref, available)
+    if request.career_template_id:
+        try:
+            resolve_career_template(request.career_template_id)
+        except CareerTemplateError as error:
+            raise GeneratorRequestError(error.code, str(error)) from None
     return request.model_copy(update=updates) if updates else request

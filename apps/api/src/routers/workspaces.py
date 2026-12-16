@@ -31,6 +31,10 @@ from schemas.workspace import (
     WorkspaceSearchResponse,
     WorkspaceUpdate,
 )
+from services.export_formats_service import (
+    ExportFormatError,
+    build_export_artifact,
+)
 from services.roadmap.save_copy import SaveCopyError, SaveCopyService
 from services.search_service import SearchService
 from services.semantic_service import SemanticService
@@ -329,6 +333,37 @@ async def export_workspace(
     credentials, embeddings, storage paths, or server metadata.
     """
     return await WorkspaceExportService.build_export(db, _auth_ws)
+
+
+@router.get("/{workspace_id}/export/{export_format}")
+async def export_workspace_format(
+    workspace_id: str,
+    export_format: str,
+    _auth_ws: Workspace = Depends(require_workspace_read),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    """Download a workspace export as Markdown, PDF, Anki .apkg or Mermaid.
+
+    Read permission required. Artifacts are built exclusively from the
+    allowlisted workspace export archive, so internal metadata, storage paths,
+    embeddings and credentials can never appear in a downloaded file.
+    """
+    export = await WorkspaceExportService.build_export(db, _auth_ws)
+    try:
+        artifact = build_export_artifact(export, export_format)
+    except ExportFormatError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from None
+    return Response(
+        content=artifact.content,
+        media_type=artifact.media_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="{artifact.filename}"',
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @router.post(
