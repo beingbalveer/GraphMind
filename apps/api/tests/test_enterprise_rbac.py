@@ -2,16 +2,24 @@
 
 import json
 import uuid
+from datetime import datetime, timezone
+from unittest.mock import patch
 
 import pytest
 from ai_core import ChatRole, GenerationResult
 from database import get_session_factory
 from httpx import ASGITransport, AsyncClient
 from main import app
+from models.flashcard import FlashcardModel
 from models.rbac import WorkspaceBranchRole
 from models.user import User, WorkspaceMember
 from models.workspace import NodeModel, Workspace
 from services.auth_service import create_access_token
+from services.graph_tools import (
+    CreateSubnodeTool,
+    reset_tool_actor_user_id,
+    set_tool_actor_user_id,
+)
 from sqlalchemy import select
 
 
@@ -655,3 +663,255 @@ async def test_body_node_routes_enforce_branch_overrides() -> None:
                 json={"nodeAId": sibling.id, "nodeBId": other.id},
             )
         assert allowed.status_code == 201, allowed.text
+
+
+@pytest.mark.asyncio
+async def test_learning_stats_contributor_records_own_activity() -> None:
+    """content.contribute covers own learning progress: contributor writes pass."""
+    owner = await _create_user("stats_owner")
+    contributor = await _create_user("stats_contributor")
+    viewer = await _create_user("stats_viewer")
+    outsider = await _create_user("stats_outsider")
+    ws = await _create_workspace(owner.id, "Learning stats RBAC")
+    root = await _add_root_node(ws.id, "Stats source node")
+    async with get_session_factory()() as session:
+        card = FlashcardModel(
+            workspace_id=ws.id,
+            source_node_id=root.id,
+            question="What is RBAC?",
+            answer="Role based access control.",
+            position=0,
+        )
+        session.add(card)
+        await session.commit()
+        card_id = card.id
+
+    async with _client(owner.id) as admin_client:
+        await _add_member_via_api(admin_client, ws.id, contributor.email, "contributor")
+        await _add_member_via_api(admin_client, ws.id, viewer.email, "viewer")
+
+    fixed_clock = datetime(2026, 12, 15, 12, 0, tzinfo=timezone.utc)
+    seed_clock = datetime(2026, 12, 13, 12, 0, tzinfo=timezone.utc)
+
+    async with _client(contributor.id) as client:
+        with patch("services.learning_stats_service.utc_now", return_value=seed_clock):
+            seeded = await client.post(
+                f"/api/v1/workspaces/{ws.id}/learning-stats/activity",
+                json={"eventType": "node_explored", "subjectId": root.id},
+            )
+            assert seeded.status_code == 201, seeded.text
+        with patch("services.learning_stats_service.utc_now", return_value=fixed_clock):
+            activity = await client.post(
+                f"/api/v1/workspaces/{ws.id}/learning-stats/activity",
+                json={"eventType": "node_explored", "subjectId": root.id},
+            )
+            assert activity.status_code == 201
+            review = await client.post(
+                f"/api/v1/workspaces/{ws.id}/learning-stats/flashcards/{card_id}/reviews",
+                json={"rating": "got_it"},
+            )
+            assert review.status_code == 201, review.text
+            freeze = await client.post(
+                f"/api/v1/workspaces/{ws.id}/learning-stats/streak/freeze",
+                json={"date": "2026-12-14"},
+            )
+            assert freeze.status_code == 201, freeze.text
+
+    async with _client(viewer.id) as client:
+        assert (
+            await client.post(
+                f"/api/v1/workspaces/{ws.id}/learning-stats/activity",
+                json={"eventType": "node_explored", "subjectId": root.id},
+            )
+        ).status_code == 403
+        assert (
+            await client.post(
+                f"/api/v1/workspaces/{ws.id}/learning-stats/flashcards/{card_id}/reviews",
+                json={"rating": "got_it"},
+            )
+        ).status_code == 403
+        assert (
+            await client.post(
+                f"/api/v1/workspaces/{ws.id}/learning-stats/streak/freeze",
+                json={"date": "2026-12-14"},
+            )
+        ).status_code == 403
+
+    async with _client(outsider.id) as client:
+        assert (
+            await client.post(
+                f"/api/v1/workspaces/{ws.id}/learning-stats/activity",
+                json={"eventType": "node_explored", "subjectId": root.id},
+            )
+        ).status_code == 404
+        assert (
+            await client.post(
+                f"/api/v1/workspaces/{ws.id}/learning-stats/flashcards/{card_id}/reviews",
+                json={"rating": "got_it"},
+            )
+        ).status_code == 404
+        assert (
+            await client.post(
+                f"/api/v1/workspaces/{ws.id}/learning-stats/streak/freeze",
+                json={"date": "2026-12-14"},
+            )
+        ).status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_tree_chat_authorizes_active_node_not_root() -> None:
+    """A restricted active node must deny tree chat even with no parent_node_id."""
+    owner = await _create_user("tree_owner")
+    editor = await _create_user("tree_editor")
+    ws = await _create_workspace(owner.id, "Tree chat RBAC")
+    root = await _add_root_node(ws.id, "Root")
+    branch = await _add_root_node(ws.id, "Restricted branch")
+    async with get_session_factory()() as session:
+        row = await session.get(NodeModel, branch.id)
+        assert row is not None
+        row.parent_id = root.id
+        await session.commit()
+
+    async with _client(owner.id) as admin_client:
+        member = await _add_member_via_api(admin_client, ws.id, editor.email, "editor")
+        restricted = await admin_client.put(
+            f"/api/v1/workspaces/{ws.id}/members/{member['id']}/branches/{branch.id}",
+            json={"role": "viewer"},
+        )
+        assert restricted.status_code == 200
+
+    stamp = datetime(2026, 12, 15, 12, 0, tzinfo=timezone.utc).isoformat()
+
+    def tree(active_id: str) -> dict:
+        return {
+            "id": f"tree_{uuid.uuid4().hex[:12]}",
+            "rootNodeId": root.id,
+            "activeNodeId": active_id,
+            "nodes": {
+                root.id: {
+                    "id": root.id,
+                    "parentId": None,
+                    "childrenIds": [branch.id],
+                    "role": "user",
+                    "content": root.content,
+                    "createdAt": stamp,
+                },
+                branch.id: {
+                    "id": branch.id,
+                    "parentId": root.id,
+                    "childrenIds": [],
+                    "role": "assistant",
+                    "content": branch.content,
+                    "createdAt": stamp,
+                },
+            },
+            "createdAt": stamp,
+            "updatedAt": stamp,
+        }
+
+    async with _client(editor.id) as client:
+        # No parentNodeId: authorization must use tree.activeNodeId (branch).
+        denied = await client.post(
+            "/api/v1/chat/completions",
+            json={
+                "prompt": "Continue in the restricted branch",
+                "provider": "mock",
+                "workspaceId": ws.id,
+                "tree": tree(branch.id),
+                "enableRag": False,
+            },
+        )
+        assert denied.status_code == 403, denied.text
+        denied_stream = await client.post(
+            "/api/v1/chat/stream",
+            json={
+                "prompt": "Continue in the restricted branch",
+                "provider": "mock",
+                "workspaceId": ws.id,
+                "tree": tree(branch.id),
+                "enableRag": False,
+            },
+        )
+        assert denied_stream.status_code == 403, denied_stream.text
+
+        allowed = await client.post(
+            "/api/v1/chat/completions",
+            json={
+                "prompt": "Continue at the root",
+                "provider": "mock",
+                "workspaceId": ws.id,
+                "tree": tree(root.id),
+                "enableRag": False,
+            },
+        )
+        assert allowed.status_code == 200, allowed.text
+
+
+@pytest.mark.asyncio
+async def test_create_subnode_tool_enforces_actor_and_branch_permissions() -> None:
+    """create_subnode fails closed without an actor and honors branch overrides."""
+    owner = await _create_user("tool_owner")
+    editor = await _create_user("tool_editor")
+    viewer = await _create_user("tool_viewer")
+    ws = await _create_workspace(owner.id, "Tool RBAC")
+    root = await _add_root_node(ws.id, "Root")
+    branch = await _add_root_node(ws.id, "Restricted branch")
+    sibling = await _add_root_node(ws.id, "Editable sibling")
+    async with get_session_factory()() as session:
+        for node_id in (branch.id, sibling.id):
+            row = await session.get(NodeModel, node_id)
+            assert row is not None
+            row.parent_id = root.id
+        await session.commit()
+
+    async with _client(owner.id) as admin_client:
+        editor_member = await _add_member_via_api(admin_client, ws.id, editor.email, "editor")
+        await _add_member_via_api(admin_client, ws.id, viewer.email, "viewer")
+        restricted = await admin_client.put(
+            f"/api/v1/workspaces/{ws.id}/members/{editor_member['id']}/branches/{branch.id}",
+            json={"role": "viewer"},
+        )
+        assert restricted.status_code == 200
+
+    tool = CreateSubnodeTool()
+
+    async def run_as(user_id: str | None, parent_id: str, content: str):
+        token = set_tool_actor_user_id(user_id)
+        try:
+            return await tool.run(
+                {
+                    "parent_id": parent_id,
+                    "content": content,
+                    "workspace_id": ws.id,
+                },
+                tool_call_id="call_rbac",
+            )
+        finally:
+            reset_tool_actor_user_id(token)
+
+    # No authenticated actor context: fail closed, nothing persists.
+    no_actor = await run_as(None, sibling.id, "denied no actor")
+    assert no_actor.is_error
+
+    # Restricted editor cannot write under the viewer-override branch.
+    restricted_res = await run_as(editor.id, branch.id, "denied restricted branch")
+    assert restricted_res.is_error
+
+    # Viewer cannot create subnodes anywhere.
+    viewer_res = await run_as(viewer.id, sibling.id, "denied viewer")
+    assert viewer_res.is_error
+
+    # The same editor can write under an unrestricted sibling.
+    allowed_res = await run_as(editor.id, sibling.id, "allowed tool subnode")
+    assert not allowed_res.is_error, allowed_res.content
+
+    async with get_session_factory()() as session:
+        contents = (
+            await session.scalars(
+                select(NodeModel.content).where(NodeModel.workspace_id == ws.id)
+            )
+        ).all()
+    assert "allowed tool subnode" in contents
+    assert "denied no actor" not in contents
+    assert "denied restricted branch" not in contents
+    assert "denied viewer" not in contents

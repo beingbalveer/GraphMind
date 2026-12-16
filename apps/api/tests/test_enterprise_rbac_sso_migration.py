@@ -19,7 +19,7 @@ MIGRATION_PATH = (
     Path(__file__).parents[1]
     / "alembic"
     / "versions"
-    / "20261215_0018_add_enterprise_rbac_sso.py"
+    / "20261215_0019_add_enterprise_rbac_sso.py"
 )
 
 
@@ -83,10 +83,10 @@ def test_alembic_has_single_linear_head_after_enterprise_migration() -> None:
     config.set_main_option("script_location", str(Path(__file__).parents[1] / "alembic"))
     script = ScriptDirectory.from_config(config)
     heads = script.get_heads()
-    assert heads == ["20261215_0018"]
-    revision = script.get_revision("20261215_0018")
+    assert heads == ["20261215_0019"]
+    revision = script.get_revision("20261215_0019")
     assert revision is not None
-    assert revision.down_revision == "20261215_0017"
+    assert revision.down_revision == "20261215_0018"
 
 
 @pytest.mark.asyncio
