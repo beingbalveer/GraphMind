@@ -37,6 +37,7 @@ from routers import (
     public_catalog,
     public_snapshots,
     publications,
+    quiz,
     roadmap,
     roadmap_jobs,
     study_buddies,
@@ -213,6 +214,7 @@ app.include_router(curator.router, prefix="/api/v1")
 app.include_router(weekly_report.router, prefix="/api/v1")
 app.include_router(discovery.router, prefix="/api/v1")
 app.include_router(flashcards.router, prefix="/api/v1")
+app.include_router(quiz.router, prefix="/api/v1")
 app.include_router(debate.router, prefix="/api/v1")
 app.include_router(flashcards.workspace_router, prefix="/api/v1")
 app.include_router(challenges.router, prefix="/api/v1")

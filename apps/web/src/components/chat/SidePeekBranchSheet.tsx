@@ -34,6 +34,7 @@ import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { ChatMessage } from "./ChatMessage";
 import type { FlashcardGenerationConfig } from "@/lib/flashcardApi";
+import type { QuizGenerationConfig } from "@/lib/quizApi";
 import type {
   ChallengeGenerationConfig,
   CodeChallenge,
@@ -83,6 +84,7 @@ interface SidePeekBranchSheetProps {
   isPromotableNode?: (nodeId: string) => boolean;
   workspaceId?: string;
   flashcardGenerationConfig?: FlashcardGenerationConfig;
+  quizGenerationConfig?: QuizGenerationConfig;
   challengeGenerationConfig?: ChallengeGenerationConfig;
   onChallengeCreated?: (challenge: CodeChallenge) => void;
 }
@@ -196,6 +198,7 @@ export function SidePeekBranchSheet({
   isPromotableNode,
   workspaceId,
   flashcardGenerationConfig,
+  quizGenerationConfig,
   challengeGenerationConfig,
   onChallengeCreated,
 }: SidePeekBranchSheetProps) {
@@ -792,6 +795,7 @@ export function SidePeekBranchSheet({
                       key={msg.id}
                       workspaceId={workspaceId}
                       flashcardGenerationConfig={flashcardGenerationConfig}
+                      quizGenerationConfig={quizGenerationConfig}
                       challengeGenerationConfig={challengeGenerationConfig}
                       onChallengeCreated={onChallengeCreated}
                       message={{
