@@ -12,7 +12,7 @@ Issue: BD-125. Branch: `agent/coder/bd-125` (targets `stage`).
   snapshot), `collab_ops` (deduped persistent op log), `branch_merge_resolutions`
   (canonical sibling order + provenance).
 - `apps/api/alembic/versions/20261215_0021_add_collaboration.py` — additive,
-  linear migration chained after the latest stage head `20261216_0004_bd108_quiz` (single Alembic head).
+  linear migration chained after the latest stage head `20261216_0006_bd126_rbac` (single Alembic head; see Round-4 refresh below).
 - `apps/api/src/services/collab_service.py` — room-scoped persistence, server
   side actor attribution, validation/size limits, idempotent op application,
   safe compaction, workspace role authorization, chat-root validation.
@@ -280,6 +280,57 @@ Re-verification on the refreshed branch:
 - Full web suite (`pnpm --filter @graphmind/web test`): **182 files, 1009 tests
   passed**.
 - `pnpm --filter @graphmind/web typecheck`: passed.
+- `pnpm --filter @graphmind/web build`: passed (Next.js 15.1.7).
+
+## Round-4 stage refresh (2026-12-16)
+
+`origin/stage` advanced to `f3ff526` (BD-122 curriculum and BD-126 enterprise
+SSO/RBAC, Alembic head `20261216_0006_bd126_rbac`,
+`20261216_0006_bd126_rbac -> 20261216_0005_bd122_curriculum -> 20261216_0004_bd108_quiz`).
+Merged `origin/stage` into `agent/coder/bd-125` (merge commit `f3e6df9`, plus
+this evidence commit). Content conflicts resolved:
+- `apps/api/src/routers/workspaces.py` — kept stage's RBAC
+  `authorize_workspace_permission(...PERM_CONTENT_CONTRIBUTE,
+  branch_node_id=data.parent_id)` and passed the authenticated
+  `current_user.id` as `authenticated_actor_id` to
+  `WorkspaceService.add_node_and_edge` so collaboration attribution cannot be
+  spoofed.
+- `apps/api/tests/test_challenge_migration.py`,
+  `test_debate_weekly_report_migration.py`, `test_social_learning_migration.py`,
+  `test_study_planner_migration.py`, `test_teach_back_migration.py` — head
+  assertions updated to the single new head `20261215_0021`.
+- `apps/api/tests/test_auto_curriculum_migration.py` and
+  `test_enterprise_rbac_sso_migration.py` — stage-side head assertions updated
+  to `20261215_0021`.
+- `20261215_0021_add_collaboration.py` re-chained with
+  `down_revision = "20261216_0006_bd126_rbac"` (same unique revision id);
+  `test_teach_back_migration.py` asserts that chain link. No feature logic
+  changed.
+
+Re-verification on the refreshed branch (2026-12-16):
+- `alembic heads`: `20261215_0021 (head)`.
+- `ruff check` on all Python files changed vs `origin/stage`: **All checks passed**.
+- Targeted backend on fresh `graphmind_bd125_r4_test`
+  (`test_collab_crdt`, `test_collab_sync`, `test_branch_merge`,
+  `test_quiz_migration`, `test_teach_back_migration`,
+  `test_challenge_migration`, `test_study_planner_migration`,
+  `test_debate_weekly_report_migration`, `test_social_learning_migration`,
+  `test_auto_curriculum_migration`, `test_enterprise_rbac_sso_migration`):
+  **36 passed** (15.66s).
+- Full backend (`pytest apps/api/tests -q`) on fresh
+  `graphmind_bd125_r4_full_test`: **896 passed** (222.08s).
+- Migration round-trip against fresh `graphmind_bd125_r4_mig_test` (minimal
+  `workspaces`/`nodes` tables seeded, stamped `20261216_0006_bd126_rbac`):
+  upgrade head created `collab_documents`, `collab_ops`,
+  `branch_merge_resolutions`; downgrade to `20261216_0006_bd126_rbac` removed
+  them (0 tables); upgrade head recreated them; `alembic current` ends at
+  `20261215_0021 (head)`.
+- Focused web Vitest (`crdt.test.ts`, `useCollaboration.test.tsx`,
+  `canvas-presence.test.tsx`, `layoutTransport.test.ts`): **20 passed** (4 files).
+- Full web suite (`pnpm --filter @graphmind/web test`): **185 files, 1033 tests
+  passed**.
+- `pnpm --filter @graphmind/web typecheck`: passed.
+- `pnpm --filter @graphmind/web lint`: passed (pre-existing warnings only).
 - `pnpm --filter @graphmind/web build`: passed (Next.js 15.1.7).
 
 ## Limitations
