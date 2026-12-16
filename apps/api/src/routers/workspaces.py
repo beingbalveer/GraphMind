@@ -1,7 +1,7 @@
 from typing import Annotated, Any, Dict, List, Optional
 from uuid import UUID
 
-from database import get_db
+from database import get_db, get_read_db
 from dependencies import (
     get_current_user,
     get_roadmap_user,
@@ -30,6 +30,10 @@ from schemas.workspace import (
     WorkspaceResponse,
     WorkspaceSearchResponse,
     WorkspaceUpdate,
+)
+from services.export_formats_service import (
+    ExportFormatError,
+    build_export_artifact,
 )
 from services.roadmap.save_copy import SaveCopyError, SaveCopyService
 from services.search_service import SearchService
@@ -331,6 +335,37 @@ async def export_workspace(
     return await WorkspaceExportService.build_export(db, _auth_ws)
 
 
+@router.get("/{workspace_id}/export/{export_format}")
+async def export_workspace_format(
+    workspace_id: str,
+    export_format: str,
+    _auth_ws: Workspace = Depends(require_workspace_read),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    """Download a workspace export as Markdown, PDF, Anki .apkg or Mermaid.
+
+    Read permission required. Artifacts are built exclusively from the
+    allowlisted workspace export archive, so internal metadata, storage paths,
+    embeddings and credentials can never appear in a downloaded file.
+    """
+    export = await WorkspaceExportService.build_export(db, _auth_ws)
+    try:
+        artifact = build_export_artifact(export, export_format)
+    except ExportFormatError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from None
+    return Response(
+        content=artifact.content,
+        media_type=artifact.media_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="{artifact.filename}"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
 @router.post(
     "/{workspace_id}/nodes", response_model=NodeResponse, status_code=status.HTTP_201_CREATED
 )
@@ -387,7 +422,7 @@ async def search_workspace_semantic(
     workspace_id: str,
     data: SemanticSearchRequest,
     _auth_ws: Workspace = Depends(require_workspace_read),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_read_db),
 ) -> Dict[str, Any]:
     """
     Execute pgvector cosine similarity search across all embedded nodes (read permission required).
@@ -413,7 +448,7 @@ async def search_workspace(
     workspace_id: str,
     data: SemanticSearchRequest,
     _auth_ws: Workspace = Depends(require_workspace_read),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_read_db),
 ) -> WorkspaceSearchResponse:
     """
     Inventory-backed, permission-scoped graph and file search.
@@ -438,7 +473,7 @@ async def discover_cross_branch_links(
     min_similarity: float = Query(default=0.75, ge=0.0, le=1.0),
     limit: int = Query(default=10, ge=1, le=50),
     _auth_ws: Workspace = Depends(require_workspace_read),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_read_db),
 ) -> Dict[str, Any]:
     """
     Discover cross-branch semantic connection opportunities (read permission required).

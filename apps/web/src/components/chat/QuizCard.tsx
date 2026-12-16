@@ -10,6 +10,7 @@ import {
   createWorkspaceConcept,
   updateWorkspaceConcept,
 } from "@/lib/workspaceApi";
+import { recordLearningActivity } from "@/lib/learningStatsApi";
 
 export type QuizCardFormat =
   | "multiple_choice"
@@ -229,17 +230,26 @@ function SingleQuizCard({
     if (isAnswered) return;
     setSelectedOptionId(optionId);
     const chosen = resolvedOptions.find((option) => option.id === optionId);
+    let correct = chosen?.isCorrect ?? false;
     if (format === "true_false") {
       const normalized = optionId.trim().toLowerCase();
       const chosenText = (chosen?.text ?? "").trim().toLowerCase();
       const chosenBool = /^(true|yes)$/i.test(normalized) || /^(true|yes)$/i.test(chosenText)
         ? "true"
         : "false";
-      const markedCorrect = chosen?.isCorrect ?? chosenBool === expectedAnswer;
-      finishAnswer(markedCorrect);
-      return;
+      correct = chosen?.isCorrect ?? chosenBool === expectedAnswer;
     }
-    finishAnswer(chosen?.isCorrect ?? false);
+    if (workspaceId) {
+      const subject = (item.concept?.trim() || item.question.trim()).slice(0, 128);
+      void recordLearningActivity(workspaceId, {
+        eventType: "quiz_completed",
+        subjectId: subject,
+        metadata: { correct },
+      }).catch((err) => {
+        console.warn("Error recording quiz completion:", err);
+      });
+    }
+    finishAnswer(correct);
   };
 
   const handleSubmitText = (e?: React.FormEvent) => {

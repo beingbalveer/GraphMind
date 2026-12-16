@@ -158,6 +158,9 @@
     --roadmap-switch: #ecece9;
     --canvas-edge: #d4d4d8;
     --canvas-edge-active: #18181b;
+    --canvas-minimap-mastered: var(--success);
+    --canvas-minimap-explored: var(--info);
+    --canvas-minimap-ghost: var(--foreground-subtle);
 
     /* Code Blocks */
     --code-bg: #1e2227;
@@ -275,6 +278,9 @@
     --roadmap-switch: #27272a;
     --canvas-edge: #3f3f46;
     --canvas-edge-active: #fafafa;
+    --canvas-minimap-mastered: var(--success);
+    --canvas-minimap-explored: var(--info);
+    --canvas-minimap-ghost: var(--foreground-subtle);
 
     /* Code Blocks */
     --code-bg: #121215;

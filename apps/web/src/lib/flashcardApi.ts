@@ -20,6 +20,11 @@ const basePath = (workspaceId: string, nodeId: string) =>
 export const listNodeFlashcards = (workspaceId: string, nodeId: string) =>
   apiClient.get<Flashcard[]>(basePath(workspaceId, nodeId));
 
+export const listWorkspaceFlashcards = (workspaceId: string) =>
+  apiClient.get<Flashcard[]>(
+    "/workspaces/" + encodeURIComponent(workspaceId) + "/flashcards"
+  );
+
 export const generateNodeFlashcards = (
   workspaceId: string,
   nodeId: string,

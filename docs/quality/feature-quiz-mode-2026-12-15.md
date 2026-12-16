@@ -1,12 +1,13 @@
 # Feature Evidence: In-Canvas Quick Quiz Mode (BD-108)
 
 - **Date:** 2026-12-15 (review fixes + stage merge 2026-12-16)
-- **Branch:** `agent/coder/bd-108` (rebased by merge onto `origin/stage` at `372eef25520efaeba77f6d6872669161bc11234c`; original task baseline `b6bc378776de569002122ce7733c13c194bd0818`)
+- **Branch:** `agent/coder/bd-108` (merge of `origin/stage` at `a7f7a324b3176aab7025c0c5e14ffd82c26fa396` into the branch; prior base `372eef25520efaeba77f6d6872669161bc11234c`; original task baseline `b6bc378776de569002122ce7733c13c194bd0818`)
 - **Feature:** FEATURE_RESEARCH §2.3 — In-Canvas Quick Quiz Mode
 
 ## Summary of implementation
 
-- Added persisted `quiz_sessions` model + additive Alembic migration `20261215_0014_add_quiz_sessions.py` chained after `20261215_0013` (single linear head).
+- Added persisted `quiz_sessions` model + additive Alembic migration `20261216_0004_bd108_quiz.py` (`revision = "20261216_0004_bd108_quiz"`, `down_revision = "20261215_0020_onboarding"`), re-chained after the current stage head for a single linear head.
+- Merged current `origin/stage` (`a7f7a32`) and resolved the three content conflicts preserving both sides: `apps/api/src/main.py` keeps the `quiz` router plus stage's `publications`, `debate`, and `flashcards.workspace_router` routers; `apps/api/src/models/__init__.py` keeps `QuizSessionModel` plus `UserOnboardingProfile`; `apps/web/src/components/chat/QuizCard.tsx` keeps the multi-format `SingleQuizCard` implementation and preserves BD-111's `recordLearningActivity` `quiz_completed` event (subject `(item.concept?.trim() || item.question.trim()).slice(0, 128)`) in `handleSelect`.
 - Added quick-quiz schemas, service, and workspace-authorized endpoints:
   - `POST /api/v1/workspaces/{workspace_id}/quiz/generate`
   - `GET /api/v1/workspaces/{workspace_id}/quiz/{quiz_id}`
@@ -18,6 +19,7 @@
 - Extended the existing `quiz` fenced card renderer (`QuizCard.tsx`) for true/false, fill-in-the-blank input, open-ended textarea with grading feedback/model answer, explanations, and retry states while keeping legacy multiple-choice behavior/tests intact.
 - Added accessible `QuickQuizSurface` (shared Drawer/inline, loading/error/empty/retry, progressbar, keyboard focus flow, semantic tokens, dark mode, resume via stored quiz id, `concept-mastery-updated` event) and wired “Quiz me on this” into assistant messages via `LearningActions`/action row and `SidePeekBranchSheet`/canvas side-peek.
 - Extended `apps/api/skills/quiz_master/SKILL.md` with the structured quick-quiz contract while preserving legacy fenced quiz cards.
+- Merge/review-round-2 fixes: merged current `origin/stage` (`a7f7a32`) resolving the three conflicts without dropping stage features or BD-111 learning activity recording, renamed/re-chained the quiz migration to `20261216_0004_bd108_quiz` after `20261215_0020_onboarding`, and updated every migration head assertion/evidence reference.
 - Did not edit `docs/ROADMAP.md`, `docs/PRD.md`, `docs/integration/HANDOFF.md`, or `docs/integration/LEARNING_STUDIO_BACKLOG.md`.
 
 ## Changed files
@@ -28,11 +30,16 @@
 - `apps/api/src/services/quiz_service.py` (new)
 - `apps/api/src/routers/quiz.py` (new)
 - `apps/api/src/main.py`
-- `apps/api/alembic/versions/20261215_0014_add_quiz_sessions.py` (new)
+- `apps/api/alembic/versions/20261216_0004_bd108_quiz.py` (new; re-chained after `20261215_0020_onboarding`)
 - `apps/api/skills/quiz_master/SKILL.md`
 - `apps/api/tests/test_quiz_service.py` (new)
 - `apps/api/tests/test_quiz_endpoints.py` (new)
-- `apps/api/tests/test_quiz_migration.py` (new)
+- `apps/api/tests/test_quiz_migration.py` (new; re-chained head/path assertions)
+- `apps/api/tests/test_challenge_migration.py`
+- `apps/api/tests/test_debate_weekly_report_migration.py`
+- `apps/api/tests/test_social_learning_migration.py`
+- `apps/api/tests/test_study_planner_migration.py`
+- `apps/api/tests/test_teach_back_migration.py`
 - `apps/web/src/lib/quizApi.ts` (new)
 - `apps/web/src/components/chat/QuizCard.tsx`
 - `apps/web/src/components/quiz/QuickQuizSurface.tsx` (new)
@@ -47,29 +54,41 @@
 
 ## Commands and results
 
-Environment: isolated test database `graphmind_bd108_test` on the merged `origin/stage` (`372eef2`) tree; repo Python 3.12 virtualenv used for pytest/ruff; web dependencies resolved via the repository's local `node_modules`.
+Environment: isolated test database `graphmind_bd108_merge_test` on the merged `origin/stage` (`a7f7a32`) tree; repo Python 3.12 virtualenv used for pytest/ruff; web dependencies resolved via pnpm offline install from the workspace store.
 
 ### Backend
 
 ```bash
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd108_test" \
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd108_merge_test" \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest \
   apps/api/tests/test_quiz_service.py apps/api/tests/test_quiz_endpoints.py \
-  apps/api/tests/test_quiz_migration.py apps/api/tests/test_mastery_service.py \
-  apps/api/tests/test_flashcard_endpoints.py apps/api/tests/test_flashcard_cascade.py -q
+  apps/api/tests/test_quiz_migration.py apps/api/tests/test_challenge_migration.py \
+  apps/api/tests/test_debate_weekly_report_migration.py \
+  apps/api/tests/test_social_learning_migration.py \
+  apps/api/tests/test_study_planner_migration.py apps/api/tests/test_teach_back_migration.py \
+  apps/api/tests/test_canvas_view_state_migration.py apps/api/tests/test_mastery_service.py -q
 ```
 
-Result: `23 passed, 7 warnings` (Starlette HTTP_422 and SQLAlchemy Inspector deprecation warnings only).
+Result: `28 passed, 9 warnings` (Starlette HTTP_422 and SQLAlchemy Inspector deprecation warnings only).
+
+```bash
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd108_merge_test" \
+  /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest apps/api/tests -q
+```
+
+Result: `841 passed, 24 warnings` on the merged tree.
 
 ```bash
 /Users/balveerd/Projects/AI/GraphMind/.venv/bin/ruff check apps/api/src \
   apps/api/tests/test_quiz_service.py apps/api/tests/test_quiz_endpoints.py \
-  apps/api/tests/test_quiz_migration.py
+  apps/api/tests/test_quiz_migration.py apps/api/tests/test_challenge_migration.py \
+  apps/api/tests/test_debate_weekly_report_migration.py apps/api/tests/test_social_learning_migration.py \
+  apps/api/tests/test_study_planner_migration.py apps/api/tests/test_teach_back_migration.py
 ```
 
 Result: `All checks passed!`.
 
-`python -m alembic heads` result: `20261215_0014 (head)` — single linear head after `20261215_0013`; migration round-trip/idempotency verified by `test_quiz_migration.py`.
+`python -m alembic heads` result: `20261216_0004_bd108_quiz (head)` — single linear head after `20261215_0020_onboarding`; migration round-trip/idempotency verified by `test_quiz_migration.py` and the stage migration-head assertions were updated to the new single head.
 
 ### Frontend
 
@@ -104,7 +123,7 @@ Full web suite:
 pnpm --filter @graphmind/web exec vitest run
 ```
 
-Result: `147 passed (147 files), 799 passed (799 tests)`.
+Result: `178 passed (178 files), 989 passed (989 tests)` on the merged tree; `next build` succeeded (exit 0).
 
 ## Coverage added
 

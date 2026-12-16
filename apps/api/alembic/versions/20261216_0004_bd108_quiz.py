@@ -1,8 +1,12 @@
 """add quiz sessions table
 
-Revision ID: 20261215_0014
-Revises: 20261215_0013
-Create Date: 2026-12-15
+Revision ID: 20261216_0004_bd108_quiz
+Revises: 20261215_0020_onboarding
+Create Date: 2026-12-16
+
+The stored revision id stays within Alembic's default 32-character
+``alembic_version.version_num`` column; the descriptive feature suffix lives in
+the migration filename.
 """
 
 from typing import Sequence, Union
@@ -12,8 +16,8 @@ from alembic import op
 from sqlalchemy.engine.reflection import Inspector
 
 # revision identifiers, used by Alembic.
-revision: str = "20261215_0014"
-down_revision: Union[str, None] = "20261215_0013"
+revision: str = "20261216_0004_bd108_quiz"
+down_revision: Union[str, None] = "20261215_0020_onboarding"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

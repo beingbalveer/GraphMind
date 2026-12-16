@@ -32,9 +32,13 @@ graphmind.app/w/{workspaceId}/chat/{chatId}
 | `/w/{workspaceId}/chat/{chatId}` | `app/w/[workspaceId]/chat/[chatId]/page.tsx` | Chat (thread) view |
 | `/w/{workspaceId}/chat/{chatId}/canvas` | `app/w/[workspaceId]/chat/[chatId]/canvas/page.tsx` | Canvas/graph view for same chat |
 | `/w/{workspaceId}/settings` | `app/w/[workspaceId]/settings/page.tsx` | *(Future)* Workspace config |
+| `/w/{workspaceId}/stats` | `app/w/[workspaceId]/stats/page.tsx` | Learning dashboard, weekly consistency, and streak tracker |
 | `/w/{workspaceId}/planner` | `app/w/[workspaceId]/planner/page.tsx` | Study Session Planner (persisted micro-session plan) |
+| `/w/{workspaceId}/mobile-review` | `app/w/[workspaceId]/mobile-review/page.tsx` | Mobile-first review queue (standalone shell outside chat/canvas) |
 | `/w/{workspaceId}/search` | `app/w/[workspaceId]/search/page.tsx` | *(Future Phase 5)* Semantic search |
 | `/w/{workspaceId}/agents` | `app/w/[workspaceId]/agents/page.tsx` | *(Future Phase 6)* Agent runtime |
+| `/onboarding` | `app/onboarding/page.tsx` | First-run 3-question goal-setting flow (protected) |
+| `/templates` | `app/templates/page.tsx` | Curated career path templates preview and generation (protected) |
 
 ---
 
@@ -87,6 +91,7 @@ Query params are reserved **only** for transient, optional navigation state:
 |---|---|---|
 | `?node={nodeId}` | `/w/{wid}/chat/{cid}` and `/canvas` | Scroll-to and highlight a specific message node |
 | `?branch={nodeId}` | `/w/{wid}/chat/{cid}` | Open a branch in the chat side peek |
+| `?template={templateId}` | `/templates` | Select the optional career-template preview; template identity is not workspace/chat identity |
 
 **Never use query params for:**
 - Active workspace selection
@@ -170,6 +175,12 @@ export const buildCanvasUrl = (workspaceId: string, chatId: string) =>
 
 export const buildNodeUrl = (workspaceId: string, chatId: string, nodeId: string) =>
   `/w/${workspaceId}/chat/${chatId}?node=${nodeId}`;
+
+/** Onboarding and curated career templates (Phase 7) */
+export const buildDashboardUrl = () => "/";
+export const buildOnboardingUrl = () => "/onboarding";
+export const buildCareerTemplatesUrl = (templateId?: string) =>
+  templateId ? `/templates?template=${encodeURIComponent(templateId)}` : "/templates";
 ```
 
 All URL construction in the app must go through these helpers. This is the single source of truth. If the scheme changes, only this file changes.
