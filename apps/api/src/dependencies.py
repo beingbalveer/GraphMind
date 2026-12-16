@@ -1,4 +1,5 @@
 import sys
+from datetime import datetime, timezone
 from typing import Optional
 
 import structlog
@@ -20,6 +21,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = structlog.get_logger()
 settings = get_settings()
+
+
+def get_now() -> datetime:
+    """Shared UTC clock dependency; tests override this to freeze time."""
+    return datetime.now(timezone.utc)
 
 
 async def get_roadmap_user(

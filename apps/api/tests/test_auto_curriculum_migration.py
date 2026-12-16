@@ -67,7 +67,7 @@ def test_alembic_has_single_linear_head() -> None:
     config = Config(str(config_path))
     config.set_main_option("script_location", str(Path(__file__).parents[1] / "alembic"))
     script = ScriptDirectory.from_config(config)
-    assert script.get_heads() == ["20261216_0008_bd115_annotations"]
+    assert script.get_heads() == ["20261216_0009_bd107_reviews"]
     revision = script.get_revision("20261216_0005_bd122_curriculum")
     assert revision is not None
     assert revision.down_revision == "20261216_0004_bd108_quiz"

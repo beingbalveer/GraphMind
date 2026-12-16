@@ -38,6 +38,10 @@ export const buildLibraryUrl = (
 export const buildSettingsUrl = (workspaceId: string): string =>
   `/w/${workspaceId}/settings`;
 
+/** /w/{workspaceId}/review — Daily FSRS spaced-repetition review queue */
+export const buildReviewUrl = (workspaceId: string): string =>
+  `/w/${workspaceId}/review`;
+
 /** /w/{workspaceId}/stats — Learning dashboard & streak consistency */
 export const buildLearningStatsUrl = (workspaceId: string): string =>
   `/w/${workspaceId}/stats`;

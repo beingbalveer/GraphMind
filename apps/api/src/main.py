@@ -40,6 +40,7 @@ from routers import (
     publications,
     quiz,
     reexplain,
+    reviews,
     roadmap,
     roadmap_jobs,
     security,
@@ -224,6 +225,7 @@ app.include_router(discovery.router, prefix="/api/v1")
 app.include_router(flashcards.router, prefix="/api/v1")
 app.include_router(quiz.router, prefix="/api/v1")
 app.include_router(debate.router, prefix="/api/v1")
+app.include_router(reviews.router, prefix="/api/v1")
 app.include_router(flashcards.workspace_router, prefix="/api/v1")
 app.include_router(challenges.router, prefix="/api/v1")
 app.include_router(teach_back.router, prefix="/api/v1")

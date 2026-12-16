@@ -11,12 +11,14 @@ import {
   FolderOpen,
   MessageSquare,
   Map,
+  RotateCcw,
   BarChart3,
   Smartphone,
   CalendarClock,
 } from "lucide-react";
 import { ChatItem } from "@/lib/workspaceApi";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { NavigationItem } from "@/components/ui/navigation-item";
 import { Input } from "@/components/ui/input";
 import { LogoBadge } from "@/components/ui/Logo";
@@ -46,6 +48,9 @@ interface ChatSidebarProps {
   onOpenFileLibrary?: () => void;
   onOpenRoadmap?: () => void;
   isRoadmapActive?: boolean;
+  onOpenReview?: () => void;
+  isReviewActive?: boolean;
+  reviewDueCount?: number;
   onOpenLearningStats?: () => void;
   isStatsActive?: boolean;
   onOpenPlanner?: () => void;
@@ -73,8 +78,11 @@ export function ChatSidebar({
   onNewChat,
   onOpenFileLibrary,
   onOpenRoadmap,
+  onOpenReview,
   isLibraryActive = false,
   isRoadmapActive = false,
+  isReviewActive = false,
+  reviewDueCount,
   onOpenLearningStats,
   isStatsActive = false,
   onOpenPlanner,
@@ -130,6 +138,7 @@ export function ChatSidebar({
   const renderChatItem = (chat: ChatItem) => {
     const isActive =
       !isLibraryActive &&
+      !isReviewActive &&
       !isStatsActive &&
       !isPlannerActive &&
       !isMobileReviewActive &&
@@ -328,6 +337,29 @@ export function ChatSidebar({
               aria-label="Learning Roadmap"
             >
               Learning Roadmap
+            </NavigationItem>
+          )}
+
+          {onOpenReview && (
+            <NavigationItem
+              onClick={onOpenReview}
+              icon={<RotateCcw />}
+              collapsed={!isOpen}
+              active={isReviewActive}
+              title="Review Today"
+              aria-label="Review Today"
+              trailing={
+                typeof reviewDueCount === "number" ? (
+                  <Badge
+                    variant={reviewDueCount > 0 ? "warning" : "secondary"}
+                    aria-label={`${reviewDueCount} cards due today`}
+                  >
+                    {reviewDueCount}
+                  </Badge>
+                ) : undefined
+              }
+            >
+              Review Today
             </NavigationItem>
           )}
 

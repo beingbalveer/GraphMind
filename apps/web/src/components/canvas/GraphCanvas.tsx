@@ -51,6 +51,8 @@ export interface GraphCanvasProps {
   onCenterActiveRef?: React.MutableRefObject<(() => void) | null>;
   onAutoLayoutRef?: React.MutableRefObject<(() => void) | null>;
   onPaneClick?: () => void; isSidePeekOpen?: boolean;
+  /** Message node ids whose persisted FSRS state is at risk of forgetting. */
+  reviewNodeIds?: ReadonlySet<string>;
   annotationsByNode?: Record<string, NodeAnnotation[]>;
   /** Start a focused chat prompt from a prioritized gap ("Start exploring"). */
   onStartTopic?: (
@@ -60,7 +62,7 @@ export interface GraphCanvasProps {
 }
 
 export function GraphCanvas({ tree, workspaceId, chatId, isStreaming = false, loading = false, onSelectNode, onDeleteBranch,
-  onDiscoveryNodeCreated, onFitViewRef, onCenterActiveRef, onAutoLayoutRef, onPaneClick, isSidePeekOpen = false,
+  onDiscoveryNodeCreated, onFitViewRef, onCenterActiveRef, onAutoLayoutRef, onPaneClick, isSidePeekOpen = false, reviewNodeIds,
   annotationsByNode, onStartTopic, teachBackGenerationConfig }: GraphCanvasProps) {
   const [showMinimap, setShowMinimap] = useState(false);
   const [showMastery, setShowMastery] = useState(false);
@@ -270,6 +272,7 @@ export function GraphCanvas({ tree, workspaceId, chatId, isStreaming = false, lo
       level: concepts[0].masteryLevel, score: concepts.reduce((sum, concept) => sum + concept.confidenceScore, 0) / concepts.length,
       primaryConcept: concepts[0].name, totalConcepts: concepts.length,
     } : undefined;
+    const reviewRequired = Boolean(reviewNodeIds && item.itemIds.some(id => reviewNodeIds.has(id)));
     const itemAnnotations = collectAnnotationsForNodeIds(annotationsByNode, item.itemIds);
     const heat = showMastery ? resolveHeatmapEntry(heatmap, item) : undefined;
     const teachBackNode = tree
@@ -287,14 +290,14 @@ export function GraphCanvas({ tree, workspaceId, chatId, isStreaming = false, lo
     return <ConversationCanvasCard item={item} selected={activeItems.has(item.id)}
       streaming={isStreaming && item.itemIds.includes(tree?.activeNodeId ?? "")} onSelect={onSelectNode}
       onDelete={replay ? undefined : onDeleteBranch} onTeachBack={onTeachBack}
-      mastery={evidence} annotations={itemAnnotations} heat={heat}
+      mastery={evidence} annotations={itemAnnotations} reviewRequired={reviewRequired} heat={heat}
       onEnrich={!replay && workspaceId && chatId ? handleEnrichRequest : undefined}
       dimmed={Boolean(focusItemIds && !focusItemIds.has(item.id))}
       collapsed={collapsed}
       hiddenCount={collapsed ? collapsedView.hiddenCounts[item.id] ?? 0 : 0}
       onToggleCollapse={replay ? undefined : toggleCollapse} />;
   }, [showMastery, mastery, heatmap, activeItems, isStreaming, tree, onSelectNode, onDeleteBranch, replay, workspaceId, chatId,
-    handleEnrichRequest, annotationsByNode, focusItemIds, collapsedSet, collapsedView.hiddenCounts, toggleCollapse]);
+    handleEnrichRequest, reviewNodeIds, annotationsByNode, focusItemIds, collapsedSet, collapsedView.hiddenCounts, toggleCollapse]);
   const enrichNodeId = enrichTarget?.nodeId ?? activeAssistantNodeId ?? tree?.activeNodeId ?? null;
   if (loading && !graphReady)
     return (

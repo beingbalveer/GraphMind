@@ -17,6 +17,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { CanvasItem } from "@/lib/canvas/types";
+import { ReviewBadge } from "@/components/reviews/ReviewBadge";
 import type { ExplorationDepth, NodeHeatmapEntry } from "@graphmind/shared";
 import {
   DEPTH_LABELS,
@@ -44,6 +45,7 @@ interface CanvasCardProps {
   compact?: boolean;
   expanded?: boolean;
   completed?: boolean;
+  reviewRequired?: boolean;
   annotations?: NodeAnnotation[];
   locked?: boolean;
   lockedLabel?: string;
@@ -60,6 +62,7 @@ export function CanvasCard({
   compact = false,
   expanded,
   completed,
+  reviewRequired = false,
   annotations,
   locked = false,
   lockedLabel,
@@ -106,7 +109,7 @@ export function CanvasCard({
         onSelect(item.selectionId);
       }}
       className={cn(
-        "w-full min-w-0 flex-col whitespace-normal border",
+        "relative w-full min-w-0 flex-col whitespace-normal border",
         "transition-[opacity,background-color] duration-300 ease-out motion-reduce:transition-none",
         compact
           ? "h-16 items-center justify-center gap-1 rounded-lg p-2 text-center"
@@ -163,6 +166,9 @@ export function CanvasCard({
         <span className="canvas-card-summary line-clamp-2 w-full break-words text-xs font-normal leading-4 text-foreground-muted">
           {item.summary}
         </span>
+      )}
+      {reviewRequired && (
+        <ReviewBadge className="absolute -left-2 -top-2 shadow-2xs" />
       )}
       {(!compact || item.metaLabel || locked || heat) && (
         <span

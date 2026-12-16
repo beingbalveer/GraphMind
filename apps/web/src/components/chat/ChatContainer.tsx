@@ -41,6 +41,9 @@ import { useRoadmap } from "@/hooks/useRoadmap";
 import { useDailyPlan } from "@/hooks/useDailyPlan";
 import { RoadmapWorkspace } from "@/components/roadmap/RoadmapWorkspace";
 import { RoadmapHeader } from "@/components/roadmap/RoadmapHeader";
+import { ReviewWorkspaceView } from "@/components/reviews/ReviewWorkspaceView";
+import { DecayNudge } from "@/components/reviews/DecayNudge";
+import { useReviewSummary } from "@/hooks/useReviewSummary";
 import { roadmapRouteMode } from "@/lib/urls";
 import { GraphCanvas } from "../canvas/GraphCanvas";
 import { PresenceLayer } from "../canvas/PresenceLayer";
@@ -81,6 +84,7 @@ import { safeGetItem, safeSetItem } from "@/lib/storage";
 import {
   ChatHeader,
   LibraryHeader,
+  ReviewHeader,
   PlannerHeader,
   SettingsHeader,
   StatsHeader,
@@ -98,6 +102,7 @@ import {
   buildPlannerUrl,
   buildNodeUrl,
   buildBranchUrl,
+  buildReviewUrl,
 } from "@/lib/urls";
 import { recordLearningActivity } from "@/lib/learningStatsApi";
 import {
@@ -394,6 +399,24 @@ export function ChatContainer({
       router.push(buildWorkspaceUrl(currentWorkspace.id));
     }
   }, [currentWorkspace, router]);
+
+  const handleOpenReview = useCallback(() => {
+    if (currentWorkspace) {
+      router.push(buildReviewUrl(currentWorkspace.id));
+    }
+  }, [currentWorkspace, router]);
+
+  const { summary: reviewSummary, alerts: decayAlerts } = useReviewSummary(
+    currentWorkspace?.id ?? null,
+  );
+  const reviewNodeIds = useMemo(
+    () => new Set((decayAlerts ?? []).map((alert) => alert.nodeId)),
+    [decayAlerts],
+  );
+  const atRiskTopicIds = useMemo(
+    () => new Set((decayAlerts ?? []).flatMap((alert) => alert.topicIds)),
+    [decayAlerts],
+  );
 
   const handleOpenLearningStats = useCallback(() => {
     if (currentWorkspace) {
@@ -940,6 +963,7 @@ export function ChatContainer({
             !targetChatId &&
             viewMode !== "settings" &&
             viewMode !== "library" &&
+            viewMode !== "review" &&
             viewMode !== "stats" &&
             viewMode !== "planner"
           ) {
@@ -950,6 +974,7 @@ export function ChatContainer({
             targetChatId &&
             ws &&
             viewMode !== "settings" &&
+            viewMode !== "review" &&
             viewMode !== "stats" &&
             viewMode !== "planner"
           ) {
@@ -991,11 +1016,13 @@ export function ChatContainer({
         ? "library"
         : pathname.endsWith("/settings")
           ? "settings"
-          : pathname.endsWith("/stats")
-            ? "stats"
-            : pathname.endsWith("/planner")
-              ? "planner"
-              : "chat";
+          : pathname.endsWith("/review")
+            ? "review"
+            : pathname.endsWith("/stats")
+              ? "stats"
+              : pathname.endsWith("/planner")
+                ? "planner"
+                : "chat";
     setViewMode((prev) => (prev !== targetViewMode ? targetViewMode : prev));
 
     // 2. Sync chatId from path: /w/{workspaceId}/chat/{chatId}
@@ -2913,6 +2940,9 @@ export function ChatContainer({
             onNewChat={roadmap.view && !roadmap.view.canWrite ? undefined : handleRequestNewChat}
             onOpenRoadmap={roadmap.view ? handleOpenRoadmap : undefined}
             isRoadmapActive={roadmapMode === "page"}
+            onOpenReview={handleOpenReview}
+            isReviewActive={viewMode === "review"}
+            reviewDueCount={reviewSummary?.dueToday ?? 0}
             onOpenLearningStats={handleOpenLearningStats}
             isStatsActive={viewMode === "stats"}
             onOpenPlanner={handleOpenPlanner}
@@ -2949,6 +2979,13 @@ export function ChatContainer({
             />
           ) : viewMode === "settings" ? (
             <SettingsHeader
+              isSidebarOpen={isSidebarOpen}
+              onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
+            />
+          ) : viewMode === "review" ? (
+            <ReviewHeader
+              dueToday={reviewSummary?.dueToday}
+              overdue={reviewSummary?.overdue}
               isSidebarOpen={isSidebarOpen}
               onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
             />
@@ -3055,7 +3092,7 @@ export function ChatContainer({
           waitingForRoadmap ||
           viewMode === "settings" ||
           viewMode === "stats" ||
-          viewMode === "planner" ? undefined : (
+          (viewMode === "review" || viewMode === "planner") ? undefined : (
             <RightSidebar
               isOpen={isRightSidebarOpen}
               onToggle={handleToggleRightSidebar}
@@ -3090,6 +3127,7 @@ export function ChatContainer({
               actionError={learningError}
               onSaved={roadmap.view.canWrite ? roadmap.updateView : undefined}
               onReload={roadmap.refresh}
+              atRiskTopicIds={atRiskTopicIds}
               dailyPlan={dailyPlan}
             />
             <TopicBriefDrawer
@@ -3108,6 +3146,10 @@ export function ChatContainer({
               onOpenTopic={setSelectedTopicId}
             />
           </>
+        ) : viewMode === "review" ? (
+          <ReviewWorkspaceView
+            workspaceId={currentWorkspace?.id || initialWorkspaceId || ""}
+          />
         ) : viewMode === "stats" ? (
           <LearningStatsView workspaceId={currentWorkspace?.id || ""} />
         ) : viewMode === "settings" ? (
@@ -3180,6 +3222,7 @@ export function ChatContainer({
               onAutoLayoutRef={autoLayoutRef}
               onPaneClick={handleCloseSidePeek}
               isSidePeekOpen={isSidePeekOpen}
+              reviewNodeIds={reviewNodeIds}
               annotationsByNode={annotationsByNode}
               teachBackGenerationConfig={flashcardGenerationConfig}
             />
@@ -3476,6 +3519,17 @@ export function ChatContainer({
             </div>
           </div>
         )}
+
+        {currentWorkspace &&
+          viewMode !== "review" &&
+          viewMode !== "settings" &&
+          viewMode !== "library" && (
+            <DecayNudge
+              workspaceId={currentWorkspace.id}
+              alerts={decayAlerts}
+              className="absolute right-4 top-4 z-20"
+            />
+          )}
 
         {/* Interactive Notion-Style Side-Peek Branch Sheet */}
         <SidePeekBranchSheet

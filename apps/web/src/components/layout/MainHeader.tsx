@@ -17,6 +17,7 @@ export type ViewMode =
   | "canvas"
   | "library"
   | "settings"
+  | "review"
   | "stats"
   | "planner";
 

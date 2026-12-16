@@ -39,6 +39,7 @@ export function RoadmapWorkspace({
   actionError,
   onSaved,
   onReload,
+  atRiskTopicIds,
   dailyPlan,
 }: {
   view: CurriculumView;
@@ -49,6 +50,7 @@ export function RoadmapWorkspace({
   actionError?: string | null;
   onSaved?: (view: CurriculumView) => void;
   onReload?: () => Promise<void>;
+  atRiskTopicIds?: ReadonlySet<string>;
   dailyPlan?: DailyPlanWorkspaceState;
 }) {
   const topics = selectedCoreTopics(view);
@@ -102,6 +104,7 @@ export function RoadmapWorkspace({
           progress={view.progress[item.id]}
           gate={view.gates?.[item.id]}
           onOpen={onOpenTopic}
+          atRisk={atRiskTopicIds?.has(item.id)}
           locked={Boolean(lock && !lock.unlocked)}
           unlockDate={lock && !lock.unlocked ? lock.date : undefined}
         />
@@ -176,6 +179,7 @@ export function RoadmapWorkspace({
                       onOpen={onOpenTopic}
                       effortMinutes={session.minutes}
                       sessionSequence={split ? session.sequence : undefined}
+                      atRisk={atRiskTopicIds?.has(topic.id)}
                       locked={Boolean(
                         planTopics.get(topic.id) &&
                           !planTopics.get(topic.id)!.unlocked,

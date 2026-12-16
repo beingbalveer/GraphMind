@@ -7,6 +7,7 @@ import type {
   TopicGateState,
   TopicProgressData,
 } from "@/lib/roadmapTypes";
+import { ReviewBadge } from "@/components/reviews/ReviewBadge";
 export function TopicRow({
   topic,
   progress,
@@ -14,6 +15,7 @@ export function TopicRow({
   onOpen,
   effortMinutes = topic.estimateMinutes,
   sessionSequence,
+  atRisk = false,
   locked: deadlineLocked = false,
   unlockDate,
 }: {
@@ -23,6 +25,7 @@ export function TopicRow({
   onOpen?: (id: string) => void;
   effortMinutes?: number | null;
   sessionSequence?: number;
+  atRisk?: boolean;
   locked?: boolean;
   unlockDate?: string | null;
 }) {
@@ -55,6 +58,7 @@ export function TopicRow({
       >
         {topic.title}
       </span>
+      {atRisk && <ReviewBadge className="shrink-0" />}
       {gateLocked && (
         <span
           className="flex shrink-0 items-center gap-1 text-xs font-normal text-foreground-muted"

@@ -22,14 +22,16 @@ export interface ThreadNodeData extends Record<string, unknown> {
   onSelectThread?: (threadId: string) => void; onDeleteThread?: (threadId: string) => void;
   onTeachBackThread?: (nodeId: string) => void;
   masteryInfo?: ThreadMasteryInfo; isHeatmapMode?: boolean; heat?: NodeHeatmapEntry;
+  reviewRequired?: boolean;
 }
 
 export function ConversationCanvasCard({ item, selected, streaming, onSelect, onDelete, onTeachBack, onEnrich, mastery, annotations, heat,
-  dimmed = false, collapsed = false, hiddenCount = 0, onToggleCollapse }: {
+  reviewRequired = false, dimmed = false, collapsed = false, hiddenCount = 0, onToggleCollapse }: {
   item: CanvasItem; selected: boolean; streaming: boolean;
   onSelect: (id: string) => void; onDelete?: (id: string) => void;
   onTeachBack?: (nodeId: string) => void; onEnrich?: (id: string) => void;
   mastery?: ThreadMasteryInfo; annotations?: NodeAnnotation[];
+  reviewRequired?: boolean;
   heat?: NodeHeatmapEntry;
   dimmed?: boolean; collapsed?: boolean; hiddenCount?: number;
   onToggleCollapse?: (itemId: string) => void;
@@ -47,7 +49,7 @@ export function ConversationCanvasCard({ item, selected, streaming, onSelect, on
   // Portalled confirmation events still bubble through the React node tree.
   return <div className="relative" data-canvas-node-wrapper={item.id} data-dimmed={dimmed ? "true" : undefined}
     data-collapsed={collapsed ? "true" : undefined} onClick={event => event.stopPropagation()}>
-    <CanvasCard item={item} selected={selected} streaming={streaming} onSelect={onSelect} annotations={annotations} dimmed={dimmed} heat={heat} />
+    <CanvasCard item={item} selected={selected} streaming={streaming} onSelect={onSelect} annotations={annotations} reviewRequired={reviewRequired} dimmed={dimmed} heat={heat} />
     {onToggleCollapse && <div className="nodrag absolute left-1 top-1" onClick={event => event.stopPropagation()}>
       <Button variant="ghost" size="iconSm" aria-expanded={!collapsed}
         aria-label={collapsed ? `Expand ${title}` : `Collapse ${title}`}
@@ -102,7 +104,7 @@ export const ThreadGraphNode = memo(function ThreadGraphNode({ data, targetPosit
       onSelect={id => data.onSelectThread?.(id)} onDelete={data.onDeleteThread}
       onTeachBack={data.onTeachBackThread}
       mastery={data.isHeatmapMode ? data.masteryInfo : undefined}
-      heat={data.heat} />
+      reviewRequired={data.reviewRequired} heat={data.heat} />
     <Handle type="source" position={sourcePosition} className="!size-1 !bg-canvas-connector" />
   </div>;
 });

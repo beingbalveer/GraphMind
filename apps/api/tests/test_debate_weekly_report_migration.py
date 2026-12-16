@@ -73,7 +73,7 @@ def test_alembic_has_single_linear_head() -> None:
     )
     script = ScriptDirectory.from_config(config)
     heads = script.get_heads()
-    assert heads == ["20261216_0008_bd115_annotations"]
+    assert heads == ["20261216_0009_bd107_reviews"]
     assert len(REVISION_ID) <= 32  # matches alembic_version.version_num VARCHAR(32)
     revision = script.get_revision(REVISION_ID)
     assert revision is not None

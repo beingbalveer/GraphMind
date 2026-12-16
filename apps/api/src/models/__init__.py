@@ -4,7 +4,7 @@ from models.canvas import CanvasLayoutModel
 from models.challenge import ChallengeSubmissionModel, CodeChallengeModel
 from models.collaboration import BranchMergeResolution, CollabDocument, CollabOp
 from models.debate import DebateSessionModel, DebateTurnModel
-from models.flashcard import FlashcardModel
+from models.flashcard import FlashcardModel, FlashcardReviewModel, FlashcardReviewStateModel
 from models.learning_modes import (
     AnalogyModel,
     AnalogyVoteModel,
@@ -134,6 +134,8 @@ __all__ = [
     "ConceptModel",
     "node_concepts",
     "FlashcardModel",
+    "FlashcardReviewStateModel",
+    "FlashcardReviewModel",
     "NodeAnnotationModel",
     "QuizSessionModel",
     "UserOnboardingProfile",

@@ -91,7 +91,7 @@ def test_migration_links_to_the_linear_head() -> None:
         if down_match.group(1):
             down_revisions.add(down_match.group(1))
     heads = revisions - down_revisions
-    assert heads == {"20261216_0008_bd115_annotations"}, f"expected a single linear head, found {sorted(heads)}"
+    assert heads == {"20261216_0009_bd107_reviews"}, f"expected a single linear head, found {sorted(heads)}"
 
 
 @pytest.mark.asyncio

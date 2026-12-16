@@ -1,4 +1,5 @@
 import uuid
+
 import pytest
 from httpx import ASGITransport, AsyncClient
 from main import app
@@ -249,7 +250,7 @@ async def test_standalone_root_survives_snapshot_and_resume_recovery(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Verifies that a newly created root survives refresh and can be resumed even before any assistant response is persisted."""
-    from ai_core import GenerationResult, StreamChunk
+    from ai_core import StreamChunk
     from routers import chat as chat_router
 
     stream_called = False
