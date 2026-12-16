@@ -32,6 +32,7 @@ from routers import (
     learning_modes,
     learning_stats,
     mastery,
+    onboarding,
     public_catalog,
     public_snapshots,
     publications,
@@ -230,6 +231,7 @@ app.include_router(publications.router, prefix="/api/v1")
 app.include_router(study_buddies.router, prefix="/api/v1")
 app.include_router(weekly_challenges.router, prefix="/api/v1")
 app.include_router(users.router, prefix="/api/v1")
+app.include_router(onboarding.router, prefix="/api/v1")
 app.include_router(study_planner.router, prefix="/api/v1")
 
 
