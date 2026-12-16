@@ -1,3 +1,4 @@
+import uuid
 from collections import deque
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -21,6 +22,14 @@ from schemas.workspace import (
     WorkspaceCurriculumSummary,
     WorkspaceResponse,
     WorkspaceUpdate,
+)
+from services.audit_service import AuditService
+from services.branch_merge import (
+    branch_metadata,
+    finalize_sibling_resolution,
+    make_attribution,
+    merge_existing_attribution,
+    ordered_children,
 )
 from sqlalchemy import func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -105,7 +114,7 @@ class WorkspaceService:
                 roadmap_ids.append(rm.id)
 
             if roadmap_ids:
-                total_stmt = (
+                total_items_stmt = (
                     select(RevisionItem.roadmap_id, func.count(RevisionItem.item_id))
                     .where(
                         RevisionItem.roadmap_id.in_(roadmap_ids),
@@ -114,7 +123,8 @@ class WorkspaceService:
                     )
                     .group_by(RevisionItem.roadmap_id)
                 )
-                total_counts = dict((await session.execute(total_stmt)).all())
+                total_rows = (await session.execute(total_items_stmt)).all()
+                total_counts: Dict[str, int] = {row[0]: row[1] for row in total_rows}
 
                 completed_counts: Dict[str, int] = {}
                 if user_id:
@@ -127,7 +137,8 @@ class WorkspaceService:
                         )
                         .group_by(TopicProgress.roadmap_id)
                     )
-                    completed_counts = dict((await session.execute(comp_stmt)).all())
+                    completed_rows = (await session.execute(comp_stmt)).all()
+                    completed_counts = {row[0]: row[1] for row in completed_rows}
 
                 for r_id in roadmap_ids:
                     tot = total_counts.get(r_id, 0)
@@ -257,6 +268,25 @@ class WorkspaceService:
         await session.flush()
 
         await session.refresh(ws)
+        await AuditService.append_workspace_event(
+            session,
+            ws.id,
+            "workspace.created",
+            actor_id=owner_id,
+            target_type="workspace",
+            target_id=ws.id,
+            summary="Created workspace",
+        )
+        await AuditService.append_workspace_event(
+            session,
+            ws.id,
+            "permission.granted",
+            actor_id=owner_id,
+            target_type="workspace_member",
+            target_id=member.id,
+            summary="Granted workspace owner permission",
+            metadata={"role": "owner", "user_id": owner_id},
+        )
         logger.info("Workspace created", workspace_id=ws.id, name=ws.name, owner_id=owner_id)
         return WorkspaceResponse.model_validate(ws)
 
@@ -290,7 +320,11 @@ class WorkspaceService:
 
     @staticmethod
     async def update_workspace(
-        session: AsyncSession, workspace_id: str, data: WorkspaceUpdate
+        session: AsyncSession,
+        workspace_id: str,
+        data: WorkspaceUpdate,
+        *,
+        actor_id: Optional[str] = None,
     ) -> Optional[WorkspaceResponse]:
         """
         Update workspace properties or viewport coordinates.
@@ -301,23 +335,45 @@ class WorkspaceService:
         if not ws:
             return None
 
-        if data.name is not None:
+        changed_fields: List[str] = []
+        if data.name is not None and data.name != ws.name:
             ws.name = data.name
-        if data.description is not None:
+            changed_fields.append("name")
+        if data.description is not None and data.description != ws.description:
             ws.description = data.description
-        if data.viewport_x is not None:
+            changed_fields.append("description")
+        if data.viewport_x is not None and data.viewport_x != ws.viewport_x:
             ws.viewport_x = data.viewport_x
-        if data.viewport_y is not None:
+            changed_fields.append("viewportX")
+        if data.viewport_y is not None and data.viewport_y != ws.viewport_y:
             ws.viewport_y = data.viewport_y
-        if data.zoom is not None:
+            changed_fields.append("viewportY")
+        if data.zoom is not None and data.zoom != ws.zoom:
             ws.zoom = data.zoom
+            changed_fields.append("zoom")
 
         await session.flush()
         await session.refresh(ws)
+        if changed_fields:
+            await AuditService.append_workspace_event(
+                session,
+                workspace_id,
+                "workspace.updated",
+                actor_id=actor_id,
+                target_type="workspace",
+                target_id=workspace_id,
+                summary="Updated workspace details",
+                metadata={"fields": changed_fields},
+            )
         return WorkspaceResponse.model_validate(ws)
 
     @staticmethod
-    async def delete_workspace(session: AsyncSession, workspace_id: str) -> bool:
+    async def delete_workspace(
+        session: AsyncSession,
+        workspace_id: str,
+        *,
+        actor_id: Optional[str] = None,
+    ) -> bool:
         """
         Delete a workspace and cascade-delete all child nodes, edges, and physical storage.
         """
@@ -326,6 +382,15 @@ class WorkspaceService:
         ws = result.scalar_one_or_none()
         if not ws:
             return False
+        await AuditService.append_workspace_event(
+            session,
+            workspace_id,
+            "workspace.deleted",
+            actor_id=actor_id or ws.owner_id,
+            target_type="workspace",
+            target_id=workspace_id,
+            summary="Deleted workspace",
+        )
         await session.delete(ws)
         await session.flush()
 
@@ -372,9 +437,9 @@ class WorkspaceService:
 
         node_map = {n.id: n for n in ws.nodes}
         tree_children_map: dict[str, list[str]] = {}
-        for n in ws.nodes:
-            if n.parent_id:
-                tree_children_map.setdefault(n.parent_id, []).append(n.id)
+        for parent_id, children in ordered_children(list(ws.nodes)).items():
+            if parent_id:
+                tree_children_map[parent_id] = [child.id for child in children]
 
         if root_id:
             # Filter to only the nodes and edges in the specified chat tree
@@ -391,6 +456,28 @@ class WorkspaceService:
             edges = [
                 e for e in ws.edges if e.source_id in subtree_ids and e.target_id in subtree_ids
             ]
+
+        if any(isinstance((n.metadata_payload or {}).get("branchMerge"), dict) for n in nodes):
+            by_id = {n.id: n for n in nodes}
+            grouped = ordered_children(list(nodes))
+            parent_ids = {n.parent_id for n in nodes if n.parent_id}
+            roots = [n for n in nodes if n.parent_id is None or n.parent_id not in by_id]
+            ordered: list[NodeModel] = []
+            stack = list(reversed(roots))
+            visited: set[str] = set()
+            while stack:
+                current = stack.pop()
+                if current.id in visited:
+                    continue
+                visited.add(current.id)
+                ordered.append(current)
+                for child in reversed(grouped.get(current.id, [])):
+                    stack.append(child)
+            for n in nodes:
+                if n.id not in visited:
+                    ordered.append(n)
+            nodes = ordered
+            del parent_ids
 
         node_responses = [
             NodeResponse(
@@ -568,12 +655,12 @@ class WorkspaceService:
                     archived=archived,
                 )
 
-        # Map parent -> children for fast subtree traversal
+        # Map parent -> children in deterministic collaborative order.
         node_map = {n.id: n for n in ws.nodes}
         children_map: dict[str, list[str]] = {}
-        for n in ws.nodes:
-            if n.parent_id:
-                children_map.setdefault(n.parent_id, []).append(n.id)
+        for parent_id, children in ordered_children(list(ws.nodes)).items():
+            if parent_id:
+                children_map[parent_id] = [child.id for child in children]
 
         chats: List[ChatSummary] = []
         for root in root_nodes:
@@ -653,7 +740,13 @@ class WorkspaceService:
             )
 
     @staticmethod
-    async def delete_branch(session: AsyncSession, workspace_id: str, node_id: str) -> bool:
+    async def delete_branch(
+        session: AsyncSession,
+        workspace_id: str,
+        node_id: str,
+        *,
+        actor_id: Optional[str] = None,
+    ) -> bool:
         """
         Delete a node and all its recursive descendants efficiently using a CTE.
         """
@@ -678,6 +771,16 @@ class WorkspaceService:
             return False
 
         await session.flush()
+        await AuditService.append_workspace_event(
+            session,
+            workspace_id,
+            "node.deleted",
+            actor_id=actor_id,
+            target_type="node",
+            target_id=node_id,
+            summary=f"Deleted node branch ({len(deleted_ids)} node(s))",
+            metadata={"deleted_count": len(deleted_ids)},
+        )
         logger.info(
             "Branch deleted",
             workspace_id=workspace_id,
@@ -687,7 +790,13 @@ class WorkspaceService:
         return True
 
     @staticmethod
-    async def delete_chat(session: AsyncSession, workspace_id: str, chat_root_id: str) -> bool:
+    async def delete_chat(
+        session: AsyncSession,
+        workspace_id: str,
+        chat_root_id: str,
+        *,
+        actor_id: Optional[str] = None,
+    ) -> bool:
         """
         Delete a conversation tree (chat) by deleting its root node and cascading to all descendants.
         """
@@ -700,6 +809,15 @@ class WorkspaceService:
         if not root:
             return False
 
+        await AuditService.append_workspace_event(
+            session,
+            workspace_id,
+            "chat.deleted",
+            actor_id=actor_id,
+            target_type="chat",
+            target_id=chat_root_id,
+            summary="Deleted chat tree",
+        )
         await session.delete(root)
         await session.flush()
         logger.info("Chat tree deleted", workspace_id=workspace_id, chat_root_id=chat_root_id)
@@ -712,6 +830,8 @@ class WorkspaceService:
         chat_root_id: str,
         title: Optional[str] = None,
         pinned: Optional[bool] = None,
+        *,
+        actor_id: Optional[str] = None,
     ) -> bool:
         """
         Update a conversation tree's metadata (title and/or pinned state).
@@ -725,12 +845,29 @@ class WorkspaceService:
             return False
 
         payload = dict(root.metadata_payload or {})
+        changed_fields: List[str] = []
         if title is not None:
-            payload["title"] = title.strip()
+            new_title = title.strip()
+            if payload.get("title") != new_title:
+                changed_fields.append("title")
+            payload["title"] = new_title
         if pinned is not None:
+            if payload.get("pinned") != pinned:
+                changed_fields.append("pinned")
             payload["pinned"] = pinned
         root.metadata_payload = payload
         await session.flush()
+        if changed_fields:
+            await AuditService.append_workspace_event(
+                session,
+                workspace_id,
+                "chat.metadata_updated",
+                actor_id=actor_id,
+                target_type="chat",
+                target_id=chat_root_id,
+                summary="Updated chat metadata",
+                metadata={"fields": changed_fields},
+            )
         logger.info(
             "Chat metadata updated",
             workspace_id=workspace_id,
@@ -742,13 +879,22 @@ class WorkspaceService:
 
     @staticmethod
     async def rename_chat(
-        session: AsyncSession, workspace_id: str, chat_root_id: str, new_title: str
+        session: AsyncSession,
+        workspace_id: str,
+        chat_root_id: str,
+        new_title: str,
+        *,
+        actor_id: Optional[str] = None,
     ) -> bool:
         """
         Rename a conversation tree by updating the title in the root node's metadata_payload.
         """
         return await WorkspaceService.update_chat_metadata(
-            session, workspace_id, chat_root_id, title=new_title
+            session,
+            workspace_id,
+            chat_root_id,
+            title=new_title,
+            actor_id=actor_id,
         )
 
     @staticmethod
@@ -757,6 +903,8 @@ class WorkspaceService:
         workspace_id: str,
         node_id: str,
         updates: Dict[str, Any],
+        *,
+        actor_id: Optional[str] = None,
     ) -> Optional[NodeResponse]:
         """
         Update a conversation node's content and/or metadata.
@@ -769,22 +917,39 @@ class WorkspaceService:
         if not node:
             return None
 
+        changed_fields: List[str] = []
         if "content" in updates and isinstance(updates["content"], str):
+            if updates["content"] != node.content:
+                changed_fields.append("content")
             node.content = updates["content"]
         if "metadata" in updates and isinstance(updates["metadata"], dict):
             current_meta = dict(node.metadata_payload or {})
             current_meta.update(updates["metadata"])
             node.metadata_payload = current_meta
+            changed_fields.append("metadata")
         if "title" in updates:
             current_meta = dict(node.metadata_payload or {})
             current_meta["title"] = updates["title"]
             node.metadata_payload = current_meta
+            changed_fields.append("title")
         if "pinned" in updates:
             current_meta = dict(node.metadata_payload or {})
             current_meta["pinned"] = updates["pinned"]
             node.metadata_payload = current_meta
+            changed_fields.append("pinned")
 
         await session.flush()
+        if changed_fields:
+            await AuditService.append_workspace_event(
+                session,
+                workspace_id,
+                "node.updated",
+                actor_id=actor_id,
+                target_type="node",
+                target_id=node_id,
+                summary="Updated conversation node",
+                metadata={"fields": sorted(set(changed_fields))},
+            )
         logger.info(
             "Node updated",
             workspace_id=workspace_id,
@@ -814,6 +979,8 @@ class WorkspaceService:
         data: NodeCreate,
         *,
         compute_embedding: bool = True,
+        actor_id: Optional[str] = None,
+        authenticated_actor_id: Optional[str] = None,
     ) -> NodeResponse:
         """
         Add or update a conversation node in a workspace and ensure directed edges and tree integrity.
@@ -835,6 +1002,23 @@ class WorkspaceService:
             res = await session.execute(stmt)
             existing_node = res.scalar_one_or_none()
 
+        collaboration = data.collaboration
+        generated_node_id = (
+            data.id or f"node_{uuid.uuid4().hex[:12]}" if collaboration is not None else data.id
+        )
+        collab_attr = None
+        if collaboration is not None:
+            # Authenticated requests derive attribution from the session user so
+            # a client can never spoof another collaborator's provenance.
+            attributed_actor_id = authenticated_actor_id or collaboration.actor_id
+            collab_attr = make_attribution(
+                attributed_actor_id,
+                collaboration.clock,
+                collaboration.op_id,
+                fallback_actor_id=authenticated_actor_id or "anonymous",
+                fallback_op_id=generated_node_id or f"node_{uuid.uuid4().hex[:12]}",
+            )
+
         effective_parent_id = data.parent_id
         root_node: Optional[NodeModel] = None
 
@@ -852,6 +1036,17 @@ class WorkspaceService:
                 raise HTTPException(
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail=f"Parent node '{effective_parent_id}' not found in workspace '{workspace_id}'",
+                )
+            if collab_attr is not None:
+                # Serialize collaborative sibling creation per parent before the
+                # new node is inserted so the sibling set remains deterministic.
+                await session.execute(
+                    select(NodeModel.id)
+                    .where(
+                        NodeModel.id == effective_parent_id,
+                        NodeModel.workspace_id == workspace_id,
+                    )
+                    .with_for_update()
                 )
 
             # Ancestor chain validation: cycle detection, max depth, same workspace, find root
@@ -917,48 +1112,75 @@ class WorkspaceService:
                         detail="Branch cannot be moved across different conversation roots",
                     )
 
-            existing_node.content = data.content
-            if data.provider:
-                existing_node.provider = data.provider
-            if data.model:
-                existing_node.model = data.model
-            if data.position_x != 0.0:
-                existing_node.position_x = data.position_x
-            if data.position_y != 0.0:
-                existing_node.position_y = data.position_y
-            if data.metadata:
-                existing_node.metadata_payload = data.metadata
-            if data.highlighted_context is not None:
-                existing_node.highlighted_context = data.highlighted_context
+            overwrite_existing = True
+            collab_metadata: Optional[Dict[str, Any]] = None
+            if collab_attr is not None:
+                merged_meta, overwrite_existing, _outcome = merge_existing_attribution(
+                    existing_content=existing_node.content,
+                    existing_metadata=existing_node.metadata_payload,
+                    attr=collab_attr,
+                    incoming_content=data.content,
+                )
+                collab_metadata = merged_meta
 
-            # Update edge if parent changed
-            if effective_parent_id != existing_node.parent_id:
-                if existing_node.parent_id:
-                    old_edge_id = f"{existing_node.parent_id}->{existing_node.id}"
-                    old_edge = await session.get(EdgeModel, old_edge_id)
-                    if old_edge:
-                        await session.delete(old_edge)
-                existing_node.parent_id = effective_parent_id
-                if effective_parent_id:
-                    new_edge_id = f"{effective_parent_id}->{existing_node.id}"
-                    new_edge = EdgeModel(
-                        id=new_edge_id,
-                        workspace_id=workspace_id,
-                        source_id=effective_parent_id,
-                        target_id=existing_node.id,
-                        highlighted_context=data.highlighted_context,
-                    )
-                    session.add(new_edge)
-            elif effective_parent_id and data.highlighted_context is not None:
-                edge_id = f"{effective_parent_id}->{existing_node.id}"
-                edge = await session.get(EdgeModel, edge_id)
-                if edge:
-                    edge.highlighted_context = data.highlighted_context
+            if overwrite_existing:
+                existing_node.content = data.content
+                if data.provider:
+                    existing_node.provider = data.provider
+                if data.model:
+                    existing_node.model = data.model
+                if data.position_x != 0.0:
+                    existing_node.position_x = data.position_x
+                if data.position_y != 0.0:
+                    existing_node.position_y = data.position_y
+                if collab_attr is not None:
+                    merged_payload = dict(existing_node.metadata_payload or {})
+                    if data.metadata:
+                        for meta_key, meta_value in data.metadata.items():
+                            if meta_key != "branchMerge":
+                                merged_payload[meta_key] = meta_value
+                    if collab_metadata and "branchMerge" in collab_metadata:
+                        merged_payload["branchMerge"] = collab_metadata["branchMerge"]
+                    existing_node.metadata_payload = merged_payload
+                elif data.metadata:
+                    existing_node.metadata_payload = data.metadata
+                if data.highlighted_context is not None:
+                    existing_node.highlighted_context = data.highlighted_context
+
+                # Update edge if parent changed
+                if effective_parent_id != existing_node.parent_id:
+                    if existing_node.parent_id:
+                        old_edge_id = f"{existing_node.parent_id}->{existing_node.id}"
+                        old_edge = await session.get(EdgeModel, old_edge_id)
+                        if old_edge:
+                            await session.delete(old_edge)
+                    existing_node.parent_id = effective_parent_id
+                    if effective_parent_id:
+                        new_edge_id = f"{effective_parent_id}->{existing_node.id}"
+                        new_edge = EdgeModel(
+                            id=new_edge_id,
+                            workspace_id=workspace_id,
+                            source_id=effective_parent_id,
+                            target_id=existing_node.id,
+                            highlighted_context=data.highlighted_context,
+                        )
+                        session.add(new_edge)
+                elif effective_parent_id and data.highlighted_context is not None:
+                    edge_id = f"{effective_parent_id}->{existing_node.id}"
+                    edge = await session.get(EdgeModel, edge_id)
+                    if edge:
+                        edge.highlighted_context = data.highlighted_context
+            else:
+                if collab_metadata is not None:
+                    existing_node.metadata_payload = collab_metadata
 
             node = existing_node
         else:
+            node_metadata = dict(data.metadata or {})
+            if collab_attr is not None:
+                node_metadata["branchMerge"] = branch_metadata(collab_attr)
             node = NodeModel(
-                id=data.id,
+                id=generated_node_id,
                 workspace_id=workspace_id,
                 parent_id=effective_parent_id,
                 role=data.role,
@@ -968,7 +1190,7 @@ class WorkspaceService:
                 model=data.model,
                 position_x=data.position_x,
                 position_y=data.position_y,
-                metadata_payload=data.metadata,
+                metadata_payload=node_metadata,
             )
             session.add(node)
         await session.flush()
@@ -995,7 +1217,34 @@ class WorkspaceService:
             session.add(edge)
 
         await session.flush()
+        if collab_attr is not None and effective_parent_id:
+            await finalize_sibling_resolution(
+                session,
+                workspace_id=workspace_id,
+                parent_node_id=effective_parent_id,
+                touched_node_id=node.id,
+            )
+            await session.flush()
         await session.refresh(node)
+        is_update = existing_node is not None
+        await AuditService.append_workspace_event(
+            session,
+            workspace_id,
+            "node.updated" if is_update else "node.created",
+            actor_id=actor_id,
+            target_type="node",
+            target_id=node.id,
+            summary=(
+                "Updated conversation node"
+                if is_update
+                else f"Created {node.role} conversation node"
+            ),
+            metadata={
+                "role": node.role,
+                "parent_id": node.parent_id,
+                "has_highlighted_context": data.highlighted_context is not None,
+            },
+        )
         return NodeResponse(
             id=node.id,
             workspace_id=node.workspace_id,
@@ -1014,13 +1263,19 @@ class WorkspaceService:
 
     @staticmethod
     async def apply_graph_delta(
-        session: AsyncSession, workspace_id: str, delta: GraphDeltaUpdateRequest
+        session: AsyncSession,
+        workspace_id: str,
+        delta: GraphDeltaUpdateRequest,
+        *,
+        actor_id: Optional[str] = None,
     ) -> bool:
         """
         Apply batch delta updates (e.g. moved node coordinates or viewport camera pan).
         """
         if delta.workspace_update:
-            await WorkspaceService.update_workspace(session, workspace_id, delta.workspace_update)
+            await WorkspaceService.update_workspace(
+                session, workspace_id, delta.workspace_update, actor_id=actor_id
+            )
 
         if delta.moved_nodes:
             for moved in delta.moved_nodes:

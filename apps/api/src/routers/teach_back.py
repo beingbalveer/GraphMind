@@ -3,8 +3,8 @@ from typing import Optional, cast
 from database import get_db
 from dependencies import (
     get_current_user,
+    require_workspace_contribute,
     require_workspace_read,
-    require_workspace_write,
 )
 from fastapi import APIRouter, Body, Depends, HTTPException, status
 from models.user import User
@@ -76,7 +76,7 @@ async def create_teach_back_session(
     node_id: str,
     body: Optional[TeachBackSessionCreate] = Body(default=None),
     current_user: User = Depends(get_current_user),
-    workspace: Workspace = Depends(require_workspace_write),
+    workspace: Workspace = Depends(require_workspace_contribute),
     db: AsyncSession = Depends(get_db),
 ) -> TeachBackSessionResponse:
     try:
@@ -128,7 +128,7 @@ async def evaluate_teach_back_session(
     session_id: str,
     body: TeachBackEvaluationRequest,
     current_user: User = Depends(get_current_user),
-    workspace: Workspace = Depends(require_workspace_write),
+    workspace: Workspace = Depends(require_workspace_contribute),
     db: AsyncSession = Depends(get_db),
 ) -> TeachBackEvaluationResponse:
     try:
@@ -160,7 +160,7 @@ async def complete_teach_back_session(
     node_id: str,
     session_id: str,
     current_user: User = Depends(get_current_user),
-    workspace: Workspace = Depends(require_workspace_write),
+    workspace: Workspace = Depends(require_workspace_contribute),
     db: AsyncSession = Depends(get_db),
 ) -> TeachBackSessionResponse:
     try:

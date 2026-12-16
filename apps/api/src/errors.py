@@ -85,7 +85,7 @@ async def validation_exception_handler(
         exc.errors(),
         custom_encoder={Exception: str, ValueError: str},
     )
-    if "/roadmap" in request.url.path:
+    if "/roadmap" in request.url.path or "/sso/providers" in request.url.path:
         sanitized_errors = [
             {key: value for key, value in error.items() if key not in {"input", "ctx"}}
             for error in sanitized_errors

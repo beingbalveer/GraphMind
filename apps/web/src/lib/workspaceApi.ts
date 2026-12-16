@@ -341,6 +341,11 @@ export interface CreateNodePayload {
   positionX?: number;
   positionY?: number;
   metadata?: Record<string, unknown>;
+  collaboration?: {
+    actorId?: string;
+    clock?: number;
+    opId?: string;
+  };
 }
 
 export async function addNodeToWorkspace(
@@ -361,6 +366,7 @@ export async function addNodeToWorkspace(
         positionX: payload.positionX || 0,
         positionY: payload.positionY || 0,
         metadata: payload.metadata || {},
+        ...(payload.collaboration ? { collaboration: payload.collaboration } : {}),
       }),
     });
   } catch (err) {
@@ -387,6 +393,7 @@ export async function persistWorkspaceChatNode(
       positionX: payload.positionX ?? 0,
       positionY: payload.positionY ?? 0,
       metadata: payload.metadata ?? {},
+      ...(payload.collaboration ? { collaboration: payload.collaboration } : {}),
     }),
   });
 }

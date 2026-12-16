@@ -1,11 +1,11 @@
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Any, Dict, Optional
 
 import structlog
 from database import get_db
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from models.user import User, WorkspaceMember
-from models.workspace import NodeModel, Workspace
+from models.workspace import Workspace
 from schemas.auth import (
     AuthSuccessResponse,
     GoogleAuthRequest,
@@ -14,6 +14,7 @@ from schemas.auth import (
     RegisterRequest,
     UserResponse,
 )
+from services.audit_service import AuditService
 from services.auth_service import (
     clear_auth_cookies,
     create_access_token,
@@ -24,7 +25,8 @@ from services.auth_service import (
     verify_google_token,
     verify_password,
 )
-from sqlalchemy import select
+from services.user_provisioning import provision_user_default_workspace
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = structlog.get_logger()
@@ -32,41 +34,45 @@ logger = structlog.get_logger()
 router = APIRouter(prefix="/api/v1/auth", tags=["Authentication"])
 
 
+async def _user_primary_workspace_id(
+    session: AsyncSession, user_id: str
+) -> Optional[str]:
+    """Resolve an attributable workspace for account-level security events."""
+    return await session.scalar(
+        select(Workspace.id)
+        .outerjoin(WorkspaceMember, Workspace.id == WorkspaceMember.workspace_id)
+        .where(or_(Workspace.owner_id == user_id, WorkspaceMember.user_id == user_id))
+        .order_by(Workspace.created_at.asc())
+        .limit(1)
+    )
+
+
+async def _audit_auth_event(
+    session: AsyncSession,
+    workspace_id: Optional[str],
+    action: str,
+    user_id: str,
+    summary: str,
+    metadata: Optional[Dict[str, Any]] = None,
+) -> None:
+    if not workspace_id:
+        return
+    await AuditService.append(
+        session,
+        workspace_id,
+        action,
+        actor_id=user_id,
+        target_type="user",
+        target_id=user_id,
+        summary=summary,
+        metadata=metadata or {},
+    )
+
+
 async def _provision_user_default_workspace(
     session: AsyncSession, user_id: str, full_name: Optional[str] = None
 ) -> Workspace:
-    """
-    Seed a personal workspace and initial welcome graph node for newly registered users.
-    """
-    title = f"{full_name}'s Workspace" if full_name else "Personal Knowledge Space"
-    ws = Workspace(
-        name=title,
-        description="Welcome to your interactive knowledge graph canvas.",
-        owner_id=user_id,
-    )
-    session.add(ws)
-    await session.flush()
-
-    member = WorkspaceMember(workspace_id=ws.id, user_id=user_id, role="owner")
-    session.add(member)
-
-    # Initial root onboarding card
-    root_node = NodeModel(
-        workspace_id=ws.id,
-        role="assistant",
-        content=(
-            "# Welcome to GraphMind!\n\n"
-            "This is your personal knowledge workspace. You can ask questions, "
-            "highlight text to branch deeper, upload documents for grounded RAG, "
-            "and navigate ideas on the 2D canvas.\n\n"
-            "Try asking your first question below!"
-        ),
-        position_x=0.0,
-        position_y=0.0,
-    )
-    session.add(root_node)
-    await session.flush()
-    return ws
+    return await provision_user_default_workspace(session, user_id, full_name)
 
 
 @router.post(
@@ -108,6 +114,8 @@ async def auth_google(
     result = await db.execute(stmt)
     user = result.scalar_one_or_none()
 
+    is_new_user = user is None
+    provisioned_workspace: Optional[Workspace] = None
     if user:
         # Update profile picture or display name if changed
         if avatar_url and user.avatar_url != avatar_url:
@@ -130,8 +138,33 @@ async def auth_google(
         await db.refresh(user)
 
         # Auto-provision initial workspace
-        await _provision_user_default_workspace(db, user.id, user.full_name)
+        provisioned_workspace = await _provision_user_default_workspace(
+            db, user.id, user.full_name
+        )
         logger.info("New Google user registered with auto-seeded workspace", user_id=user.id, email=user.email)
+
+    audit_workspace_id = (
+        provisioned_workspace.id
+        if provisioned_workspace
+        else await _user_primary_workspace_id(db, user.id)
+    )
+    if is_new_user:
+        await _audit_auth_event(
+            db,
+            audit_workspace_id,
+            "auth.registered",
+            user.id,
+            "Registered account via Google",
+            {"provider": "google"},
+        )
+    await _audit_auth_event(
+        db,
+        audit_workspace_id,
+        "auth.login",
+        user.id,
+        "Signed in via Google",
+        {"provider": "google"},
+    )
 
     # Issue session tokens
     access_token = create_access_token(user.id)
@@ -186,7 +219,17 @@ async def auth_register(
     await db.refresh(user)
 
     # Auto-provision initial workspace
-    await _provision_user_default_workspace(db, user.id, user.full_name)
+    provisioned_workspace = await _provision_user_default_workspace(
+        db, user.id, user.full_name
+    )
+    await _audit_auth_event(
+        db,
+        provisioned_workspace.id,
+        "auth.registered",
+        user.id,
+        "Registered local account",
+        {"provider": "local"},
+    )
 
     # Issue session tokens
     access_token = create_access_token(user.id)
@@ -247,6 +290,15 @@ async def auth_login(
     access_token = create_access_token(user.id)
     refresh_token = create_refresh_token(user.id, user.token_version)
     set_auth_cookies(response, access_token, refresh_token)
+
+    await _audit_auth_event(
+        db,
+        await _user_primary_workspace_id(db, user.id),
+        "auth.login",
+        user.id,
+        "Signed in with password",
+        {"provider": "local"},
+    )
 
     return AuthSuccessResponse(
         user=UserResponse.model_validate(user),
@@ -366,6 +418,14 @@ async def auth_logout(
                     user.token_version += 1
                     user.updated_at = datetime.now(timezone.utc)
                     await db.flush()
+                    await _audit_auth_event(
+                        db,
+                        await _user_primary_workspace_id(db, user.id),
+                        "auth.logout",
+                        user.id,
+                        "Signed out and revoked session",
+                        {"provider": user.provider},
+                    )
                     logger.info("User session revoked and token_version incremented", user_id=user.id)
         except Exception:
             pass

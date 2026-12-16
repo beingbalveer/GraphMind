@@ -4,13 +4,14 @@ from typing import Any, Dict, List, Optional
 import structlog
 from anyio import Path as AsyncPath
 from database import get_db
-from dependencies import require_workspace_read, require_workspace_write
+from dependencies import require_workspace_edit, require_workspace_read
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from fastapi.responses import FileResponse
 from models.workspace import Workspace
 from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 from services.file_service import file_service
+from services.security.cmek import CmekError, cmek_service
 from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = structlog.get_logger()
@@ -38,7 +39,26 @@ class WorkspaceFileResponse(BaseModel):
     url: str
 
 
-def _to_file_response(file_rec: Any) -> WorkspaceFileResponse:
+async def _to_file_response(
+    db: AsyncSession, file_rec: Any
+) -> WorkspaceFileResponse:
+    extracted_text = file_rec.extracted_text
+    if extracted_text is not None:
+        try:
+            extracted_text = await cmek_service.decrypt_field(
+                db, file_rec.workspace_id, "extracted_text", extracted_text
+            )
+        except CmekError as exc:
+            logger.error(
+                "Failed to decrypt stored file text",
+                workspace_id=file_rec.workspace_id,
+                file_id=file_rec.id,
+                error=str(exc),
+            )
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Stored file content could not be decrypted.",
+            ) from exc
     return WorkspaceFileResponse(
         id=file_rec.id,
         workspace_id=file_rec.workspace_id,
@@ -46,7 +66,7 @@ def _to_file_response(file_rec: Any) -> WorkspaceFileResponse:
         size_bytes=file_rec.size_bytes,
         mime_type=file_rec.mime_type,
         file_category=file_rec.file_category,
-        extracted_text=file_rec.extracted_text,
+        extracted_text=extracted_text,
         created_at=file_rec.created_at,
         metadata=file_rec.metadata_payload or {},
         url=f"/api/v1/workspaces/{file_rec.workspace_id}/files/{file_rec.id}/download",
@@ -62,7 +82,7 @@ def _to_file_response(file_rec: Any) -> WorkspaceFileResponse:
 async def upload_file(
     workspace_id: str,
     file: UploadFile = File(...),
-    _auth_ws: Workspace = Depends(require_workspace_write),
+    _auth_ws: Workspace = Depends(require_workspace_edit),
     db: AsyncSession = Depends(get_db),
 ) -> WorkspaceFileResponse:
     """
@@ -80,7 +100,7 @@ async def upload_file(
             content=content,
             mime_type=mime_type,
         )
-        return _to_file_response(file_rec)
+        return await _to_file_response(db, file_rec)
     except ValueError as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -124,7 +144,7 @@ async def list_files(
         limit=limit,
         offset=offset,
     )
-    return [_to_file_response(f) for f in files]
+    return [await _to_file_response(db, f) for f in files]
 
 
 @router.get(
@@ -147,7 +167,7 @@ async def get_file_metadata(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"File '{file_id}' not found in workspace '{workspace_id}'.",
         )
-    return _to_file_response(file_rec)
+    return await _to_file_response(db, file_rec)
 
 
 @router.get(
@@ -197,7 +217,7 @@ async def download_file(
 async def delete_file(
     workspace_id: str,
     file_id: str,
-    _auth_ws: Workspace = Depends(require_workspace_write),
+    _auth_ws: Workspace = Depends(require_workspace_edit),
     db: AsyncSession = Depends(get_db),
 ) -> Dict[str, Any]:
     """

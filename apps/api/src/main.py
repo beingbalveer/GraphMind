@@ -23,6 +23,7 @@ from routers import (
     canvas,
     challenges,
     chat,
+    collaboration,
     curator,
     curriculum,
     debate,
@@ -37,15 +38,19 @@ from routers import (
     public_catalog,
     public_snapshots,
     publications,
+    quiz,
     reexplain,
     roadmap,
     roadmap_jobs,
+    security,
+    sso,
     study_buddies,
     study_planner,
     teach_back,
     users,
     weekly_challenges,
     weekly_report,
+    workspace_access,
     workspaces,
 )
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -202,9 +207,13 @@ app.add_exception_handler(RoadmapHTTPError, cast(HTTPExceptionHandler, roadmap_e
 
 # Register API Routers
 app.include_router(auth.router)
+app.include_router(sso.auth_router)
+app.include_router(sso.router, prefix="/api/v1")
+app.include_router(workspace_access.router, prefix="/api/v1")
 app.include_router(chat.router)
 app.include_router(workspaces.router, prefix="/api/v1")
 app.include_router(canvas.router, prefix="/api/v1")
+app.include_router(collaboration.router, prefix="/api/v1")
 app.include_router(roadmap.router, prefix="/api/v1")
 app.include_router(roadmap_jobs.router, prefix="/api/v1")
 app.include_router(curriculum.router, prefix="/api/v1")
@@ -213,6 +222,7 @@ app.include_router(curator.router, prefix="/api/v1")
 app.include_router(weekly_report.router, prefix="/api/v1")
 app.include_router(discovery.router, prefix="/api/v1")
 app.include_router(flashcards.router, prefix="/api/v1")
+app.include_router(quiz.router, prefix="/api/v1")
 app.include_router(debate.router, prefix="/api/v1")
 app.include_router(flashcards.workspace_router, prefix="/api/v1")
 app.include_router(challenges.router, prefix="/api/v1")
@@ -223,6 +233,7 @@ app.include_router(learning_modes.analogies_router, prefix="/api/v1")
 app.include_router(learning_modes.comparisons_router, prefix="/api/v1")
 app.include_router(learning_stats.router, prefix="/api/v1")
 app.include_router(files.router)
+app.include_router(security.router, prefix="/api/v1")
 app.include_router(imports.router, prefix="/api/v1")
 app.include_router(public_snapshots.router, prefix="/api/v1")
 app.include_router(public_catalog.router, prefix="/api/v1")

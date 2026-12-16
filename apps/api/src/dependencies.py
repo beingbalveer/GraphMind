@@ -8,7 +8,14 @@ from fastapi import Depends, HTTPException, Request, status
 from models.user import User, WorkspaceMember
 from models.workspace import Workspace
 from services.auth_service import decode_token
-from sqlalchemy import or_, select
+from services.rbac import (
+    PERM_CONTENT_CONTRIBUTE,
+    PERM_CONTENT_EDIT,
+    PERM_WORKSPACE_ADMIN,
+    PERM_WORKSPACE_READ,
+    authorize_workspace_permission,
+)
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = structlog.get_logger()
@@ -39,7 +46,15 @@ async def require_roadmap_write(
     current_user: User = Depends(get_roadmap_user),
     db: AsyncSession = Depends(get_db, scope="function"),
 ) -> Workspace:
-    return await require_workspace_write(workspace_id, current_user, db)
+    return await require_workspace_edit_base(workspace_id, current_user, db)
+
+
+async def require_roadmap_contribute(
+    workspace_id: str,
+    current_user: User = Depends(get_roadmap_user),
+    db: AsyncSession = Depends(get_db, scope="function"),
+) -> Workspace:
+    return await require_workspace_contribute_base(workspace_id, current_user, db)
 
 
 async def get_current_user(
@@ -84,7 +99,6 @@ async def get_current_user(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid token type.",
-            headers={"WWW-Authenticate": "Bearer"},
         )
 
     user_id = payload.get("sub")
@@ -120,33 +134,151 @@ async def get_optional_user(
         return None
 
 
+async def _workspace_or_not_found(db: AsyncSession, workspace_id: str) -> Workspace:
+    workspace = await db.scalar(select(Workspace).where(Workspace.id == workspace_id))
+    if workspace is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Workspace not found or access denied.",
+        )
+    return workspace
+
+
+def _branch_node_from_path(request: Request) -> Optional[str]:
+    params = getattr(request, "path_params", {}) or {}
+    for key in ("node_id", "chat_root_id", "chat_id"):
+        value = params.get(key)
+        if value:
+            return str(value)
+    return None
+
+
+async def require_workspace_permission(
+    workspace_id: str,
+    current_user: User,
+    db: AsyncSession,
+    permission: str,
+    *,
+    branch_node_id: Optional[str] = None,
+) -> Workspace:
+    workspace = await _workspace_or_not_found(db, workspace_id)
+    await authorize_workspace_permission(
+        db,
+        workspace,
+        current_user,
+        permission,
+        branch_node_id=branch_node_id,
+    )
+    return workspace
+
+
 async def require_workspace_read(
     workspace_id: str,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> Workspace:
     """
-    Ensure current user has read access to the target workspace (owner, editor, or viewer).
+    Ensure current user has read access to the target workspace (any role).
     Raises 404 if workspace does not exist or user is not a member.
     """
-    stmt = (
-        select(Workspace)
-        .outerjoin(WorkspaceMember, Workspace.id == WorkspaceMember.workspace_id)
-        .where(
-            Workspace.id == workspace_id,
-            or_(
-                Workspace.owner_id == current_user.id,
-                WorkspaceMember.user_id == current_user.id,
-            ),
-        )
-        .distinct()
+    return await require_workspace_permission(
+        workspace_id, current_user, db, PERM_WORKSPACE_READ
     )
-    result = await db.execute(stmt)
-    workspace = result.scalar_one_or_none()
 
+
+async def require_workspace_contribute_base(
+    workspace_id: str,
+    current_user: User,
+    db: AsyncSession,
+    *,
+    branch_node_id: Optional[str] = None,
+) -> Workspace:
+    """Direct-callable contribute permission helper for services and routes."""
+    return await require_workspace_permission(
+        workspace_id,
+        current_user,
+        db,
+        PERM_CONTENT_CONTRIBUTE,
+        branch_node_id=branch_node_id,
+    )
+
+
+async def require_workspace_edit_base(
+    workspace_id: str,
+    current_user: User,
+    db: AsyncSession,
+    *,
+    branch_node_id: Optional[str] = None,
+) -> Workspace:
+    """Direct-callable edit permission helper for services and routes."""
+    return await require_workspace_permission(
+        workspace_id,
+        current_user,
+        db,
+        PERM_CONTENT_EDIT,
+        branch_node_id=branch_node_id,
+    )
+
+
+async def require_workspace_contribute(
+    workspace_id: str,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> Workspace:
+    """Ensure the user may create chat turns and personal learning activity."""
+    return await require_workspace_contribute_base(
+        workspace_id,
+        current_user,
+        db,
+        branch_node_id=_branch_node_from_path(request),
+    )
+
+
+async def require_workspace_edit(
+    workspace_id: str,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> Workspace:
+    """Ensure the user may edit workspace content/structure (editor or admin)."""
+    return await require_workspace_edit_base(
+        workspace_id,
+        current_user,
+        db,
+        branch_node_id=_branch_node_from_path(request),
+    )
+
+
+async def require_workspace_owner(
+    workspace_id: str,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> Workspace:
+    """
+    Ensure current user is the direct owner of the target workspace.
+    Raises 404 if workspace does not exist or user is not a member, and 403 if
+    the caller is a member without owner privileges.
+    """
+    stmt_ws = select(Workspace).where(Workspace.id == workspace_id)
+    workspace = (await db.execute(stmt_ws)).scalar_one_or_none()
     if not workspace:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Workspace not found or access denied.",
+        )
+    if workspace.owner_id == current_user.id:
+        return workspace
+
+    member = await db.scalar(
+        select(WorkspaceMember).where(
+            WorkspaceMember.workspace_id == workspace_id,
+            WorkspaceMember.user_id == current_user.id,
+        )
+    )
+    if not member:
         logger.warning(
-            "Workspace read access denied or not found",
+            "Workspace owner access denied - user not a member",
             workspace_id=workspace_id,
             user_id=current_user.id,
         )
@@ -154,8 +286,16 @@ async def require_workspace_read(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Workspace not found or access denied.",
         )
-
-    return workspace
+    logger.warning(
+        "Workspace owner access denied - member is not owner",
+        workspace_id=workspace_id,
+        user_id=current_user.id,
+        role=member.role,
+    )
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Only the workspace owner can manage security settings and audit logs.",
+    )
 
 
 async def require_workspace_write(
@@ -164,52 +304,19 @@ async def require_workspace_write(
     db: AsyncSession = Depends(get_db),
 ) -> Workspace:
     """
-    Ensure current user has write permission to the target workspace (owner or editor).
-    Raises 404 if not found / not a member, or 403 if user only has viewer role.
+    Backward-compatible write dependency: editor/admin allowed, viewer 403,
+    non-members 404. New code should prefer the explicit permission dependency.
     """
-    # First check if user is the direct owner
-    stmt_ws = select(Workspace).where(Workspace.id == workspace_id)
-    res_ws = await db.execute(stmt_ws)
-    workspace = res_ws.scalar_one_or_none()
+    return await require_workspace_edit_base(workspace_id, current_user, db)
 
-    if not workspace:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Workspace not found.",
-        )
 
-    if workspace.owner_id == current_user.id:
-        return workspace
-
-    # Check member role
-    stmt_member = select(WorkspaceMember).where(
-        WorkspaceMember.workspace_id == workspace_id,
-        WorkspaceMember.user_id == current_user.id,
+async def require_workspace_admin(
+    workspace_id: str,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> Workspace:
+    """Ensure the user is a workspace admin/owner."""
+    return await require_workspace_permission(
+        workspace_id, current_user, db, PERM_WORKSPACE_ADMIN
     )
-    res_member = await db.execute(stmt_member)
-    member = res_member.scalar_one_or_none()
-
-    if not member:
-        logger.warning(
-            "Workspace write access denied - user not a member",
-            workspace_id=workspace_id,
-            user_id=current_user.id,
-        )
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Workspace not found or access denied.",
-        )
-
-    if member.role not in ("owner", "editor"):
-        logger.warning(
-            "Workspace write access denied - viewer role restricted",
-            workspace_id=workspace_id,
-            user_id=current_user.id,
-            role=member.role,
-        )
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Viewer role does not have permission to modify this workspace.",
-        )
-
-    return workspace

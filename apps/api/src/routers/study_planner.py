@@ -1,7 +1,7 @@
 """Workspace-scoped study session planner and daily revision digest APIs."""
 
 from database import get_db
-from dependencies import get_current_user, require_workspace_read, require_workspace_write
+from dependencies import get_current_user, require_workspace_contribute, require_workspace_read
 from fastapi import APIRouter, Depends, HTTPException, status
 from models.study_planner import DailyRevisionDigest, StudyPlan
 from models.user import User
@@ -36,7 +36,7 @@ def _digest_response(digest: DailyRevisionDigest) -> DailyDigestResponse:
 async def create_study_plan(
     workspace_id: str,
     body: StudyPlanCreateRequest,
-    _workspace: Workspace = Depends(require_workspace_write),
+    _workspace: Workspace = Depends(require_workspace_contribute),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> StudyPlanResponse:
@@ -75,7 +75,7 @@ async def update_study_plan(
     workspace_id: str,
     plan_id: str,
     body: StudyPlanUpdateRequest,
-    _workspace: Workspace = Depends(require_workspace_write),
+    _workspace: Workspace = Depends(require_workspace_contribute),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> StudyPlanResponse:
@@ -99,7 +99,7 @@ async def update_study_plan_item(
     plan_id: str,
     item_id: str,
     body: StudyPlanItemUpdateRequest,
-    _workspace: Workspace = Depends(require_workspace_write),
+    _workspace: Workspace = Depends(require_workspace_contribute),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> StudyPlanResponse:
@@ -135,7 +135,7 @@ async def get_today_digest(
 @router.post("/digest/today/dismiss", response_model=DailyDigestResponse)
 async def dismiss_today_digest(
     workspace_id: str,
-    _workspace: Workspace = Depends(require_workspace_write),
+    _workspace: Workspace = Depends(require_workspace_contribute),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> DailyDigestResponse:

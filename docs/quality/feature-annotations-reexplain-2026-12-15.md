@@ -3,14 +3,14 @@
 **Date:** 2026-12-15 (updated 2026-12-16 after review follow-ups)
 **Issue:** BD-115 (`01a278ec-6963-7b7d-934a-9a735b547e78`)
 **Branch:** `agent/coder/bd-115`
-**Base commit:** task started at `685269d4bd4e1a19e27999cd3f88de9647fb94dd`; merged latest `origin/stage` (`a7f7a32`) on 2026-12-16 (target merge branch: `stage`)
+**Base commit:** task started at `685269d4bd4e1a19e27999cd3f88de9647fb94dd`; merged latest `origin/stage` (`82e9352`) on 2026-12-16 (target merge branch: `stage`)
 **Feature scope:** FEATURE_RESEARCH §6.2 (Node Annotation & Personal Notes) and §6.3 ("Explain It Again Differently" Regeneration).
 
 ## What changed
 
 ### Backend
 - Added `NodeAnnotationModel` (`node_annotations` table) with `id`, `workspace_id`, `node_id`, `user_id`, `type` (`note|insight|confusion|mastery`), `content`, timestamps, cascade FKs, and workspace/user + node/user indexes.
-- Added additive, idempotent Alembic migration `20261215_0021_add_node_annotations.py`, re-chained after the latest `stage` head `20261215_0020_onboarding` (single linear head).
+- Added additive, idempotent Alembic migration `20261216_0008_bd115_annotations.py`, re-chained after the latest `stage` head `20261216_0007_bd127_audit_cmek` (single linear head).
 - Added Pydantic schemas for annotation CRUD and re-explain (`apps/api/src/schemas/annotation.py`): note/insight require non-empty content; all content capped at 4000 chars; update requires at least one field.
 - Added `AnnotationService` with ownership filters on every query/mutation (`user_id == current_user.id`) and node-in-workspace validation.
 - Added annotation router under `/api/v1/workspaces/{workspace_id}`:
@@ -70,8 +70,28 @@
 - Re-chained the node annotations migration as `20261215_0021_add_node_annotations.py` with `revision = "20261215_0021"`, `down_revision = "20261215_0020_onboarding"`; updated `test_annotation_migration.py` path/revision/down_revision.
 - Verified on a fresh isolated DB: `alembic heads` → single `20261215_0021 (head)`; alembic upgrade → downgrade -1 → upgrade cycle recreated/dropped `node_annotations` and both indexes; all targeted backend/frontend checks, lint, typecheck, build, and full web suite pass.
 
+## Review follow-up (2026-12-16, round 4 — serial wave re-chain)
+
+- Merged current `origin/stage` (`82e9352`, BD-108 quiz, BD-122 auto-curriculum, BD-125 collaboration, BD-126 enterprise RBAC/SSO, BD-127 audit/CMEK) into `agent/coder/bd-115` and resolved all 10 conflicts keeping both sides:
+  - `apps/api/src/main.py`: kept both `quiz` and `reexplain` router imports.
+  - `apps/api/src/models/__init__.py`: kept `NodeAnnotationModel` and stage's `AuditChainHead`/`AuditLogEntry` exports plus `QuizSessionModel`.
+  - `apps/web/src/components/chat/ChatContainer.tsx`: kept `quizGenerationConfig` alongside the annotation/re-explain props passed to `SidePeekBranchSheet`.
+  - `apps/web/src/components/chat/ChatMessage.tsx`: kept the `QuizGenerationConfig` import, annotation imports, and both `isAnnotationsOpen` and `isQuickQuizOpen` state.
+  - `apps/web/src/components/chat/SidePeekBranchSheet.tsx`: kept both `quizGenerationConfig` and annotation/re-explain props, imports, and destructuring.
+  - `apps/api/tests/test_challenge_migration.py`, `test_debate_weekly_report_migration.py`, `test_social_learning_migration.py`, `test_study_planner_migration.py`, `test_teach_back_migration.py`: updated the single linear-head assertions to the new head.
+- Re-chained the node annotations migration as `20261216_0008_bd115_annotations.py` with `revision = "20261216_0008_bd115_annotations"` (31 chars) and `down_revision = "20261216_0007_bd127_audit_cmek"`; updated `test_annotation_migration.py` path/revision/down_revision and every pinned single-head assertion (`test_challenge_migration.py`, `test_debate_weekly_report_migration.py`, `test_social_learning_migration.py`, `test_study_planner_migration.py`, `test_teach_back_migration.py`, `test_auto_curriculum_migration.py`, `test_enterprise_rbac_sso_migration.py`, `test_audit_cmek_migration.py`).
+- Verified on a fresh isolated DB (`graphmind_bd115_r6_test`, `graphmind_bd115_r6_mig_test`):
+  - `alembic heads` → `20261216_0008_bd115_annotations (head)` only.
+  - Migration cycle: stamp `20261216_0007_bd127_audit_cmek` → `upgrade head` reached `20261216_0008_bd115_annotations` with `node_annotations` + both explicit indexes + pkey; `downgrade -1` returned to `20261216_0007_bd127_audit_cmek` and dropped `node_annotations`; second `upgrade head` recreated the table and both explicit indexes at `20261216_0008_bd115_annotations`.
+  - Backend targeted suite (17 files, fresh isolated DB): **57 passed, 17 warnings in 20.08s**.
+  - `ruff check` on all touched Python files: **All checks passed!**
+  - Web `typecheck`: passed. Web `lint`: passed (pre-existing warnings only, plus stage's existing `QuickQuizSurface.tsx` unused argument warning).
+  - Web targeted vitest (7 files): **43 tests passed**.
+  - Web full vitest (`--minWorkers=2 --maxWorkers=4`): **188 test files, 1052 tests passed**.
+  - `pnpm build`: passed (all routes generated).
+
 ## Changed files
-- `apps/api/alembic/versions/20261215_0021_add_node_annotations.py` (new)
+- `apps/api/alembic/versions/20261216_0008_bd115_annotations.py` (new)
 - `apps/api/src/models/annotation.py` (new)
 - `apps/api/src/models/__init__.py`
 - `apps/api/src/schemas/annotation.py` (new)
@@ -88,6 +108,9 @@
 - `apps/api/tests/test_study_planner_migration.py`
 - `apps/api/tests/test_teach_back_migration.py`
 - `apps/api/tests/test_debate_weekly_report_migration.py`
+- `apps/api/tests/test_auto_curriculum_migration.py`
+- `apps/api/tests/test_enterprise_rbac_sso_migration.py`
+- `apps/api/tests/test_audit_cmek_migration.py`
 - `apps/web/src/lib/annotationApi.ts` (new)
 - `apps/web/src/hooks/useNodeAnnotations.ts` (new)
 - `apps/web/src/hooks/useChatStream.ts`
