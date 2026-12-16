@@ -19,9 +19,9 @@ MIGRATION_PATH = (
     Path(__file__).parents[1]
     / "alembic"
     / "versions"
-    / "20261215_0011_bd123_debate_weekly_report.py"
+    / "20261215_0014_bd123_debate_weekly_report.py"
 )
-REVISION_ID = "20261215_0011_bd123"
+REVISION_ID = "20261215_0014_bd123"
 
 
 def _migration() -> ModuleType:
@@ -77,9 +77,9 @@ def test_alembic_has_single_linear_head() -> None:
     assert len(REVISION_ID) <= 32  # matches alembic_version.version_num VARCHAR(32)
     revision = script.get_revision(REVISION_ID)
     assert revision is not None
-    assert revision.down_revision == "20261215_0010"
+    assert revision.down_revision == "20261215_0013"
     chain = list(script.iterate_revisions(REVISION_ID, "base"))
-    assert len(chain) == 11
+    assert len(chain) == 14
     assert chain[-1].revision == "20260911_0001"
     assert all(
         len([child for child in script.get_revision(rev.revision).nextrev]) <= 1
