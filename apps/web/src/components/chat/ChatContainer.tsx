@@ -109,8 +109,10 @@ import {
   snapshotToTree,
   seedDemoWorkspace,
   exportWorkspace,
+  fetchWorkspaceExport,
+  type WorkspaceExportFormat,
 } from "@/lib/workspaceApi";
-import { exportWorkspaceArchive } from "@/lib/exportUtils";
+import { exportWorkspaceArchive, downloadExportBlob } from "@/lib/exportUtils";
 import type { FlashcardGenerationConfig } from "@/lib/flashcardApi";
 import type { CodeChallenge } from "@/lib/challengeApi";
 
@@ -1325,6 +1327,30 @@ export function ChatContainer({
     const archive = await exportWorkspace(currentWorkspace.id);
     exportWorkspaceArchive(archive, currentWorkspace.name);
   }, [currentWorkspace]);
+
+  // BD-120: download Markdown/PDF/Anki/Mermaid exports. Failures propagate so
+  // Settings can surface a retryable error.
+  const handleExportWorkspaceFormat = useCallback(
+    async (format: WorkspaceExportFormat) => {
+      if (!currentWorkspace) return;
+      const { blob, filename } = await fetchWorkspaceExport(
+        currentWorkspace.id,
+        format,
+      );
+      downloadExportBlob(blob, filename);
+    },
+    [currentWorkspace],
+  );
+
+  // BD-120: after an import creates graph nodes, refresh chat roots and the
+  // active chat tree so the new provenance-tagged draft is immediately visible.
+  const handleLibraryGraphChanged = useCallback(async () => {
+    if (!currentWorkspace) return;
+    await refreshChats(currentWorkspace.id);
+    if (activeChatId) {
+      await loadChatTree(currentWorkspace.id, activeChatId);
+    }
+  }, [currentWorkspace, activeChatId, refreshChats, loadChatTree]);
 
   // Rename a chat in the sidebar — updates metadata title on the backend then refreshes list
   const handleRenameChat = useCallback(
@@ -2939,6 +2965,7 @@ export function ChatContainer({
             preferences={learnerPreferences}
             onSavePreferences={saveLearnerPreferences}
             onExportWorkspace={handleExportWorkspace}
+            onExportWorkspaceFormat={handleExportWorkspaceFormat}
             onNavigateBack={() => {
               if (currentWorkspace && activeChatId) {
                 router.push(buildChatUrl(currentWorkspace.id, activeChatId));
@@ -2952,6 +2979,7 @@ export function ChatContainer({
           <FileLibraryView
             workspaceId={currentWorkspace?.id || ""}
             focusFileId={searchParams.get("file") ?? undefined}
+            onGraphChanged={handleLibraryGraphChanged}
             onBack={() => {
               if (currentWorkspace && activeChatId) {
                 router.push(buildChatUrl(currentWorkspace.id, activeChatId));

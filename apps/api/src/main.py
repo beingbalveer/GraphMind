@@ -27,6 +27,7 @@ from routers import (
     discovery,
     files,
     flashcards,
+    imports,
     learning_modes,
     learning_stats,
     mastery,
@@ -213,6 +214,7 @@ app.include_router(learning_modes.analogies_router, prefix="/api/v1")
 app.include_router(learning_modes.comparisons_router, prefix="/api/v1")
 app.include_router(learning_stats.router, prefix="/api/v1")
 app.include_router(files.router)
+app.include_router(imports.router, prefix="/api/v1")
 app.include_router(public_snapshots.router, prefix="/api/v1")
 app.include_router(public_catalog.router, prefix="/api/v1")
 app.include_router(publications.router, prefix="/api/v1")
