@@ -4,7 +4,7 @@ Date: 15 December 2026
 Issue: BD-128
 Branch: `agent/coder/bd-128` (merge target `stage`)
 Base commit: `158b4ff1a834e346f49fdf4b20362e2cfc6c545d`
-Merged `origin/stage` during initial handoff (`3c4215a`, including BD-109 Feynman mode) and again during review follow-up (`372eef2`, including BD-114 code challenges, BD-113 active learning modes, and BD-110 mastery heatmap), re-chaining the Alembic migration after the latest stage head `20261215_0013` so the branch has a single linear head `20261215_0014`.
+Merged `origin/stage` during initial handoff (`3c4215a`, including BD-109 Feynman mode), during review follow-up (`372eef2`, including BD-114 code challenges, BD-113 active learning modes, and BD-110 mastery heatmap), and again in round 3 (`a57dc68`, including BD-129 connection pooling/read replicas and BD-119 keyboard navigation, prompt suggestions, and canvas focus/collapse/minimap), re-chaining the Alembic migration after the latest stage head `20261215_0014` so the branch has a single linear head `20261215_0015`.
 
 ## Scope implemented
 
@@ -18,7 +18,7 @@ Merged `origin/stage` during initial handoff (`3c4215a`, including BD-109 Feynma
   - Fit, center, auto-layout, and translate extent use full layout/spatial bounds rather than only rendered nodes.
   - Non-UI diagnostics on the surface wrapper: `data-virtualized`, `data-total-items`, `data-rendered-items`, `data-visible-tiles`, `data-tile-size`.
 - Replaced the O(N²) overlap scan in `reconcilePositions` with a spatial hash grid while preserving the existing placement/ordering semantics for small and collapsed/expanded graphs.
-- Raised layout persistence/API bounds to support 10k+ layouts: cached draft position validation to 20,000 in `layoutPersistence.ts`; API schema positions to 20,000 and `topology_key` to 2,000,000. Added additive migration `20261215_0014_expand_canvas_topology_key.py` (down revision `20261215_0013`) to widen `canvas_layouts.topology_key` to `Text` so real 10k topology keys can be stored; model and regression migration test updated.
+- Raised layout persistence/API bounds to support 10k+ layouts: cached draft position validation to 20,000 in `layoutPersistence.ts`; API schema positions to 20,000 and `topology_key` to 2,000,000. Added additive migration `20261215_0015_expand_canvas_topology_key.py` (down revision `20261215_0014`) to widen `canvas_layouts.topology_key` to `Text` so real 10k topology keys can be stored; model, schema view-state fields/validators, and regression migration tests updated.
 
 ### Offline-first PWA and sync queue
 
@@ -50,7 +50,7 @@ Merged `origin/stage` during initial handoff (`3c4215a`, including BD-109 Feynma
 | Canvas virtualization | `apps/web/src/lib/canvas/tileVirtualization.ts`, `apps/web/src/lib/canvas/layoutState.ts`, `apps/web/src/lib/canvas/layoutPersistence.ts`, `apps/web/src/components/canvas/CanvasSurface.tsx` |
 | Offline/PWA | `apps/web/src/lib/offline/{db,graphCache,status,syncQueue}.ts`, `apps/web/src/hooks/useOfflineStatus.ts`, `apps/web/src/components/pwa/{OfflineStatus,ServiceWorkerRegistrar}.tsx`, `apps/web/src/middleware.ts`, `apps/web/src/app/manifest.ts`, `apps/web/src/app/layout.tsx`, `apps/web/public/sw.js`, `apps/web/next.config.ts` |
 | Shell/data/UX wiring | `apps/web/src/lib/workspaceApi.ts`, `apps/web/src/components/chat/{ChatContainer,ChatInput}.tsx`, `apps/web/src/components/layout/MainHeader.tsx`, `apps/web/src/context/AuthContext.tsx` |
-| API/migration | `apps/api/src/schemas/canvas.py`, `apps/api/src/models/canvas.py`, `apps/api/alembic/versions/20261215_0014_expand_canvas_topology_key.py`, `apps/api/tests/test_canvas_layout.py`, `apps/api/tests/test_canvas_topology_key_migration.py` |
+| API/migration | `apps/api/src/schemas/canvas.py`, `apps/api/src/models/canvas.py`, `apps/api/alembic/versions/20261215_0015_expand_canvas_topology_key.py`, `apps/api/tests/test_canvas_layout.py`, `apps/api/tests/test_canvas_topology_key_migration.py` |
 | Dependencies | `apps/web/package.json`, `pnpm-lock.yaml` (`dexie`, `fake-indexeddb` dev) |
 | Tests | `apps/web/src/__tests__/middleware.test.ts`, `apps/web/src/lib/canvas/__tests__/tileVirtualization.test.ts`, `apps/web/src/lib/canvas/__tests__/layoutState.test.ts`, `apps/web/src/hooks/__tests__/useCanvasLayout.test.tsx`, `apps/web/src/components/canvas/__tests__/canvas-virtualization.test.tsx`, `apps/web/src/components/pwa/__tests__/offline-status.test.tsx`, `apps/web/src/components/pwa/__tests__/service-worker.test.ts`, `apps/web/src/components/pwa/__tests__/service-worker-registrar.test.tsx`, `apps/web/src/lib/offline/__tests__/offline-cache.test.ts`, `apps/web/src/lib/offline/__tests__/offline-api.test.ts`, `apps/web/src/lib/offline/__tests__/sync-queue.test.ts` |
 
@@ -60,19 +60,25 @@ Merged `origin/stage` during initial handoff (`3c4215a`, including BD-109 Feynma
 - **Offline queue lost later edits / replayed stale payload**: `layoutPersistence.ts` now coalesces every edit while a failed save is queued through a serialized queue-record chain; direct retry waits for queued writes; `confirmCanvasWriteAcknowledged` takes the direct-save start timestamp, clears matching records, drops older queued payloads, and rebases only payloads queued after the direct save started. Added regression tests for save failure → second edit → reconnect flush, save failure → second edit → retrySave → queue flush (no stale replay), plus direct-ack stale-drop/newer-rebase unit tests.
 - **Behind `origin/stage` / duplicate migration**: merged `origin/stage` (`372eef2`), resolved `ChatContainer.tsx`/`ChatInput.tsx` overlap by keeping both Socratic mode and offline guards, and re-chained the canvas migration as `20261215_0014` (`down_revision = "20261215_0013"`) with migration test path updated; `alembic heads` reports single head `20261215_0014`.
 
+## Review follow-up (round 3 — merge current `stage` and re-chain migration)
+
+- **Merged `origin/stage` (`a57dc68`) into `agent/coder/bd-128`** and resolved all 9 conflicting files preserving both sides: API model/schema/tests keep stage view-state fields, validators, and tests alongside raised 20,000-position / 2,000,000-topology-key bounds and the 10k layout test; `CanvasSurface.tsx` keeps BD-119 focus dimming/minimap zones/minimap legend alongside tile virtualization; `ChatContainer.tsx`/`ChatInput.tsx` keep BD-119 keyboard-first navigation, prompt suggestions, revision queue, and Socratic mode together with offline guards; `layoutPersistence.ts` keeps stage's `normalizeCanvasLayout` and cached-draft view-state validation. `canvasLayoutSignature` in `apps/web/src/lib/offline/syncQueue.ts` now includes `collapsedNodeIds`, `focusMode`, and `focusNodeId`, so collapse/focus edits are not dropped by offline coalescing/dedup. BD-128 test fixtures were updated with the required view-state fields introduced by stage's `CanvasLayout` type.
+- **Re-chained migration**: renamed/re-chained the topology-key migration to unique revision `20261215_0015` with `down_revision = "20261215_0014"` (after stage's `20261215_0014_add_canvas_view_state.py`), and updated the hardcoded migration path in `apps/api/tests/test_canvas_topology_key_migration.py`.
+- **Verification after merge**: all checks rerun on the merged tree (see below).
+
 ## Commands and results
 
-All commands run on the task branch after merging `origin/stage` (`372eef2`) and re-chaining migration `20261215_0014`.
+All commands run on the task branch after merging `origin/stage` (`a57dc68`) and re-chaining migration `20261215_0015`.
 
 | Check | Command | Result |
 | --- | --- | --- |
 | Web typecheck | `pnpm --filter @graphmind/web typecheck` | Passed (no errors) |
 | Web lint | `pnpm --filter @graphmind/web lint` | Passed (only pre-existing warnings in untouched files) |
 | Web production build | `pnpm --filter @graphmind/web build` | Passed; `/manifest.webmanifest` route present and static app shells generated |
-| Web Vitest suite | `pnpm --filter @graphmind/web test` | 152 files passed, 834 tests passed (includes merged `stage` tests and new virtualization/PWA/offline/middleware/registrar/regression tests) |
-| API canvas layout tests | `ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_codex_canvas_test" /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest apps/api/tests/test_canvas_layout.py apps/api/tests/test_canvas_topology_key_migration.py -q` | 5 passed (including 10,000-position layout, 150,000-char topology key acceptance, validation/conflict/membership, migration upgrade/downgrade round trip) |
+| Web Vitest suite | `pnpm --filter @graphmind/web test` | 159 files passed, 869 tests passed (includes merged `stage` tests and new virtualization/PWA/offline/middleware/registrar/regression tests) |
+| API canvas layout/migration tests | `ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd128_merge_test" /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest apps/api/tests/test_canvas_layout.py apps/api/tests/test_canvas_topology_key_migration.py apps/api/tests/test_canvas_view_state_migration.py -q` | 9 passed (including 10,000-position layout, 150,000-char topology key acceptance, stage view-state persistence/validation, and both migration round trips on a fresh merged-schema test database) |
 | API lint | `/Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m ruff check` on changed API files | All checks passed |
-| Alembic heads | `alembic heads` against isolated `graphmind_codex_canvas_test` | Single head `20261215_0014` |
+| Alembic heads | `PYTHONPATH=apps/api/src ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_codex_canvas_test" python -m alembic -c alembic.ini heads` | Single head `20261215_0015` |
 | Production auth boundary check | `next start` + unauthenticated `curl` to `/sw.js`, `/manifest.webmanifest`, `/`, `/w/ws-1` | `200 application/javascript`, `200 application/manifest+json`, `307 /login`, `307 /login?next=%2Fw%2Fws-1` |
 
 Focused new frontend tests also passed independently before the full run: tile virtualization math/subsetting/10k tests, 10k component rendering/pan/selection/drag/fit/center/auto-layout tests, spatial reconciliation 10k test, offline cache IndexedDB/fallback/clear tests, workspace API offline fallback tests, sync queue coalesce/serial/retry/idempotent-409/conflict/direct-ack tests, offline status/reconnect composer tests, service-worker/manifest contract tests, middleware public-asset tests, and registrar login-flow tests. Regression tests cover offline edit coalescing and stale-queue prevention.
@@ -88,5 +94,5 @@ Focused new frontend tests also passed independently before the full run: tile v
 
 - No external deployment, no live provider/search calls, no live browser devtools offline walkthrough, and no manual 10k fixture pan/zoom performance profiling were performed. Verification is deterministic/headless/unit/component-level with mocks and `fake-indexeddb`; visual smoothness and real service-worker install/update prompt behavior remain manual reviewer checks.
 - Offline scope is read-only workspace graph/chat traversal plus queued canvas layout writes; full offline chat/message/branch creation, offline navigation beyond cached workspace data, CRDT/multiplayer, and backend pooling/replicas remain out of scope per plan.
-- The API validation bound increase required an additive `topology_key` column widening migration (`20261215_0014`) because the existing `varchar(100000)` column cannot store real 10k-node topology keys; no other database schema changes were made.
+- The API validation bound increase required an additive `topology_key` column widening migration (`20261215_0015`, after stage's `20261215_0014` canvas view-state migration) because the existing `varchar(100000)` column cannot store real 10k-node topology keys; no other database schema changes were made.
 - Existing lint warnings in unrelated files remain unchanged.

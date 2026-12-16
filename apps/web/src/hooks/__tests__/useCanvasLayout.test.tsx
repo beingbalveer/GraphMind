@@ -14,7 +14,8 @@ import type { CanvasLayout } from "@/lib/canvas/types";
 
 vi.mock("@/lib/canvasApi", () => ({ readCanvasLayout: vi.fn(), writeCanvasLayout: vi.fn() }));
 const next: CanvasLayout = { version: "spine-v1", topologyKey: "a",
-  viewport: null, positions: { a: { x: 20, y: 30 } } };
+  viewport: null, positions: { a: { x: 20, y: 30 } },
+  collapsedNodeIds: [], focusMode: false, focusNodeId: null };
 let workspaceId = "w";
 let testId = 0;
 beforeEach(async () => {
@@ -237,4 +238,70 @@ it("retry after offline edits sends the newest layout without replaying a stale 
   const flushWrite = vi.fn();
   expect(await flushPendingCanvasWrites({ write: flushWrite })).toEqual([]);
   expect(flushWrite).not.toHaveBeenCalled();
+});
+
+it("persists collapse and focus view state changes through the layout signature", async () => {
+  vi.mocked(writeCanvasLayout).mockImplementation(async (_w, _c, _k, revision, layout) => ({
+    layout,
+    revision: revision + 1,
+  }));
+  const { result } = renderHook(() => useCanvasLayout(workspaceId, "c", "conversation"));
+  await waitFor(() => expect(result.current.ready).toBe(true));
+  const withViewState: CanvasLayout = {
+    ...next,
+    collapsedNodeIds: ["a"],
+    focusMode: true,
+    focusNodeId: "a",
+  };
+  act(() => result.current.setLayout(withViewState));
+  await waitFor(() =>
+    expect(writeCanvasLayout).toHaveBeenCalledWith(
+      workspaceId,
+      "c",
+      "conversation",
+      0,
+      withViewState,
+    ),
+  );
+});
+
+it("normalizes legacy server and cached layouts missing view state fields", async () => {
+  const legacy = {
+    version: "spine-v1",
+    topologyKey: "a",
+    viewport: null,
+    positions: { a: { x: 20, y: 30 } },
+  } as unknown as CanvasLayout;
+  localStorage.setItem(
+    `graphmind:canvas-draft:${JSON.stringify([workspaceId, "c", "conversation"])}`,
+    JSON.stringify({ layout: legacy, revision: 1 }),
+  );
+  vi.mocked(readCanvasLayout).mockResolvedValue({ layout: legacy, revision: 1 });
+  const { result } = renderHook(() => useCanvasLayout(workspaceId, "c", "conversation"));
+  await waitFor(() => expect(result.current.ready).toBe(true));
+  expect(result.current.layout).toEqual({
+    ...legacy,
+    collapsedNodeIds: [],
+    focusMode: false,
+    focusNodeId: null,
+  });
+  expect(result.current.conflict).toBe(false);
+});
+
+it("rejects malformed cached view state instead of trusting it", async () => {
+  const malformed = {
+    ...next,
+    collapsedNodeIds: "not-a-list",
+  } as unknown as CanvasLayout;
+  localStorage.setItem(
+    `graphmind:canvas-draft:${JSON.stringify([workspaceId, "c", "conversation"])}`,
+    JSON.stringify({ layout: malformed, revision: 1 }),
+  );
+  const remote = { ...next, focusMode: true, focusNodeId: "a" };
+  vi.mocked(readCanvasLayout).mockResolvedValue({ layout: remote, revision: 2 });
+  const { result } = renderHook(() => useCanvasLayout(workspaceId, "c", "conversation"));
+  await waitFor(() => expect(result.current.ready).toBe(true));
+  expect(result.current.conflict).toBe(false);
+  expect(result.current.layout).toEqual(remote);
+  expect(writeCanvasLayout).not.toHaveBeenCalled();
 });

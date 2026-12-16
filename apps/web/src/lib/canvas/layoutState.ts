@@ -120,5 +120,12 @@ export function reconcilePositions(
     order.set(id, index++);
     insert(id, point);
   }
-  return { ...generated, viewport: current.viewport, positions };
+  return {
+    ...generated,
+    viewport: current.viewport,
+    positions,
+    collapsedNodeIds: current.collapsedNodeIds ?? [],
+    focusMode: current.focusMode ?? false,
+    focusNodeId: current.focusNodeId ?? null,
+  };
 }

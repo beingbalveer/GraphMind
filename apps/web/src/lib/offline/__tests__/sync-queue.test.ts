@@ -23,6 +23,9 @@ const layout = (x: number): CanvasLayout => ({
   topologyKey: "topology",
   viewport: { x, y: 0, zoom: 1 },
   positions: { a: { x, y: x + 1 } },
+  collapsedNodeIds: [],
+  focusMode: false,
+  focusNodeId: null,
 });
 
 const writeResult = (value: CanvasLayout, revision = 1) => ({

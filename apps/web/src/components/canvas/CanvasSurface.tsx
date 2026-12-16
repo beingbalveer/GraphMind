@@ -41,6 +41,11 @@ import {
   viewportToWorldBounds,
   type ViewportSize,
 } from "@/lib/canvas/tileVirtualization";
+import {
+  MINIMAP_ZONE_COLORS,
+  MINIMAP_ZONE_LABELS,
+  MINIMAP_ZONES,
+} from "@/lib/canvas/graphViewState";
 
 export const CANVAS_VIRTUALIZATION_THRESHOLD = 300;
 const DEFAULT_VIEWPORT_SIZE: ViewportSize = { width: 1280, height: 800 };
@@ -115,6 +120,10 @@ export interface CanvasSurfaceProps {
   layoutMode?: "spine" | "roadmap";
   showDependencies?: boolean;
   initialFitIds?: string[];
+  /** Items inside the focused branch; null/undefined means no focus dimming. */
+  focusItemIds?: Set<string> | null;
+  /** Zone color override for smart minimap nodes. */
+  minimapNodeColor?: (nodeId: string) => string;
 }
 
 function Surface({
@@ -139,6 +148,8 @@ function Surface({
   layoutMode = "spine",
   showDependencies = true,
   initialFitIds,
+  focusItemIds = null,
+  minimapNodeColor,
 }: CanvasSurfaceProps) {
   const makeLayout = layoutMode === "roadmap" ? layoutRoadmap : layoutSpine;
   const flow = useReactFlow<Node<ItemData>>();
@@ -459,6 +470,10 @@ function Surface({
           : link.kind === "sequence";
       const left =
         layoutMode === "roadmap" && source && target && target.x < source.x;
+      const dimmed = Boolean(
+        focusItemIds &&
+          (!focusItemIds.has(link.source) || !focusItemIds.has(link.target)),
+      );
       return {
         ...link,
         type: "mindMapEdge",
@@ -470,6 +485,7 @@ function Surface({
           ),
           relationKind: link.kind,
           simple: layoutMode === "roadmap",
+          dimmed,
         },
       };
     });
@@ -525,11 +541,31 @@ function Surface({
       >
         {showMinimap && (
           <MiniMap
-            nodeColor="var(--canvas-milestone)"
+            nodeColor={(node) =>
+              minimapNodeColor?.(node.id) ?? "var(--canvas-milestone)"
+            }
             className="rounded-xl border border-border !bg-surface"
           />
         )}
       </ReactFlow>
+      {showMinimap && minimapNodeColor && (
+        <div
+          role="group"
+          aria-label="Minimap legend"
+          className="pointer-events-none absolute bottom-4 right-4 z-20 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface px-2.5 py-2 text-2xs text-foreground-muted shadow-2xs"
+        >
+          {MINIMAP_ZONES.map((zone) => (
+            <span key={zone} className="flex items-center gap-1">
+              <span
+                aria-hidden="true"
+                className="size-2 rounded-full"
+                style={{ backgroundColor: MINIMAP_ZONE_COLORS[zone] }}
+              />
+              {MINIMAP_ZONE_LABELS[zone]}
+            </span>
+          ))}
+        </div>
+      )}
       <div className="absolute left-4 top-4 z-20 flex items-center gap-2">
         <CanvasControls
           onFit={fit}

@@ -62,6 +62,9 @@ export function canvasLayoutSignature(layout: CanvasLayout | null): string | nul
     viewport: layout.viewport
       ? [layout.viewport.x, layout.viewport.y, layout.viewport.zoom]
       : null,
+    collapsedNodeIds: [...(layout.collapsedNodeIds ?? [])].sort(),
+    focusMode: Boolean(layout.focusMode),
+    focusNodeId: layout.focusNodeId ?? null,
   });
 }
 

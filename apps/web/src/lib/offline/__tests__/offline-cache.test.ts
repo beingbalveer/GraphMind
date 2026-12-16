@@ -107,14 +107,33 @@ describe("offline graph cache", () => {
     await cacheWorkspaceMetadata("w1", workspace);
     localStorage.setItem(
       `graphmind:canvas-draft:${JSON.stringify(["w1", "chat1", "conversation"])}`,
-      JSON.stringify({ revision: 0, layout: { version: "spine-v1", positions: {}, viewport: null, topologyKey: "a" } }),
+      JSON.stringify({
+        revision: 0,
+        layout: {
+          version: "spine-v1",
+          positions: {},
+          viewport: null,
+          topologyKey: "a",
+          collapsedNodeIds: [],
+          focusMode: false,
+          focusNodeId: null,
+        },
+      }),
     );
     await cachePendingCanvasWrite({
       key: "pending",
       workspaceId: "w1",
       chatId: "chat1",
       kind: "conversation",
-      layout: { version: "spine-v1", positions: {}, viewport: null, topologyKey: "a" },
+      layout: {
+        version: "spine-v1",
+        positions: {},
+        viewport: null,
+        topologyKey: "a",
+        collapsedNodeIds: [],
+        focusMode: false,
+        focusNodeId: null,
+      },
       baseRevision: 0,
       operationId: "op",
       updatedAt: 1,

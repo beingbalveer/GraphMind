@@ -128,6 +128,9 @@ function largeFixture(columns = 100, rows = 100) {
     positions,
     viewport: { x: 0, y: 0, zoom: 1 },
     topologyKey: "large",
+    collapsedNodeIds: [],
+    focusMode: false,
+    focusNodeId: null,
   };
   return { graph, layout };
 }
@@ -295,6 +298,9 @@ describe("canvas tile chunking virtualization", () => {
       positions,
       viewport: { x: 0, y: 0, zoom: 1 },
       topologyKey: "small",
+      collapsedNodeIds: [],
+      focusMode: false,
+      focusNodeId: null,
     };
     render(
       <CanvasSurface

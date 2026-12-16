@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from database import Base
-from sqlalchemy import JSON, CheckConstraint, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, Boolean, CheckConstraint, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 
@@ -28,6 +28,9 @@ class CanvasLayoutModel(Base):
     positions: Mapped[dict[str, Any]] = mapped_column(JSON)
     viewport: Mapped[dict[str, float] | None] = mapped_column(JSON, nullable=True)
     topology_key: Mapped[str] = mapped_column(Text)
+    collapsed_node_ids: Mapped[list[str]] = mapped_column(JSON, default=list)
+    focus_mode: Mapped[bool] = mapped_column(Boolean, default=False)
+    focus_node_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     revision: Mapped[int] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)

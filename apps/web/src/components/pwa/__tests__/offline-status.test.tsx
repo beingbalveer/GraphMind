@@ -111,6 +111,9 @@ describe("OfflineStatus", () => {
       topologyKey: "t",
       viewport: null,
       positions: { a: { x: 1, y: 2 } },
+      collapsedNodeIds: [],
+      focusMode: false,
+      focusNodeId: null,
     };
     canvasApi.writeCanvasLayout.mockImplementation(
       async (_workspaceId, _chatId, _kind, _revision, sent) => ({
