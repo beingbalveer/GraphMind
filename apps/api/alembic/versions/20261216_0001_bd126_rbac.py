@@ -1,6 +1,6 @@
 """add enterprise RBAC branch roles and SSO tables
 
-Revision ID: 20261215_0021
+Revision ID: 20261216_0001_bd126_rbac
 Revises: 20261215_0020_onboarding
 Create Date: 2026-12-15
 """
@@ -10,7 +10,7 @@ from typing import Sequence, Union
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "20261215_0021"
+revision: str = "20261216_0001_bd126_rbac"
 down_revision: Union[str, None] = "20261215_0020_onboarding"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
