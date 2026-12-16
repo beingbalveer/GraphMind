@@ -5,10 +5,12 @@ Branch: `agent/coder/bd-123` (targets `stage`, starting from `848ace941c7780c1f8
 Initial baseline `origin/stage`: `3c4215a`.
 Review-round-1 merge: `origin/stage` `c64f7964c8c6e6843a7559d166472fa6c910bcbe`
 merged in `6114b96265fbfd9bdeb72bb3d94e97b4747a8a0c`.
-Final stage sync: `origin/stage` `a57dc68060af6008ae0918d94d41faeebb9c40bb`
-(BD-119, adds stage migration `20261215_0014`) merged in
-`93a6c08`; branch then differs from `origin/stage` by the 29 feature files
-listed below.
+Review-round-2 final stage sync: `origin/stage`
+`8e2335781c9430cea6799e5dad5211fe4664437` (BD-128, BD-124, BD-121, BD-111;
+adds stage migrations `20261215_0015`, `20261215_0016`, `20261215_0017`)
+merged in `fadea96`; the branch migration is re-chained to
+`20261215_0018_bd123` after `20261215_0017`. Branch then differs from
+`origin/stage` by the 29 feature files listed below.
 
 ## What changed
 
@@ -24,12 +26,12 @@ listed below.
     `knowledge_gap|connection_suggestion|shallow_exploration`, status
     `open|adopted|linked|explored`, payload/rationale/acted_at/action_result).
   - `apps/api/src/models/__init__.py` — exports the new models.
-  - `apps/api/alembic/versions/20261215_0015_bd123_debate_weekly_report.py` —
-    additive, idempotent migration chained after `20261215_0014` (`stage` head)
-    with unique revision id `20261215_0015_bd123` (shortened from the plan's
+  - `apps/api/alembic/versions/20261215_0018_bd123_debate_weekly_report.py` —
+    additive, idempotent migration chained after `20261215_0017` (`stage` head)
+    with unique revision id `20261215_0018_bd123` (shortened from the plan's
     40-char id so it fits the existing `alembic_version.version_num VARCHAR(32)`).
-    Re-chained after stage merges (original `20261215_0011_bd123`/`0010` →
-    `0014`/`0013` → final `0015_bd123`/`0014`).
+    Re-chained after each stage merge (original `20261215_0011_bd123`/`0010` →
+    ... → `0015_bd123`/`0014` → final `0018_bd123`/`0017`).
 - **Debate API + service**
   - `apps/api/src/schemas/debate.py` — camelCase contracts, extra-forbid
     requests, node/topic exclusivity, bounded argument length and side enums.
@@ -82,8 +84,10 @@ listed below.
     head/chain, idempotent upgrade/downgrade, table/column/constraint/FK
     delete-rule checks under a temporary schema; updated head expectations in
     `apps/api/tests/test_teach_back_migration.py`,
-    `apps/api/tests/test_study_planner_migration.py`, and
-    `apps/api/tests/test_challenge_migration.py` after the stage merge/re-chain.
+    `apps/api/tests/test_study_planner_migration.py`,
+    `apps/api/tests/test_challenge_migration.py`, and
+    `apps/api/tests/test_social_learning_migration.py` after the stage
+    merge/re-chain.
 - **Shared types + API clients**
   - `packages/shared/src/index.ts` — debate and weekly report TypeScript
     contracts.
@@ -129,74 +133,53 @@ were edited.
 
 Backend tests used the existing repository virtualenv interpreter from the
 worktree root and only isolated `*_test` databases; no live provider, search,
-or network spend was used (scripted deterministic fake providers).
+or network spend was used (scripted deterministic fake providers). All results
+below are from the final re-chained branch head on `origin/stage` `8e233e5`
+(merge commit `fadea96`, Alembic head `20261215_0018_bd123`).
+
+Focused backend feature + migration/head tests:
 
 ```bash
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd123_test" \
-  /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest \
-  apps/api/tests/test_debate_service.py apps/api/tests/test_weekly_report_service.py \
-  apps/api/tests/test_debate_weekly_report_migration.py apps/api/tests/test_teach_back.py \
-  apps/api/tests/test_teach_back_migration.py apps/api/tests/test_curator_service.py \
-  apps/api/tests/test_mastery_service.py apps/api/tests/test_next_topics.py \
-  apps/api/tests/test_timeline_replay.py apps/api/tests/test_flashcard_cascade.py \
-  apps/api/tests/test_workspaces.py -q
-# 39 passed, 5 warnings (Starlette 422 deprecation warnings from existing style)
-```
-
-After shortening the migration revision id to fit `VARCHAR(32)`:
-
-```bash
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd123_test" \
-  /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest \
-  apps/api/tests/test_debate_weekly_report_migration.py apps/api/tests/test_teach_back_migration.py -q
-# 4 passed
-```
-
-```bash
-/Users/balveerd/Projects/AI/GraphMind/.venv/bin/ruff check apps/api/src \
-  apps/api/tests/test_debate_service.py apps/api/tests/test_weekly_report_service.py \
-  apps/api/tests/test_debate_weekly_report_migration.py apps/api/tests/test_teach_back_migration.py \
-  apps/api/alembic/versions/20261215_0015_bd123_debate_weekly_report.py
-# All checks passed!
-```
-
-Post-merge verification (final branch merges `origin/stage` `c64f796` and then
-`a57dc68`; migration re-chained to `20261215_0015_bd123` after `20261215_0014`).
-Conflicts resolved by keeping both sides' additions:
-`apps/api/src/main.py` (stage `flashcards.workspace_router` + branch `debate`),
-`apps/api/src/models/__init__.py`, `apps/web/src/components/canvas/GraphCanvas.tsx`
-(stage minimap/focus-mode actions + branch weekly-report card/reopen action),
-`apps/web/src/components/chat/ChatMessage.tsx` (stage challenge creation + branch
-debate trigger), `packages/shared/src/index.ts` (stage active-learning/challenge
-types + branch debate/report types), and head assertions in
-`apps/api/tests/test_teach_back_migration.py`,
-`apps/api/tests/test_study_planner_migration.py`, and
-`apps/api/tests/test_challenge_migration.py` updated to `20261215_0015_bd123`.
-Fresh isolated DB `graphmind_bd123_round3_test`:
-
-```bash
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd123_round3_test" \
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_codex_roadmap_test" \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest \
   apps/api/tests/test_debate_service.py apps/api/tests/test_weekly_report_service.py \
   apps/api/tests/test_debate_weekly_report_migration.py apps/api/tests/test_teach_back_migration.py \
   apps/api/tests/test_study_planner_migration.py apps/api/tests/test_challenge_migration.py \
-  apps/api/tests/test_canvas_view_state_migration.py -q
-# 20 passed, 6 warnings
+  apps/api/tests/test_social_learning_migration.py apps/api/tests/test_canvas_topology_key_migration.py -q
+# 21 passed, 7 warnings (Starlette 422 deprecation warnings from existing style)
+```
 
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd123_round3_test" \
+Backend regression (curator/mastery/next-topics/timeline-replay/flashcard-cascade/workspaces):
+
+```bash
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_codex_roadmap_test" \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest \
   apps/api/tests/test_curator_service.py apps/api/tests/test_mastery_service.py \
   apps/api/tests/test_next_topics.py apps/api/tests/test_timeline_replay.py \
   apps/api/tests/test_flashcard_cascade.py apps/api/tests/test_workspaces.py -q
 # 21 passed
+```
 
+```bash
 /Users/balveerd/Projects/AI/GraphMind/.venv/bin/ruff check apps/api/src \
   apps/api/tests/test_debate_service.py apps/api/tests/test_weekly_report_service.py \
-  apps/api/tests/test_debate_weekly_report_migration.py apps/api/tests/test_teach_back_migration.py \
-  apps/api/tests/test_study_planner_migration.py apps/api/tests/test_challenge_migration.py \
-  apps/api/alembic/versions/20261215_0015_bd123_debate_weekly_report.py
+  apps/api/tests/test_debate_weekly_report_migration.py \
+  apps/api/alembic/versions/20261215_0018_bd123_debate_weekly_report.py \
+  apps/api/tests/test_social_learning_migration.py apps/api/tests/test_challenge_migration.py \
+  apps/api/tests/test_study_planner_migration.py apps/api/tests/test_teach_back_migration.py
 # All checks passed!
+```
 
+```bash
+DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_codex_roadmap_test" \
+  /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m alembic heads
+# 20261215_0018_bd123 (head)
+```
+
+Frontend (worktree web package, dependencies installed offline from the local
+pnpm store with `pnpm install --offline --frozen-lockfile`):
+
+```bash
 pnpm --filter @graphmind/web exec vitest run \
   src/components/chat/__tests__/debate-mode.test.tsx \
   src/components/curator/__tests__/weekly-knowledge-report.test.tsx \
@@ -205,72 +188,25 @@ pnpm --filter @graphmind/web exec vitest run \
   src/components/chat/__tests__/learning-actions.test.tsx
 # 5 test files passed, 35 tests passed
 
-pnpm --filter @graphmind/web typecheck   # passed
-pnpm --filter @graphmind/web lint        # no errors (pre-existing warnings only)
-pnpm --filter @graphmind/web build       # succeeded
+pnpm --filter @graphmind/web exec vitest run src/components/ui/__tests__/drawer.test.tsx
+# 1 test file passed, 2 tests passed (shared Drawer Escape/dialog semantics)
+
+pnpm --filter @graphmind/web typecheck   # tsc --noEmit passed
+pnpm --filter @graphmind/web build       # Next.js production build succeeded (8 static pages)
 ```
 
-Migration round-trip on isolated `graphmind_bd123_round3_mig` (metadata
-bootstrapped at `20261215_0014` with the four owned tables removed;
-`upgrade head` → `downgrade -1` → `upgrade head`):
-
-```bash
-DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd123_round3_mig" \
-  /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m alembic -c alembic.ini upgrade head
-# upgrade 20261215_0014 -> 20261215_0015_bd123
-DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd123_round3_mig" \
-  /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m alembic -c alembic.ini downgrade -1
-# downgrade 20261215_0015_bd123 -> 20261215_0014
-DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd123_round3_mig" \
-  /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m alembic -c alembic.ini upgrade head
-# upgrade 20261215_0014 -> 20261215_0015_bd123
-DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd123_round3_mig" \
-  /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m alembic -c alembic.ini heads
-# 20261215_0015_bd123 (head)
-```
-
-Frontend (worktree web package, `node_modules` installed from the existing
-offline pnpm store):
-
-```bash
-pnpm --filter @graphmind/web exec vitest run \
-  src/components/chat/__tests__/debate-mode.test.tsx \
-  src/components/curator/__tests__/weekly-knowledge-report.test.tsx
-# 2 test files passed, 13 tests passed
-```
-
-```bash
-pnpm --filter @graphmind/web exec vitest run \
-  src/components/canvas/__tests__/canvas-interactions.test.tsx \
-  src/components/canvas/__tests__/knowledge-signals-lsi042.test.tsx \
-  src/components/chat/__tests__/learning-actions.test.tsx
-# 3 test files passed, 22 tests passed
-```
-
-```bash
-pnpm --filter @graphmind/web typecheck
-# tsc --noEmit passed
-```
-
-```bash
-pnpm --filter @graphmind/web lint
-# next lint completed with no errors (only pre-existing warnings in unrelated files)
-```
-
-```bash
-pnpm --filter @graphmind/web build
-# Next.js production build succeeded (7 static pages generated)
-```
-
-Full web regression:
-
-```bash
-pnpm --filter @graphmind/web test
-# 133 test files passed, 747 tests passed; 1 unrelated timing failure:
-# src/context/__tests__/PreferencesContext.test.tsx (passes in isolation: 3 passed).
-# An earlier full run had a different unrelated timing failure in
-# src/components/roadmap/__tests__/revision-history.test.tsx (passes in isolation: 2 passed).
-```
+Stage merge conflict resolution (round 2): kept both sides in
+`apps/api/src/main.py` (`weekly_report` + stage `weekly_challenges`),
+`apps/api/src/models/__init__.py` (debate/weekly-report exports + stage
+social-learning exports), and set the head assertion in
+`test_teach_back_migration.py`, `test_study_planner_migration.py`,
+`test_challenge_migration.py`, and `test_social_learning_migration.py` to
+`20261215_0018_bd123`; renamed/re-chained the migration to
+`apps/api/alembic/versions/20261215_0018_bd123_debate_weekly_report.py`
+(`revision = "20261215_0018_bd123"`, `down_revision = "20261215_0017"`,
+chain length 18) and updated `test_debate_weekly_report_migration.py`
+accordingly. The merge preserved stage-side `GraphCanvas.tsx`,
+`ChatMessage.tsx`, and `packages/shared/src/index.ts` changes without conflict.
 
 ## Covered behavior
 
@@ -305,16 +241,26 @@ pnpm --filter @graphmind/web test
 - All provider flows in automated tests are deterministic scripted mocks; no
   live provider evaluation, external deployment, search spend, or network
   calls were performed.
-- Manual visual light/dark and real-browser keyboard walkthroughs were not
-  performed in this headless run; accessibility is covered by role/label
-  assertions and axe checks via the existing `expectNoA11yViolations` gate,
-  and `next build`/`next lint`/`tsc` passed.
+- **Light/dark + keyboard coverage note (DebateDrawer and
+  WeeklyKnowledgeReportCard):** both components use shared primitives and
+  semantic tokens only (`bg-surface`, `bg-background-secondary`,
+  `text-foreground`, `text-foreground-muted`, `border-border`,
+  `border-border-subtle`, `text-success`, etc.) with no hardcoded palette
+  utilities, so they inherit the root `.dark` theme automatically; keyboard
+  behavior relies on native labeled `button`/`textarea` controls, `aria-pressed`
+  side-selection buttons, and the shared `Drawer` primitive (named dialog +
+  Escape close, covered by `src/components/ui/__tests__/drawer.test.tsx`,
+  2 passed). Both component test files run axe accessibility checks
+  (`expectNoA11yViolations`) across their rendered states. No explicit
+  dark-class snapshot test, Tab-order test, or real-browser light/dark visual
+  walkthrough was added in this headless run; `next build`/`tsc` passed.
 - Weekly report generation is on-demand/on-read and persisted per UTC week;
   no background cron/scheduler/email delivery was added, and generation does
   not call an LLM (deterministic graph/mastery derivation).
 - Debate practice is deliberately not wired into mastery scoring, FSRS
   scheduling, or roadmap generation; closing a debate never claims mastery.
-- Migration revision id is `20261215_0015_bd123` (re-chained after
-  `20261215_0014` to stay single-head linear with stage) rather than the
+- Migration revision id is `20261215_0018_bd123` (re-chained after
+  `20261215_0017` to stay single-head linear with stage) rather than the
   planned longer string because existing `alembic_version.version_num` is
-  `VARCHAR(32)`; the migration remains additive.
+  `VARCHAR(32)`; the migration remains additive. If stage advances with another
+  migration before merge, the same re-chain is required.
