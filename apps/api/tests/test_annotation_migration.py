@@ -17,7 +17,7 @@ MIGRATION_PATH = (
     Path(__file__).parents[1]
     / "alembic"
     / "versions"
-    / "20261215_0017_add_node_annotations.py"
+    / "20261215_0021_add_node_annotations.py"
 )
 
 
@@ -72,8 +72,8 @@ async def _table_names(connection: AsyncConnection) -> set[str]:
 
 async def test_migration_links_to_the_linear_head() -> None:
     migration = _migration()
-    assert migration.revision == "20261215_0017"
-    assert migration.down_revision == "20261215_0016"
+    assert migration.revision == "20261215_0021"
+    assert migration.down_revision == "20261215_0020_onboarding"
 
 
 @pytest.mark.asyncio
