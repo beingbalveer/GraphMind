@@ -2,7 +2,7 @@
 
 Issue: BD-122 (`[Phase7] Auto-curriculum generator with deadline and daily unlocks`)
 Branch: `agent/coder/bd-122` (targets `stage`)
-Base: current `origin/stage` (`a7f7a32`) merged into the task branch at merge commit `8547577`; every deliverable commit sits on `agent/coder/bd-122`. The previous review's base (`372eef2`, `8d65f98`) was refreshed by merging `a7f7a32` and re-chaining the migration after stage's `20261215_0020_onboarding` head.
+Base: current `origin/stage` (`a2df091`) merged into the task branch at merge commit `85061d7`; every deliverable commit sits on `agent/coder/bd-122`. Review round 1 asked for a refresh against `a2df091` (BD-108 quiz mode, migration `20261216_0004_bd108_quiz`): the five migration head-assertion conflicts were resolved to the new single head and the auto-curriculum migration was re-chained after `20261216_0004_bd108_quiz`. Earlier bases (`372eef2`, `a7f7a32` at `8547577`) were preserved in history.
 
 ## What changed
 
@@ -15,7 +15,7 @@ Base: current `origin/stage` (`a7f7a32`) merged into the task branch at merge co
 - **Deterministic daily schedule + persistence + API**
   - `apps/api/src/services/roadmap/daily_plan.py` (new) — pure `build_daily_schedule` splitting prerequisite-first core topics across days of `dailyMinutes`, rejecting empty/cyclic/over-capacity/invalid plans; `create_plan` / `refresh_active_plan`; `DailyPlanService.read` and `catch_up`; `locked_topic_info` with server UTC unlock boundaries.
   - `apps/api/src/models/roadmap.py` + `apps/api/src/models/__init__.py` — `AutoCurriculumPlan` (`auto_curriculum_plans`, `roadmap_id` PK/FK cascade, revision/date/budget/catch-up/schedule JSON, check constraints).
-  - `apps/api/alembic/versions/20261216_0002_bd122_curriculum.py` (new) — additive, idempotent migration re-chained after current stage head `20261215_0020_onboarding` with unique revision id `20261216_0002_bd122_curriculum` (renamed from the pre-merge `20261215_0014` and intermediate merged `20261215_0021` names to keep one linear head).
+  - `apps/api/alembic/versions/20261216_0005_bd122_curriculum.py` (new) — additive, idempotent migration re-chained after current stage head `20261216_0004_bd108_quiz` with unique revision id `20261216_0005_bd122_curriculum` and `down_revision = "20261216_0004_bd108_quiz"` (renamed from the pre-merge `20261215_0014`, intermediate `20261215_0021`, and earlier reproduced `20261216_0002_bd122_curriculum` names to keep one linear head). Stage's `20261216_0004_bd108_quiz` migration is unchanged.
   - `apps/api/src/services/roadmap/publication.py` — creates the plan during deadline publication; schedule failures become recoverable `PLAN_SCHEDULE_INVALID` job errors so retry succeeds.
   - `apps/api/src/services/roadmap/revision_service.py` — carries deadline fields through refinement requests and refreshes the persisted schedule on active-revision edits/refinements/restores while preserving plan dates/catch-up state.
   - `apps/api/src/routers/curriculum.py` — `GET /workspaces/{workspaceId}/roadmap/daily-plan` (read) and `POST .../daily-plan/catch-up` (write; `409 PLAN_FULLY_UNLOCKED` at final day); `404 PLAN_NOT_FOUND` when absent.
@@ -28,8 +28,8 @@ Base: current `origin/stage` (`a7f7a32`) merged into the task branch at merge co
   - `apps/web/src/components/roadmap/RoadmapWorkspace.tsx`, `TopicRow.tsx`, `TopicBriefDrawer.tsx`, `TopicProgressControl.tsx` — locked rows/notice and disabled start/progress for locked topics; merged tree preserves stage's BD-118 prerequisite gates (`gate?.locked`, guidance labels), `TopicRow` gate call sites, `Link`/`buildPublicRoadmapUrl`/`forkedFrom` provenance, and `onOpenTopic` navigation alongside the deadline lock props and daily-plan panel. `apps/web/src/components/chat/ChatContainer.tsx` wires daily plan state and lock info without URL changes.
 - **Tests**
   - `apps/api/tests/roadmap/test_auto_curriculum.py` (new) — schedule splitting, empty/cyclic/over-capacity rejection, deadline validation/normalization, deadline capacity validation, publish plan creation, recoverable schedule failure + retry, unlock boundaries before/on/after date, catch-up boundaries/errors, progress persistence and locked rejection, permissions/absent plan, active revision refresh, jobs API rejection, non-deadline `PLAN_NOT_FOUND`.
-  - `apps/api/tests/test_auto_curriculum_migration.py` (new) — single linear head at `20261216_0002_bd122_curriculum`, idempotent upgrade/downgrade, table/column/constraint checks, defensive partial-table handling.
-  - `apps/api/tests/test_teach_back_migration.py`, `test_challenge_migration.py`, `test_study_planner_migration.py`, `test_social_learning_migration.py`, `test_debate_weekly_report_migration.py` — head assertions updated to the new single head `20261216_0002_bd122_curriculum`.
+  - `apps/api/tests/test_auto_curriculum_migration.py` (new) — single linear head at `20261216_0005_bd122_curriculum` after `20261216_0004_bd108_quiz`, idempotent upgrade/downgrade, table/column/constraint checks, defensive partial-table handling.
+  - `apps/api/tests/test_teach_back_migration.py`, `test_challenge_migration.py`, `test_study_planner_migration.py`, `test_social_learning_migration.py`, `test_debate_weekly_report_migration.py` — merge conflicts resolved and head assertions updated to the new single head `20261216_0005_bd122_curriculum`; stage's `test_quiz_migration.py` is preserved and passes unchanged.
   - `apps/web/src/components/roadmap/__tests__/daily-plan.test.tsx` (new) — panel rendering, today's lessons/progress, catch-up, disabled states, error/retry, locked lesson start/progress notice.
   - `apps/web/src/components/roadmap/__tests__/generation-flow.test.tsx`, `roadmap-workspace.test.tsx`, `fixtures.ts`, `apps/web/src/lib/__tests__/roadmap-api.test.ts` — deadline form validation/mapping/idempotency, locked rows/unlocked CTA, daily-plan client calls, plus stage's `forkedFrom` provenance test preserved.
 - This evidence record.
@@ -41,15 +41,13 @@ were edited. No live provider or network calls were made in tests.
 ## Commands and results
 
 Backend commands used the repository virtualenv interpreter from the worktree
-root with an isolated fresh `graphmind_bd122_verify_test` database (an existing
-`graphmind_codex_roadmap_test` schema predated stage's canvas view-state
-columns, so the fresh database was created to match current `stage`):
+root with an isolated fresh `graphmind_bd122_verify_test` database:
 
 ```bash
 /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m alembic heads
-# 20261216_0002_bd122_curriculum (head) — single linear chain after 20261215_0020_onboarding
+# 20261216_0005_bd122_curriculum (head) — single linear chain after 20261216_0004_bd108_quiz
 
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_codex_roadmap_test" \
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd122_verify_test" \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest \
   apps/api/tests/test_auto_curriculum_migration.py \
   apps/api/tests/roadmap/test_auto_curriculum.py \
@@ -57,12 +55,13 @@ ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/grap
   apps/api/tests/test_challenge_migration.py \
   apps/api/tests/test_study_planner_migration.py \
   apps/api/tests/test_social_learning_migration.py \
-  apps/api/tests/test_debate_weekly_report_migration.py -q
-# 25 passed
+  apps/api/tests/test_debate_weekly_report_migration.py \
+  apps/api/tests/test_quiz_migration.py -q
+# 27 passed
 
 ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd122_verify_test" \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest apps/api/tests -q
-# 841 passed
+# 856 passed
 
 /Users/balveerd/Projects/AI/GraphMind/.venv/bin/ruff check <changed API files>
 # All checks passed!
@@ -72,7 +71,7 @@ Frontend commands from the worktree root after `pnpm install --frozen-lockfile`:
 
 ```bash
 pnpm --filter @graphmind/web test
-# vitest run: 176 files, 988 tests passed
+# vitest run: 179 files, 1003 tests passed
 
 pnpm --filter @graphmind/web typecheck
 # passed (tsc --noEmit)
