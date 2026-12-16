@@ -8,9 +8,16 @@ merged in `6114b96265fbfd9bdeb72bb3d94e97b4747a8a0c`.
 Review-round-2 final stage sync: `origin/stage`
 `8e2335781c9430cea6799e5dad5211fe4664437` (BD-128, BD-124, BD-121, BD-111;
 adds stage migrations `20261215_0015`, `20261215_0016`, `20261215_0017`)
-merged in `fadea96`; the branch migration is re-chained to
-`20261215_0018_bd123` after `20261215_0017`. Branch then differs from
-`origin/stage` by the 29 feature files listed below.
+merged in `fadea96`; the branch migration was then re-chained to
+`20261215_0018_bd123` after `20261215_0017`.
+Review-round-3 final stage sync: `origin/stage`
+`88dd317` (BD-118 prerequisite gates; adds stage migration
+`20261215_0018`) merged in `9bb590e`; the branch migration is re-chained
+again to `20261215_0019_bd123` after `20261215_0018` (chain length 19), and
+the round-3 web test regression (missing `next/navigation` /
+`@/lib/weeklyReportApi` mocks in three `GraphCanvas` test files) is fixed.
+Branch then differs from `origin/stage` by the feature files listed below
+plus the three mock additions.
 
 ## What changed
 
@@ -26,12 +33,14 @@ merged in `fadea96`; the branch migration is re-chained to
     `knowledge_gap|connection_suggestion|shallow_exploration`, status
     `open|adopted|linked|explored`, payload/rationale/acted_at/action_result).
   - `apps/api/src/models/__init__.py` — exports the new models.
-  - `apps/api/alembic/versions/20261215_0018_bd123_debate_weekly_report.py` —
-    additive, idempotent migration chained after `20261215_0017` (`stage` head)
-    with unique revision id `20261215_0018_bd123` (shortened from the plan's
-    40-char id so it fits the existing `alembic_version.version_num VARCHAR(32)`).
+  - `apps/api/alembic/versions/20261215_0019_bd123_debate_weekly_report.py` —
+    additive, idempotent migration chained after `20261215_0018` (`stage` head,
+    BD-118) with unique revision id `20261215_0019_bd123` (shortened from the
+    plan's 40-char id so it fits the existing
+    `alembic_version.version_num VARCHAR(32)`).
     Re-chained after each stage merge (original `20261215_0011_bd123`/`0010` →
-    ... → `0015_bd123`/`0014` → final `0018_bd123`/`0017`).
+    ... → `0015_bd123`/`0014` → `0018_bd123`/`0017` → final
+    `0019_bd123`/`0018`).
 - **Debate API + service**
   - `apps/api/src/schemas/debate.py` — camelCase contracts, extra-forbid
     requests, node/topic exclusivity, bounded argument length and side enums.
@@ -123,6 +132,14 @@ merged in `fadea96`; the branch migration is re-chained to
   - `apps/web/src/components/canvas/__tests__/canvas-interactions.test.tsx` and
     `.../knowledge-signals-lsi042.test.tsx` — mocks/coverage for the
     GraphCanvas-mounted card and actions-menu reopen.
+  - `apps/web/src/components/canvas/__tests__/canvas-view-state.test.tsx`,
+    `.../mastery-heatmap-depth.test.tsx`, and
+    `.../smart-discovery.test.tsx` (round-3 fix) — added the same
+    `next/navigation` (`useRouter` → `{ push: vi.fn() }`) and
+    `@/lib/weeklyReportApi` (`getWeeklyReport` → `null`, dismiss/action stubs)
+    mocks so rendering `GraphCanvas` (which mounts
+    `WeeklyKnowledgeReportCard`, calling `useRouter()`) no longer fails with
+    "invariant expected app router to be mounted".
 - This evidence record.
 
 No shared status files (`docs/ROADMAP.md`, `docs/PRD.md`,
@@ -208,6 +225,55 @@ chain length 18) and updated `test_debate_weekly_report_migration.py`
 accordingly. The merge preserved stage-side `GraphCanvas.tsx`,
 `ChatMessage.tsx`, and `packages/shared/src/index.ts` changes without conflict.
 
+Round-3 fix (reviewer escalation + blocked recovery): fetched `origin/stage`
+`88dd317` (BD-118, adds `20261215_0018`) and merged it in `9bb590e`;
+resolved the four migration-head conflicts above to the new head, renamed/
+re-chained the migration to
+`apps/api/alembic/versions/20261215_0019_bd123_debate_weekly_report.py`
+(`revision = "20261215_0019_bd123"`, `down_revision = "20261215_0018"`,
+chain length 19), updated `test_debate_weekly_report_migration.py`
+(filename/revision/`down_revision`/chain length) and the four head
+assertions, and added the `next/navigation` + `@/lib/weeklyReportApi` mocks
+to `canvas-view-state.test.tsx`, `mastery-heatmap-depth.test.tsx`, and
+`smart-discovery.test.tsx`. Post-fix results on the final head:
+
+```bash
+pnpm --filter @graphmind/web exec vitest run \
+  src/components/canvas/__tests__/canvas-view-state.test.tsx \
+  src/components/canvas/__tests__/mastery-heatmap-depth.test.tsx \
+  src/components/canvas/__tests__/smart-discovery.test.tsx
+# 3 test files passed, 18 tests passed
+
+pnpm --filter @graphmind/web test
+# 169 test files passed, 936 tests passed (full suite; previously 916 passed / 9 failed)
+
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_codex_roadmap_test" \
+  /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest \
+  apps/api/tests/test_debate_service.py apps/api/tests/test_weekly_report_service.py \
+  apps/api/tests/test_debate_weekly_report_migration.py apps/api/tests/test_teach_back_migration.py \
+  apps/api/tests/test_study_planner_migration.py apps/api/tests/test_challenge_migration.py \
+  apps/api/tests/test_social_learning_migration.py apps/api/tests/test_canvas_topology_key_migration.py -q
+# 21 passed, 7 warnings
+
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_codex_roadmap_test" \
+  /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest \
+  apps/api/tests/test_curator_service.py apps/api/tests/test_mastery_service.py \
+  apps/api/tests/test_next_topics.py apps/api/tests/test_timeline_replay.py \
+  apps/api/tests/test_flashcard_cascade.py apps/api/tests/test_workspaces.py \
+  apps/api/tests/roadmap/test_prerequisites.py apps/api/tests/test_learning_stats.py -q
+# 44 passed
+
+/Users/balveerd/Projects/AI/GraphMind/.venv/bin/ruff check apps/api/src <changed test/migration files>
+# All checks passed!
+
+DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_codex_roadmap_test" \
+  /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m alembic heads
+# 20261215_0019_bd123 (head)
+
+pnpm --filter @graphmind/web typecheck   # tsc --noEmit passed
+pnpm --filter @graphmind/web build       # Next.js production build succeeded
+```
+
 ## Covered behavior
 
 - Debate sessions persist two opposing viewpoints/opening prompt, lock the
@@ -259,8 +325,8 @@ accordingly. The merge preserved stage-side `GraphCanvas.tsx`,
   not call an LLM (deterministic graph/mastery derivation).
 - Debate practice is deliberately not wired into mastery scoring, FSRS
   scheduling, or roadmap generation; closing a debate never claims mastery.
-- Migration revision id is `20261215_0018_bd123` (re-chained after
-  `20261215_0017` to stay single-head linear with stage) rather than the
+- Migration revision id is `20261215_0019_bd123` (re-chained after
+  `20261215_0018` to stay single-head linear with stage) rather than the
   planned longer string because existing `alembic_version.version_num` is
   `VARCHAR(32)`; the migration remains additive. If stage advances with another
   migration before merge, the same re-chain is required.
