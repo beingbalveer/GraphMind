@@ -24,6 +24,7 @@ from models.public_snapshot import (
     PublicSnapshotTopicSource,
 )
 from models.public_snapshot_copy import PublicSnapshotCopy, PublicSnapshotCopyTopic
+from models.quiz import QuizSessionModel
 from models.rbac import WorkspaceBranchRole
 from models.roadmap import (
     ChoiceSelection,
@@ -120,6 +121,7 @@ __all__ = [
     "ConceptModel",
     "node_concepts",
     "FlashcardModel",
+    "QuizSessionModel",
     "UserOnboardingProfile",
     "StudyPlan",
     "StudyPlanItem",
