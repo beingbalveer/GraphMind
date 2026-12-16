@@ -2,12 +2,38 @@
 
 Branch: `agent/coder/bd-118` (targets `stage`). Issue: BD-118.
 After review sent the issue back, `origin/stage` was merged into this branch
-first at `6178ae9` (BD-112/113/114/116, head migration `20261215_0013`) and
-again at `372eef2` (BD-110 mastery heatmap/depth, no migration change); the
-additive self-assessment migration was renumbered to `20261215_0014` and
-chained after `20261215_0013` so there is one linear Alembic head.
+first at `6178ae9` (BD-112/113/114/116, head migration `20261215_0013`), again
+at `372eef2` (BD-110 mastery heatmap/depth), and most recently at `8e233e5`
+(BD-111 learning dashboard/streaks, head migration `20261215_0017`). The
+additive self-assessment migration is now `20261215_0018`, chained after
+`20261215_0017`, so there is one linear Alembic head.
 
-## Review follow-up
+## Latest review follow-up (2026-12-16)
+
+- Merged current `origin/stage` (`8e233e5`) into the branch and resolved all
+  six conflicts:
+  - `apps/api/src/schemas/curriculum.py` keeps both `CurriculumView.gates` and
+    stage's `forked_from`.
+  - `apps/web/src/lib/roadmapTypes.ts` keeps both `gates` and stage's
+    `forkedFrom`.
+  - `apps/web/src/components/canvas/CanvasCard.tsx` keeps prerequisite
+    `locked`/`lockedLabel`/`data-locked`/`opacity-60` alongside stage's
+    `dimmed`/`data-canvas-node-card`/`data-dimmed`/`opacity-40` and existing
+    heat/aria handling.
+  - `apps/api/tests/test_challenge_migration.py`,
+    `test_study_planner_migration.py`, and `test_teach_back_migration.py` keep
+    one linear-head assertion plus the self-assessment chain assertion.
+- Renamed the self-assessment migration to
+  `20261215_0018_add_topic_self_assessments.py` with
+  `revision = "20261215_0018"` / `down_revision = "20261215_0017"`, and updated
+  all linear-head assertions (`test_challenge_migration.py`,
+  `test_study_planner_migration.py`, `test_teach_back_migration.py`,
+  `test_social_learning_migration.py`) to `20261215_0018`.
+- Stabilized the chat prerequisite-validator web test by awaiting the loaded
+  workspace heading before clicking a starter prompt; the merged
+  `ChatContainer` initializes workspace state asynchronously.
+
+## Prior review follow-up (2026-12-15)
 
 - Merged `origin/stage` (`6178ae9`, then `372eef2`) into the branch and
   resolved conflicts in `apps/web/src/components/canvas/CanvasCard.tsx` (kept
@@ -16,11 +42,10 @@ chained after `20261215_0013` so there is one linear Alembic head.
   `apps/web/src/components/chat/ChatContainer.tsx` (kept BD-113
   `socraticModeError` alongside prerequisite guidance), and
   `apps/api/tests/test_teach_back_migration.py`.
-- Renamed the self-assessment migration to
-  `20261215_0014_add_topic_self_assessments.py` with
-  `down_revision = "20261215_0013"`, and updated linear-head assertions in
-  `test_teach_back_migration.py`, `test_challenge_migration.py`, and
-  `test_study_planner_migration.py`.
+- Renumbered the self-assessment migration as stage advanced and updated the
+  linear-head assertions in the migration test files accordingly (final
+  revision after the latest stage merge: `20261215_0018`, chained after
+  `20261215_0017`).
 - Fixed `PrerequisiteValidationRequest.prompt` validation so non-string values
   (`123`, `["a"]`, `{"a": 1}`) return 422 instead of 500; added API test
   coverage.
@@ -33,9 +58,9 @@ chained after `20261215_0013` so there is one linear Alembic head.
 - `apps/api/src/models/roadmap.py` — added `TopicSelfAssessment` keyed by
   roadmap/topic/owner with `ready | needs_practice` status and timestamps.
 - `apps/api/src/models/__init__.py` — registered the new ORM model.
-- `apps/api/alembic/versions/20261215_0014_add_topic_self_assessments.py` —
+- `apps/api/alembic/versions/20261215_0018_add_topic_self_assessments.py` —
   additive, inspector-guarded migration chained after latest `stage` head
-  `20261215_0013` (active learning modes); creates
+  `20261215_0017` (learning dashboard/streaks); creates
   `topic_self_assessments` with identity/owner cascades, status check constraint,
   and owner index; downgrade drops the table/index.
 - `apps/api/src/schemas/curriculum.py` — added additive `PrerequisiteRef`,
@@ -105,11 +130,12 @@ chained after `20261215_0013` so there is one linear Alembic head.
   prerequisite action, direct topic-brief opening for read-only viewers,
   silent failure degradation, and clearing stale guidance.
 - `apps/api/tests/test_teach_back_migration.py`,
-  `apps/api/tests/test_challenge_migration.py`, and
-  `apps/api/tests/test_study_planner_migration.py` — updated the linear
-  alembic-head assertions to the new single head `20261215_0014` after merging
+  `apps/api/tests/test_challenge_migration.py`,
+  `apps/api/tests/test_study_planner_migration.py`, and
+  `apps/api/tests/test_social_learning_migration.py` — updated the linear
+  alembic-head assertions to the new single head `20261215_0018` after merging
   `origin/stage` and re-chaining the self-assessment migration after
-  `20261215_0013`.
+  `20261215_0017`.
 
 No shared status docs (`docs/ROADMAP.md`, `docs/PRD.md`,
 `docs/integration/HANDOFF.md`, `docs/integration/LEARNING_STUDIO_BACKLOG.md`)
@@ -141,17 +167,18 @@ were edited. No live provider/search calls or external deployment were used.
 Database/migration (isolated test DBs; no live data):
 
 ```bash
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd118_roadmap_test" \
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd118_r2_test" \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m alembic heads
-# 20261215_0014 (head)  — single linear head
+# 20261215_0018 (head)  — single linear head
 ```
 
 Migration create/downgrade/re-upgrade was exercised on an isolated
-`graphmind_bd118_fix_migration_test` database seeded to `20261016_0009`:
-`alembic upgrade head` applied `20261215_0010` through `20261215_0014`
-(creating `topic_self_assessments` last); `alembic downgrade -1` dropped only
-`topic_self_assessments` and returned to `20261215_0013`; re-upgrade returned
-to `20261215_0014` with the table restored.
+`graphmind_bd118_r2_migration_test` database seeded with application metadata
+minus `topic_self_assessments` and stamped at `20261215_0017`:
+`alembic upgrade head` applied `20261215_0017 -> 20261215_0018` creating
+`topic_self_assessments`; `alembic downgrade 20261215_0017` dropped only that
+table and returned to `20261215_0017`; re-upgrade recreated it and `alembic
+current` reported `20261215_0018 (head)`.
 
 Backend targeted tests:
 
@@ -170,21 +197,13 @@ ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/grap
 # 13 passed
 ```
 
-After merging `origin/stage` (`372eef2`), the full backend suite was run on a
-fresh isolated `graphmind_bd118_fix_test` database:
+After merging current `origin/stage` (`8e233e5`), the full backend suite was
+run on a fresh isolated `graphmind_bd118_r2_test` database:
 
 ```bash
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd118_fix_test" \
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd118_r2_test" \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest apps/api/tests -q
-# 727 passed (after updating linear-head assertions to 20261215_0014)
-```
-
-```bash
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd118_fix_test" \
-  /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest \
-  apps/api/tests/test_challenge_migration.py apps/api/tests/test_study_planner_migration.py \
-  apps/api/tests/test_teach_back_migration.py -q
-# 6 passed
+# 774 passed, 14 warnings (linear-head assertions updated to 20261215_0018)
 ```
 
 Lint / type checks:
@@ -195,10 +214,10 @@ Lint / type checks:
   apps/api/src/schemas/curriculum.py apps/api/src/services/roadmap/prerequisites.py \
   apps/api/src/services/roadmap/curriculum_repository.py apps/api/src/routers/curriculum.py \
   apps/api/src/services/roadmap/conversation_context.py apps/api/src/services/roadmap/tutor.py \
-  apps/api/alembic/versions/20261215_0014_add_topic_self_assessments.py \
+  apps/api/alembic/versions/20261215_0018_add_topic_self_assessments.py \
   apps/api/tests/roadmap/test_prerequisites.py \
   apps/api/tests/test_teach_back_migration.py
-# All checks passed
+# All checks passed (run over all changed Python files via git diff origin/stage...HEAD -- '*.py')
 ```
 
 ```bash
@@ -223,19 +242,23 @@ pnpm --filter @graphmind/web typecheck
 ```bash
 pnpm --filter @graphmind/web exec vitest run \
   src/components/roadmap/__tests__/prerequisite-gates.test.tsx \
-  src/components/chat/__tests__/prerequisite-validator.test.tsx
-# 2 test files passed, 11 tests passed
+  src/components/roadmap/__tests__/topic-learning.test.tsx \
+  src/components/roadmap/__tests__/roadmap-journey.test.tsx \
+  src/components/roadmap/__tests__/roadmap-workspace.test.tsx \
+  src/components/chat/__tests__/prerequisite-validator.test.tsx \
+  src/components/chat/__tests__/chat-container.test.tsx
+# 6 test files passed, 53 tests passed
 ```
 
 ```bash
 pnpm --filter @graphmind/web exec vitest run --maxWorkers=1 --minWorkers=1 --retry=1
-# 146 test files passed, 795 tests passed
+# 167 test files passed, 922 tests passed
 ```
 
-After resolving the merge conflicts and review fixes on the merged branch,
-`pnpm --filter @graphmind/web typecheck` passed, the targeted prerequisite
-suite passed (11 tests), and the full serial Vitest suite passed
-(146 files, 795 tests).
+After merging current `origin/stage` (`8e233e5`) and resolving all conflicts,
+`pnpm --filter @graphmind/web typecheck` passed, the targeted suite above
+passed (6 files, 53 tests), and the full serial Vitest suite passed
+(167 files, 922 tests).
 
 ## Limitations
 
