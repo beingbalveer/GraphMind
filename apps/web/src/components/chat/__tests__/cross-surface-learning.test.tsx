@@ -6,6 +6,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import { QuizCard } from "../QuizCard";
 import { ThreadGraphNode, ThreadNodeData } from "../../canvas/ThreadGraphNode";
 import * as workspaceApi from "@/lib/workspaceApi";
+import * as learningStatsApi from "@/lib/learningStatsApi";
 import { Node, ReactFlowProvider } from "@xyflow/react";
 
 vi.mock("@/lib/workspaceApi", () => ({
@@ -13,9 +14,23 @@ vi.mock("@/lib/workspaceApi", () => ({
   updateWorkspaceConcept: vi.fn(),
 }));
 
+vi.mock("@/lib/learningStatsApi", () => ({
+  recordLearningActivity: vi.fn(),
+}));
+
 describe("Cross-Surface Learning Consistency", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(learningStatsApi.recordLearningActivity).mockResolvedValue({
+      id: "act_1",
+      workspaceId: "ws-1",
+      userId: "user-1",
+      eventType: "quiz_completed",
+      subjectId: "Vector Embeddings",
+      activityDate: "2026-12-15",
+      metadata: { correct: true },
+      createdAt: "2026-12-15T12:00:00Z",
+    });
   });
 
   it("renders consistent concept mastery levels in ThreadGraphNode across zoom modes", () => {
@@ -150,6 +165,11 @@ describe("Cross-Surface Learning Consistency", () => {
       });
       expect(workspaceApi.updateWorkspaceConcept).toHaveBeenCalledWith("ws-1", "concept-record-1", {
         quizResult: true,
+      });
+      expect(learningStatsApi.recordLearningActivity).toHaveBeenCalledWith("ws-1", {
+        eventType: "quiz_completed",
+        subjectId: "Vector Embeddings",
+        metadata: { correct: true },
       });
     });
 

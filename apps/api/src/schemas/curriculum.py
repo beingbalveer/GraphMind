@@ -182,6 +182,50 @@ class TopicProgressData(CurriculumSchema):
     completed_at: datetime | None = None
 
 
+class PrerequisiteRef(CurriculumSchema):
+    topic_id: str
+    title: str
+
+
+class TopicGateState(CurriculumSchema):
+    topic_id: str
+    locked: bool = False
+    prerequisites: list[PrerequisiteRef] = Field(default_factory=list)
+    missing_prerequisites: list[PrerequisiteRef] = Field(default_factory=list)
+
+
+class SelfAssessmentRequest(CurriculumSchema):
+    status: Literal["ready", "needs_practice"]
+
+
+class TopicSelfAssessmentData(CurriculumSchema):
+    topic_id: str
+    status: Literal["ready", "needs_practice"]
+    updated_at: datetime
+
+
+class PrerequisiteValidationRequest(CurriculumSchema):
+    topic_id: str | None = Field(default=None, max_length=64)
+    topic_ids: list[str] = Field(default_factory=list, max_length=10)
+    prompt: str | None = Field(default=None, max_length=4000)
+
+    @field_validator("prompt", mode="before")
+    @classmethod
+    def optional_prompt(cls, value: object) -> str | None:
+        if value is None:
+            return None
+        if not isinstance(value, str):
+            raise ValueError("prompt must be a string")
+        return value.strip() or None
+
+
+class PrerequisiteValidationResult(CurriculumSchema):
+    needs_attention: bool = False
+    message: str = ""
+    topic_ids: list[str] = Field(default_factory=list)
+    missing_prerequisites: list[PrerequisiteRef] = Field(default_factory=list)
+
+
 class KnowledgeCheckData(CurriculumSchema):
     id: str
     topic_id: str
@@ -270,6 +314,9 @@ class TopicBrief(CurriculumSchema):
     latest_check: KnowledgeCheckData | None = None
     saved_lesson_content: str | None = None
     practice_activity: PracticeActivityData | None = None
+    gate: TopicGateState | None = None
+    missing_prerequisites: list[PrerequisiteRef] = Field(default_factory=list)
+    self_assessment: TopicSelfAssessmentData | None = None
 
 
 class CurriculumTopicOriginData(CurriculumSchema):
@@ -283,10 +330,20 @@ class CurriculumTopicOriginData(CurriculumSchema):
     unavailable: bool = False
 
 
+class ForkedFrom(CurriculumSchema):
+    """Durable provenance of a private copy saved from a public roadmap."""
+
+    template_id: str = Field(min_length=1, max_length=64)
+    slug: str = Field(min_length=1, max_length=64)
+    title: str = Field(min_length=1, max_length=180)
+    snapshot_version: str = Field(min_length=1, max_length=32)
+
+
 class CurriculumView(CurriculumSchema):
     roadmap_id: str
     workspace_id: str
     can_write: bool = False
+    is_owner: bool = False
     canvas_anchor_chat_id: str
     revision_id: str
     profile: LearningProfile
@@ -295,6 +352,8 @@ class CurriculumView(CurriculumSchema):
     progress: dict[str, TopicProgressData]
     validation: ValidationReport
     origins: list[CurriculumTopicOriginData] = Field(default_factory=list)
+    gates: dict[str, TopicGateState] = Field(default_factory=dict)
+    forked_from: ForkedFrom | None = None
 
 
 class TopicSessionData(CurriculumSchema):

@@ -1,6 +1,6 @@
 # Enterprise 3.2 — Immutable Audit Logging & CMEK — 2026-12-15
 
-Issue: BD-127. Branch: `agent/coder/bd-127` (base `95a6b22`, merged current `origin/stage` `372eef2`, targets `stage`).
+Issue: BD-127. Branch: `agent/coder/bd-127` (base `95a6b22`, merged current `origin/stage` `efea16e`, targets `stage`).
 Merge target: `stage` (never `main`).
 
 ## What changed
@@ -15,10 +15,10 @@ Merge target: `stage` (never `main`).
   `WorkspaceCmekKey` (retained wrapped-DEK versions, provider, key id, status,
   retired timestamp).
 - `apps/api/src/models/__init__.py` — exports the new models.
-- `apps/api/alembic/versions/20261215_0014_add_audit_and_cmek.py` — additive,
-  inspector-guarded idempotent migration revising `20261215_0013` (re-chained
-  after merging `origin/stage` `372eef2`); clean downgrade drops only the four
-  new tables.
+- `apps/api/alembic/versions/20261215_0020_add_audit_and_cmek.py` — additive,
+  inspector-guarded idempotent migration revising `20261215_0019_bd123`
+  (re-chained after merging `origin/stage` `efea16e`); clean downgrade drops
+  only the four new tables.
 - `apps/api/src/config.py` and `.env.example` — `AUDIT_LOG_ENABLED`,
   `CMEK_ENABLED`, `CMEK_PROVIDER`, `CMEK_LOCAL_MASTER_KEY`,
   `CMEK_AWS_KMS_KEY_ID`, `CMEK_AWS_REGION`, `CMEK_GCP_KMS_KEY_NAME`.
@@ -72,14 +72,19 @@ Merge target: `stage` (never `main`).
   - `apps/api/tests/test_cmek.py`
   - `apps/api/tests/test_security_api.py`
   - `apps/api/tests/test_audit_cmek_migration.py`
-- Merge follow-up: merged `origin/stage` (`372eef2`) into the task branch,
+- Merge follow-up (earlier): merged `origin/stage` (`372eef2`) into the task branch,
   resolved conflicts in `apps/api/src/main.py` (kept the security router plus
   stage's `study_planner`/`teach_back` routers) and
   `apps/api/src/models/__init__.py` (kept audit/CMEK model exports plus stage's
   challenge/learning-modes/study-planner/teach-back exports), and updated the
-  single-head assertions in `test_teach_back_migration.py`,
-  `test_challenge_migration.py`, and `test_study_planner_migration.py` to the
-  new head `20261215_0014`.
+  single-head assertions in the migration tests to the new head
+  `20261215_0020`. Review follow-up (2026-12-16): merged `origin/stage`
+  `efea16e`, resolved conflicts preserving stage's imports/debate/weekly-report
+  routers and Export/Study buddy/Challenges/Shortcuts settings UI plus the
+  security router/tab; added `workspace.exported` audit emission (with format)
+  to `GET /{workspace_id}/export/{export_format}`; encrypted roadmap-reference
+  `WorkspaceFile.extracted_text` in `services/roadmap/publication.py` through
+  `cmek_service.encrypt_field`; regression tests in `test_security_api.py`.
 
 ### Frontend
 
@@ -113,28 +118,35 @@ were edited.
 
 Backend tests ran with the repository virtualenv interpreter against isolated
 `*_test` PostgreSQL databases created for this task
-(`graphmind_bd127_test`, `graphmind_bd127_migration_test`), because the shared
+(`graphmind_bd127_review3_test`, `graphmind_bd127_review3_mig`), because the shared
 local test database is used concurrently by other agents.
 
 ```bash
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd127_test" \
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd127_review3_test" \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest \
   apps/api/tests/test_test_database_guard.py -q
-# 7 passed
+# (included in the 45-passed focused run below)
 ```
 
 ```bash
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd127_test" \
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd127_review3_test" \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest \
-  apps/api/tests/test_audit_log.py apps/api/tests/test_cmek.py \
-  apps/api/tests/test_security_api.py apps/api/tests/test_audit_cmek_migration.py -q
-# 26 passed, 3 warnings (focused audit/CMEK/security + all migration head tests)
+  apps/api/tests/test_test_database_guard.py apps/api/tests/test_audit_log.py \
+  apps/api/tests/test_cmek.py apps/api/tests/test_security_api.py \
+  apps/api/tests/test_audit_cmek_migration.py apps/api/tests/test_challenge_migration.py \
+  apps/api/tests/test_study_planner_migration.py apps/api/tests/test_teach_back_migration.py \
+  apps/api/tests/test_social_learning_migration.py \
+  apps/api/tests/test_debate_weekly_report_migration.py \
+  apps/api/tests/test_export_formats.py -q
+# 45 passed, 4 warnings (merged-tree rerun on origin/stage efea16e; includes
+# test_format_export_emits_workspace_exported_audit_event and
+# test_roadmap_reference_file_extracted_text_is_cmek_encrypted)
 ```
 
 ```bash
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd127_test" \
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd127_review3_test" \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest -q
-# 805 passed, 14 warnings (0:02:28)
+# 898 passed, 19 warnings (0:04:01)
 ```
 
 ```bash
@@ -152,22 +164,25 @@ ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/grap
 
 ```bash
 /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m mypy apps/api
-# 730 errors in 69 files (pre-existing repository baseline; none in the new
-# audit/CMEK/security modules or new tests)
+# pre-existing repository baseline; focused mypy on the new audit/CMEK/security
+# modules shows no new errors (1 pre-existing stage error in
+# routers/workspaces.py get_workspace_learning_roadmaps)
 ```
 
-Alembic verification against isolated `graphmind_bd127_migration_test`:
+Alembic verification against isolated `graphmind_bd127_review3_mig`
+(stamped at stage head `20261215_0019_bd123` with a minimal `workspaces`
+table for the FK):
 
 ```bash
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd127_migration_test" \
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd127_review3_mig" \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m alembic heads
-# 20261215_0014 (head)
+# 20261215_0020 (head)
 
-# Base schema created/stamped at 20261016_0009, then:
-alembic upgrade head        # 0009 -> 0010 -> 0011 -> 0012 -> 0013 -> 0014
-alembic downgrade 20261215_0013  # Running downgrade 20261215_0014 -> 20261215_0013
-alembic upgrade head        # Running upgrade 20261215_0013 -> 20261215_0014
-alembic current             # 20261215_0014 (head)
+alembic stamp 20261215_0019_bd123
+alembic upgrade head        # 20261215_0019_bd123 -> 20261215_0020
+alembic downgrade 20261215_0019_bd123  # 20261215_0020 -> 20261215_0019_bd123
+alembic upgrade head        # 20261215_0019_bd123 -> 20261215_0020
+alembic current             # 20261215_0020 (head)
 ```
 
 Frontend verification:
@@ -175,16 +190,17 @@ Frontend verification:
 ```bash
 pnpm --filter @graphmind/web exec vitest run \
   src/components/settings/__tests__/security-settings.test.tsx
-# 6 passed
+# 6 passed (settings/security/export/shortcuts/study-buddy/challenges focused:
+# 26 passed)
 
 pnpm --filter @graphmind/web test
-# 145 test files passed, 790 tests passed
+# 172 test files passed, 960 tests passed
 
 pnpm --filter @graphmind/web typecheck
 # tsc --noEmit passed (no output)
 
 pnpm build
-# @graphmind/shared tsc + Next.js production build passed, 7/7 static pages generated
+# @graphmind/shared tsc + Next.js production build passed
 ```
 
 ## Behavior covered by tests
@@ -206,6 +222,10 @@ pnpm build
   version failure, key rotation retaining old-version decryptability, disable
   preserving decryptability while new writes pass through, and no-secret audit
   metadata.
+- Format export (`GET /{workspace_id}/export/{export_format}`) emits an
+  owner-attributed `workspace.exported` audit event with `format` metadata.
+- Roadmap-reference files created in `services/roadmap/publication.py` store
+  `extracted_text` as a CMEK envelope when enabled and decrypt on file reads.
 - File upload/read/list with CMEK enabled stores an encrypted envelope and
   returns plaintext only to authorized readers; after rotation old files still
   decrypt and new writes use version 2; after disable new writes are plaintext
@@ -232,4 +252,4 @@ pnpm build
 - Shared local test database `graphmind_codex_roadmap_test` is used
   concurrently by other agents and produced unrelated cross-test interference
   during earlier runs; the recorded passing full-suite result above used the
-  dedicated isolated `graphmind_bd127_test` database.
+  dedicated isolated `graphmind_bd127_review3_test` database.

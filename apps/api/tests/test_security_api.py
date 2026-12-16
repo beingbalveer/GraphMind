@@ -453,3 +453,100 @@ async def test_security_api_never_discloses_keys_or_content(
         assert "wrapped_dek" not in combined
         assert "wrappedDek" not in combined
         assert "password" not in combined.lower()
+
+
+@pytest.mark.asyncio
+async def test_format_export_emits_workspace_exported_audit_event() -> None:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        owner_id = await _register(client, "fmt_export_audit")
+        ws_id = await _create_workspace(client, "Format Export Audit Workspace")
+
+        resp = await client.get(f"/api/v1/workspaces/{ws_id}/export/markdown")
+        assert resp.status_code == 200, resp.text
+
+        audit_resp = await client.get(
+            f"/api/v1/workspaces/{ws_id}/audit-log",
+            params={"action": "workspace.exported", "limit": 100},
+        )
+        assert audit_resp.status_code == 200, audit_resp.text
+        entries = audit_resp.json()["entries"]
+        assert len(entries) == 1
+        entry = entries[0]
+        assert entry["actorId"] == owner_id
+        assert entry["targetType"] == "workspace"
+        assert entry["targetId"] == ws_id
+        assert entry["metadata"]["format"] == "markdown"
+
+
+@pytest.mark.asyncio
+async def test_roadmap_reference_file_extracted_text_is_cmek_encrypted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from models.roadmap_job import RoadmapJob, RoadmapJobReference
+    from services.roadmap.publication import PublicationService
+
+    master_key = _configure_cmek(monkeypatch)
+    secret_body = "ROADMAP_REFERENCE_SECRET_BODY_BD127"
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        owner_id = await _register(client, "roadmap_cmek_ref")
+        ws_id = await _create_workspace(client, "Roadmap CMEK Reference Workspace")
+        enable_resp = await client.put(
+            f"/api/v1/workspaces/{ws_id}/security/cmek", json={"enabled": True}
+        )
+        assert enable_resp.status_code == 200, enable_resp.text
+
+        job_id = f"job_{uuid.uuid4().hex[:12]}"
+        async with get_session_factory()() as db:
+            db.add(
+                RoadmapJob(
+                    id=job_id,
+                    owner_id=owner_id,
+                    operation="generate",
+                    idempotency_key=f"cmek-ref-{uuid.uuid4().hex[:12]}",
+                    request_hash="hash",
+                    request={},
+                    checkpoint={},
+                    usage={},
+                )
+            )
+            await db.flush()
+            db.add(
+                RoadmapJobReference(
+                    id=f"ref_{uuid.uuid4().hex[:12]}",
+                    job_id=job_id,
+                    kind="file",
+                    name="reference.txt",
+                    dedup_key=f"dedup-{uuid.uuid4().hex[:12]}",
+                    status="ready",
+                    size_bytes=len(secret_body),
+                    content_type="text/plain",
+                    storage_path=f"/tmp/{uuid.uuid4().hex}/reference.txt",
+                    sections=[
+                        {
+                            "referenceId": f"ref-{uuid.uuid4().hex[:8]}",
+                            "locator": "Page 1",
+                            "text": secret_body,
+                        }
+                    ],
+                )
+            )
+            await db.commit()
+
+        async with get_session_factory()() as db:
+            await PublicationService(db)._associate_references(job_id, ws_id)
+            await db.commit()
+
+        async with get_session_factory()() as db:
+            stored_file = await db.scalar(
+                select(WorkspaceFile).where(WorkspaceFile.workspace_id == ws_id)
+            )
+            assert stored_file is not None
+            stored_text = stored_file.extracted_text or ""
+            file_id = stored_file.id
+        assert stored_text.startswith(ENVELOPE_PREFIX)
+        assert secret_body not in stored_text
+        assert master_key not in stored_text
+
+        meta_resp = await client.get(f"/api/v1/workspaces/{ws_id}/files/{file_id}")
+        assert meta_resp.status_code == 200, meta_resp.text
+        assert secret_body in (meta_resp.json()["extractedText"] or "")
