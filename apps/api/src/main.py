@@ -31,11 +31,14 @@ from routers import (
     mastery,
     public_catalog,
     public_snapshots,
+    publications,
     roadmap,
     roadmap_jobs,
+    study_buddies,
     study_planner,
     teach_back,
     users,
+    weekly_challenges,
     workspaces,
 )
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -210,6 +213,9 @@ app.include_router(learning_modes.comparisons_router, prefix="/api/v1")
 app.include_router(files.router)
 app.include_router(public_snapshots.router, prefix="/api/v1")
 app.include_router(public_catalog.router, prefix="/api/v1")
+app.include_router(publications.router, prefix="/api/v1")
+app.include_router(study_buddies.router, prefix="/api/v1")
+app.include_router(weekly_challenges.router, prefix="/api/v1")
 app.include_router(users.router, prefix="/api/v1")
 app.include_router(study_planner.router, prefix="/api/v1")
 

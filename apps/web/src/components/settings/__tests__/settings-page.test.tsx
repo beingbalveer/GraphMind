@@ -23,4 +23,20 @@ describe("SettingsPage", () => {
 
     expect(onSaveConfig).toHaveBeenCalledWith(expect.objectContaining({ temperature: 1.1 }));
   });
+
+  it("exposes accessible Study buddy and Challenges tabs with no-workspace guidance", async () => {
+    const user = userEvent.setup();
+    render(<SettingsPage config={config} onSaveConfig={vi.fn()} onResetDefaults={vi.fn()} onNavigateBack={vi.fn()} />);
+
+    expect(screen.getByRole("tab", { name: "Study buddy" })).toBeVisible();
+    await user.click(screen.getByRole("tab", { name: "Study buddy" }));
+    expect(await screen.findByTestId("study-buddy-panel")).toHaveTextContent(
+      "Open a workspace to pair with a study buddy.",
+    );
+
+    await user.click(screen.getByRole("tab", { name: "Challenges" }));
+    expect(await screen.findByTestId("weekly-challenges-panel")).toHaveTextContent(
+      "Open a workspace to join weekly learning challenges.",
+    );
+  });
 });
