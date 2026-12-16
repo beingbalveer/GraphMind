@@ -59,7 +59,19 @@ vi.mock("@/lib/workspaceApi", async (importOriginal) => {
     deleteWorkspaceChat: vi.fn(async () => true),
   };
 });
-vi.mock("@/lib/apiClient", () => ({ apiFetch: vi.fn() }));
+vi.mock("@/lib/apiClient", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/apiClient")>();
+  return {
+    ...actual,
+    apiFetch: vi.fn(),
+    apiClient: {
+      get: vi.fn(async () => []),
+      post: vi.fn(async () => null),
+      patch: vi.fn(async () => null),
+      delete: vi.fn(async () => null),
+    },
+  };
+});
 vi.mock("@/lib/flashcardApi", () => ({
   listWorkspaceFlashcards: vi.fn(async () => [
     {

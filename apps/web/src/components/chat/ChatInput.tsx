@@ -46,6 +46,7 @@ export interface ChatInputProps {
   workspaceId?: string;
   activeBranch?: BranchContext | null;
   onClearBranch?: () => void;
+  onTypingChange?: (typing: boolean) => void;
   offline?: boolean;
   /** Context-aware prompt chips derived from the current conversation state. */
   suggestions?: PromptSuggestion[];
@@ -119,6 +120,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
   workspaceId,
   activeBranch,
   onClearBranch,
+  onTypingChange,
   offline = false,
   suggestions = [],
   onSelectSuggestion,
@@ -201,6 +203,17 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
       )}px`;
     }
   }, [prompt]);
+
+  // Optional collaborative typing presence; a no-op when collaboration is off.
+  useEffect(() => {
+    onTypingChange?.(prompt.trim().length > 0);
+  }, [prompt, onTypingChange]);
+  useEffect(
+    () => () => {
+      onTypingChange?.(false);
+    },
+    [onTypingChange]
+  );
 
   // Process incoming files from file picker, drag & drop, or paste
   const processFiles = useCallback(

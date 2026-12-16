@@ -23,6 +23,9 @@ export interface RoadmapRequest {
   knownSkills?: string[];
   referenceUrl?: string | null;
   sampleTemplateRef?: string | null;
+  /** Optional auto-curriculum deadline; paired with dailyMinutes. */
+  targetDate?: string | null;
+  dailyMinutes?: number | null;
   /** Optional career path template provenance (Phase 7 onboarding/templates). */
   careerTemplateId?: string | null;
 }
@@ -35,6 +38,9 @@ export interface LearningProfile {
   hoursPerWeek: string | null;
   studyWeeks: number | null;
   weeklyMinutes: number | null;
+  startDate?: string | null;
+  targetDate?: string | null;
+  dailyMinutes?: number | null;
   outcome: string;
   assumptions: string[];
   knownSkills: string[];
@@ -432,4 +438,49 @@ export interface RevisionProposalData {
 export interface RefinementRequest {
   baseRevisionId: string;
   instruction: string;
+}
+
+export interface DailyPlanTopicData {
+  topicId: string;
+  title: string;
+  brief: string;
+  day: number;
+  date: string;
+  minutes: number;
+  status: TopicProgressData["status"];
+  unlocked: boolean;
+  overdue: boolean;
+}
+export interface DailyPlanEntryData {
+  topicId: string;
+  title: string;
+  minutes: number;
+  sequence: number;
+  status: TopicProgressData["status"];
+  unlocked: boolean;
+}
+export interface DailyPlanDayData {
+  day: number;
+  date: string;
+  minutes: number;
+  locked: boolean;
+  entries: DailyPlanEntryData[];
+}
+export interface DailyPlanData {
+  roadmapId: string;
+  revisionId: string;
+  startDate: string;
+  targetDate: string;
+  dailyMinutes: number;
+  totalDays: number;
+  today: string;
+  todayDay: number;
+  effectiveDay: number;
+  catchUpThroughDay: number;
+  fullyUnlocked: boolean;
+  canCatchUp: boolean;
+  todayLessons: DailyPlanTopicData[];
+  overdueLessons: DailyPlanTopicData[];
+  topics: DailyPlanTopicData[];
+  days: DailyPlanDayData[];
 }

@@ -7,6 +7,8 @@ import { projectConversation, filterConversationByTime } from "@/lib/canvas/conv
 import { canvasTopologyKey, layoutSpine } from "@/lib/canvas/spineLayout";
 import { reconcilePositions } from "@/lib/canvas/layoutState";
 import { getWorkspaceMastery, getWorkspaceMasteryHeatmap, getWorkspaceTimeline } from "@/lib/workspaceApi";
+import type { NodeAnnotation } from "@/lib/annotationApi";
+import { collectAnnotationsForNodeIds } from "@/components/annotations/AnnotationIndicator";
 import type { CanvasItem, CanvasLayout } from "@/lib/canvas/types";
 import { applyCollapse, focusBranchIds, minimapZone, minimapZoneColor } from "@/lib/canvas/graphViewState";
 import { cn } from "@/lib/utils";
@@ -32,6 +34,7 @@ import { TeachBackModal } from "@/components/teachback/TeachBackModal";
 import { WeeklyKnowledgeReportCard } from "@/components/curator/WeeklyKnowledgeReportCard";
 import type { TeachBackGenerationConfig } from "@/lib/teachBackApi";
 import { useCanvasLayout } from "@/hooks/useCanvasLayout";
+import { useCollaboration } from "@/hooks/useCollaboration";
 
 export interface GraphCanvasProps {
   tree: ConversationTree | null; workspaceId?: string; chatId?: string; isStreaming?: boolean;
@@ -50,6 +53,7 @@ export interface GraphCanvasProps {
   onPaneClick?: () => void; isSidePeekOpen?: boolean;
   /** Message node ids whose persisted FSRS state is at risk of forgetting. */
   reviewNodeIds?: ReadonlySet<string>;
+  annotationsByNode?: Record<string, NodeAnnotation[]>;
   /** Start a focused chat prompt from a prioritized gap ("Start exploring"). */
   onStartTopic?: (
     prompt: string
@@ -59,7 +63,7 @@ export interface GraphCanvasProps {
 
 export function GraphCanvas({ tree, workspaceId, chatId, isStreaming = false, loading = false, onSelectNode, onDeleteBranch,
   onDiscoveryNodeCreated, onFitViewRef, onCenterActiveRef, onAutoLayoutRef, onPaneClick, isSidePeekOpen = false, reviewNodeIds,
-  onStartTopic, teachBackGenerationConfig }: GraphCanvasProps) {
+  annotationsByNode, onStartTopic, teachBackGenerationConfig }: GraphCanvasProps) {
   const [showMinimap, setShowMinimap] = useState(false);
   const [showMastery, setShowMastery] = useState(false);
   const [showSignals, setShowSignals] = useState(false);
@@ -136,11 +140,24 @@ export function GraphCanvas({ tree, workspaceId, chatId, isStreaming = false, lo
   const liveGraph = useMemo(() => tree ? projectConversation(tree) : { items: [], links: [] }, [tree]);
   const graph = useMemo(() => visibleTree ? projectConversation(visibleTree) : { items: [], links: [] }, [visibleTree]);
   const replayTopology = canvasTopologyKey(graph);
+  const effectiveChatId = chatId ?? tree?.rootNodeId;
   const {
     layout: storedLayout, setLayout: setStoredLayout, ready: storedReady,
     loadError: storedLoadError, saveState: storedSaveState, conflict: storedConflict,
     reload: storedReload, retrySave: storedRetrySave,
-  } = useCanvasLayout(workspaceId, chatId ?? tree?.rootNodeId, "conversation");
+  } = useCanvasLayout(workspaceId, effectiveChatId, "conversation");
+  const collaboration = useCollaboration({
+    workspaceId,
+    chatId: effectiveChatId,
+    kind: "conversation",
+    layout: storedLayout,
+  });
+  const {
+    enabled: collabEnabled,
+    peers: collabPeers,
+    setCursor: setCollabCursor,
+    setFocusNode: setCollabFocusNode,
+  } = collaboration;
   const generated = useMemo(() => layoutSpine(liveGraph, {}), [liveGraph]);
   const liveLayout = storedLayout ?? generated;
   const graphReady = Boolean(liveGraph.items.length && tree?.rootNodeId === (chatId ?? tree?.rootNodeId));
@@ -148,6 +165,10 @@ export function GraphCanvas({ tree, workspaceId, chatId, isStreaming = false, lo
   useEffect(() => {
     if (storedReady && graphReady) setStoredLayout(current => current ? reconcilePositions(current, generated) : generated);
   }, [storedReady, graphReady, generated, setStoredLayout]);
+  useEffect(() => {
+    if (!collabEnabled) return;
+    setCollabFocusNode(tree?.activeNodeId ?? null);
+  }, [collabEnabled, setCollabFocusNode, tree?.activeNodeId]);
   useEffect(() => { if (replay) setReplayLayout(reconcilePositions(liveLayout, layoutSpine(graph, {}))); }, [replay, replayTopology, liveLayout, graph]);
   const layout = replay ? replayLayout : liveLayout;
   const collapsedIds = useMemo(() => liveLayout.collapsedNodeIds ?? [], [liveLayout.collapsedNodeIds]);
@@ -252,6 +273,7 @@ export function GraphCanvas({ tree, workspaceId, chatId, isStreaming = false, lo
       primaryConcept: concepts[0].name, totalConcepts: concepts.length,
     } : undefined;
     const reviewRequired = Boolean(reviewNodeIds && item.itemIds.some(id => reviewNodeIds.has(id)));
+    const itemAnnotations = collectAnnotationsForNodeIds(annotationsByNode, item.itemIds);
     const heat = showMastery ? resolveHeatmapEntry(heatmap, item) : undefined;
     const teachBackNode = tree
       ? [...item.itemIds]
@@ -268,14 +290,14 @@ export function GraphCanvas({ tree, workspaceId, chatId, isStreaming = false, lo
     return <ConversationCanvasCard item={item} selected={activeItems.has(item.id)}
       streaming={isStreaming && item.itemIds.includes(tree?.activeNodeId ?? "")} onSelect={onSelectNode}
       onDelete={replay ? undefined : onDeleteBranch} onTeachBack={onTeachBack}
-      mastery={evidence} reviewRequired={reviewRequired} heat={heat}
+      mastery={evidence} annotations={itemAnnotations} reviewRequired={reviewRequired} heat={heat}
       onEnrich={!replay && workspaceId && chatId ? handleEnrichRequest : undefined}
       dimmed={Boolean(focusItemIds && !focusItemIds.has(item.id))}
       collapsed={collapsed}
       hiddenCount={collapsed ? collapsedView.hiddenCounts[item.id] ?? 0 : 0}
       onToggleCollapse={replay ? undefined : toggleCollapse} />;
   }, [showMastery, mastery, heatmap, activeItems, isStreaming, tree, onSelectNode, onDeleteBranch, replay, workspaceId, chatId,
-    handleEnrichRequest, reviewNodeIds, focusItemIds, collapsedSet, collapsedView.hiddenCounts, toggleCollapse]);
+    handleEnrichRequest, reviewNodeIds, annotationsByNode, focusItemIds, collapsedSet, collapsedView.hiddenCounts, toggleCollapse]);
   const enrichNodeId = enrichTarget?.nodeId ?? activeAssistantNodeId ?? tree?.activeNodeId ?? null;
   if (loading && !graphReady)
     return (
@@ -320,6 +342,10 @@ export function GraphCanvas({ tree, workspaceId, chatId, isStreaming = false, lo
       focusItemIds={focusItemIds} minimapNodeColor={minimapNodeColor}
       showMinimap={showMinimap} onToggleMinimap={() => setShowMinimap(value => !value)}
       onFitViewRef={onFitViewRef} onCenterActiveRef={onCenterActiveRef} onAutoLayoutRef={onAutoLayoutRef}
+      presence={collabEnabled ? {
+        peers: collabPeers,
+        onCursorMove: setCollabCursor,
+      } : undefined}
       advancedControls={workspaceId ? (
         <Button
           variant={showMastery ? "secondary" : "ghost"}

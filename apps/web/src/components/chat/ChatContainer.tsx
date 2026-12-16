@@ -38,6 +38,7 @@ import { PrerequisiteGuidance } from "@/components/roadmap/PrerequisiteGuidance"
 import { openTopicSession, validatePrerequisites } from "@/lib/roadmapApi";
 import type { PrerequisiteValidationResult } from "@/lib/roadmapTypes";
 import { useRoadmap } from "@/hooks/useRoadmap";
+import { useDailyPlan } from "@/hooks/useDailyPlan";
 import { RoadmapWorkspace } from "@/components/roadmap/RoadmapWorkspace";
 import { RoadmapHeader } from "@/components/roadmap/RoadmapHeader";
 import { ReviewWorkspaceView } from "@/components/reviews/ReviewWorkspaceView";
@@ -45,6 +46,8 @@ import { DecayNudge } from "@/components/reviews/DecayNudge";
 import { useReviewSummary } from "@/hooks/useReviewSummary";
 import { roadmapRouteMode } from "@/lib/urls";
 import { GraphCanvas } from "../canvas/GraphCanvas";
+import { PresenceLayer } from "../canvas/PresenceLayer";
+import { useCollaboration } from "@/hooks/useCollaboration";
 import { CommandPalette } from "../canvas/CommandPalette";
 import { SettingsPage } from "../settings/SettingsPage";
 import { FileLibraryView } from "../library/FileLibraryView";
@@ -63,6 +66,12 @@ import {
   useChatStream,
 } from "@/hooks/useChatStream";
 import { useModelConfig } from "@/hooks/useModelConfig";
+import { useNodeAnnotations } from "@/hooks/useNodeAnnotations";
+import { ApiError } from "@/lib/apiClient";
+import {
+  reexplainNode,
+  type ReexplainAngle,
+} from "@/lib/annotationApi";
 import { usePreferences } from "@/context/PreferencesContext";
 import { useScrollAnchor } from "@/hooks/useScrollAnchor";
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
@@ -161,6 +170,7 @@ export function ChatContainer({
     deleteBranch,
     updateNodeMetadata,
     loadTree,
+    insertPersistedNode,
   } = useChatStream();
   const offlineStatus = useOfflineStatus();
   const isOffline = !offlineStatus.online;
@@ -217,6 +227,22 @@ export function ChatContainer({
   // Two-Tier State: Workspaces (Outer Vault) and Chats (Inner Trees)
   const [currentWorkspace, setCurrentWorkspace] =
     useState<WorkspaceItem | null>(null);
+  const {
+    annotationsByNode,
+    error: annotationsError,
+    clearError: clearAnnotationsError,
+    createAnnotation,
+    updateAnnotation,
+    deleteAnnotation,
+  } = useNodeAnnotations(currentWorkspace?.id);
+  const [reexplainState, setReexplainState] = useState<{
+    nodeId: string;
+    angle: ReexplainAngle;
+  } | null>(null);
+  const [reexplainError, setReexplainError] = useState<{
+    nodeId: string;
+    message: string;
+  } | null>(null);
   const [chats, setChats] = useState<ChatItem[]>([]);
   const [activeChatId, setActiveChatId] = useState<string | null>(
     initialChatId || null,
@@ -233,6 +259,41 @@ export function ChatContainer({
     "saved",
   );
   const [viewMode, setViewMode] = useState<ViewMode>(initialViewMode);
+  const collabPresence = useCollaboration({
+    workspaceId: currentWorkspace?.id,
+    chatId: activeChatId ?? undefined,
+    kind: "conversation",
+    enabled: viewMode === "chat" ? undefined : false,
+    syncLayout: false,
+  });
+  const {
+    enabled: collabEnabled,
+    connected: collabConnected,
+    canWrite: collabCanWrite,
+    actorId: collabActorId,
+    peers: collabPeers,
+    setFocusNode: setCollabFocusNode,
+    setTyping: setCollabTyping,
+  } = collabPresence;
+  const collabClockRef = useRef(0);
+  const nextCollaborationAttribution = useCallback(() => {
+    if (!collabEnabled || !collabConnected || !collabCanWrite) {
+      return undefined;
+    }
+    collabClockRef.current += 1;
+    const clock = collabClockRef.current;
+    return {
+      actorId: collabActorId,
+      clock,
+      opId: `node_${collabActorId}_${clock}_${Math.random()
+        .toString(36)
+        .slice(2, 8)}`,
+    };
+  }, [collabEnabled, collabConnected, collabCanWrite, collabActorId]);
+  useEffect(() => {
+    if (viewMode !== "chat" || !collabEnabled) return;
+    setCollabFocusNode(tree?.activeNodeId ?? null);
+  }, [viewMode, collabEnabled, setCollabFocusNode, tree?.activeNodeId]);
 
   // Socratic Dialogue Mode: persisted in the conversation root node's metadata,
   // falling back to the learner's persisted tutorStyle preference.
@@ -434,6 +495,14 @@ export function ChatContainer({
     (roadmap.loading || Boolean(roadmap.error));
 
   const [selectedTopicId, setSelectedTopicId] = useState<string | null>(null);
+  const dailyPlan = useDailyPlan(
+    roadmap.view?.workspaceId ?? null,
+    roadmap.view?.profile ?? null,
+    roadmap.view?.revisionId ?? null,
+  );
+  const selectedPlanTopic = selectedTopicId
+    ? dailyPlan.plan?.topics.find((topic) => topic.topicId === selectedTopicId)
+    : undefined;
   const [openingTopic, setOpeningTopic] = useState(false);
   const [isNewWorkspaceChatOpen, setIsNewWorkspaceChatOpen] = useState(false);
   const [pendingPreparedChat, setPendingPreparedChat] =
@@ -1155,7 +1224,12 @@ export function ChatContainer({
       const current = (previous ?? Promise.resolve())
         .catch(() => undefined)
         .then(async () => {
-          await persistWorkspaceChatNode(workspaceId, payload);
+          const collaboration =
+            payload.collaboration ?? nextCollaborationAttribution();
+          await persistWorkspaceChatNode(workspaceId, {
+            ...payload,
+            ...(collaboration ? { collaboration } : {}),
+          });
         });
       assistantSaveQueueRef.current.set(key, current);
       return current.finally(() => {
@@ -1163,7 +1237,7 @@ export function ChatContainer({
           assistantSaveQueueRef.current.delete(key);
       });
     },
-    [],
+    [nextCollaborationAttribution],
   );
   useEffect(() => {
     const prepared = pendingPreparedChat;
@@ -1533,6 +1607,7 @@ export function ChatContainer({
           }
 
           // Persist and await the user node before ancestry verification starts.
+          const collaboration = nextCollaborationAttribution();
           await persistWorkspaceChatNode(currentWorkspace.id, {
             id: userNodeId,
             parentId: isFirstMessageInNewChat ? null : parentId,
@@ -1548,6 +1623,7 @@ export function ChatContainer({
                 ? { socraticMode: effectiveSocraticMode }
                 : {}),
             },
+            ...(collaboration ? { collaboration } : {}),
           });
           persistedNodeIdsRef.current.add(userNodeId);
           if (
@@ -1644,6 +1720,7 @@ export function ChatContainer({
       refreshChats,
       persistAssistantResponse,
       setUnsavedAssistant,
+      nextCollaborationAttribution,
       router,
       socraticMode,
       learnerPreferences.tutorStyle,
@@ -2019,6 +2096,7 @@ export function ChatContainer({
             );
           }
 
+          const collaboration = nextCollaborationAttribution();
           await persistWorkspaceChatNode(currentWorkspace.id, {
             id: userNodeId,
             parentId: parentNodeId,
@@ -2027,6 +2105,7 @@ export function ChatContainer({
             highlightedContext: highlightedText || null,
             provider,
             model,
+            ...(collaboration ? { collaboration } : {}),
           });
           persistedNodeIdsRef.current.add(userNodeId);
           if (
@@ -2122,6 +2201,7 @@ export function ChatContainer({
       setUnsavedAssistant,
       sendMessage,
       refreshChats,
+      nextCollaborationAttribution,
       persistedSocraticMode,
       socraticMode,
       learnerPreferences.tutorStyle,
@@ -2157,6 +2237,73 @@ export function ChatContainer({
       );
     },
     [handleSendBranchStream],
+  );
+
+  const handleReexplain = useCallback(
+    async (
+      sourceNodeId: string,
+      angle: ReexplainAngle
+    ): Promise<string | null> => {
+      if (!currentWorkspace || isStreaming) return null;
+      const workspaceId = currentWorkspace.id;
+      setReexplainState({ nodeId: sourceNodeId, angle });
+      setReexplainError(null);
+      try {
+        const result = await reexplainNode(workspaceId, sourceNodeId, {
+          angle,
+          provider: llmConfig.provider,
+          model: llmConfig.model,
+          apiKey: getEffectiveApiKey(llmConfig.provider),
+          baseUrl: getEffectiveBaseUrl(llmConfig.provider),
+        });
+        persistedNodeIdsRef.current.add(result.node.id);
+        insertPersistedNode({
+          id: result.node.id,
+          parentId:
+            result.node.parentId ??
+            tree?.nodes[sourceNodeId]?.parentId ??
+            "",
+          role: result.node.role,
+          content: result.node.content,
+          highlightedContext: result.node.highlightedContext ?? null,
+          provider: result.node.provider ?? llmConfig.provider,
+          model: result.node.model ?? llmConfig.model,
+          metadata: result.node.metadata ?? {},
+          createdAt: result.node.createdAt,
+        });
+        if (currentWorkspaceIdRef.current === workspaceId) {
+          void refreshChats(workspaceId);
+        }
+        return result.node.id;
+      } catch (err) {
+        let message =
+          err instanceof Error
+            ? err.message
+            : "Could not re-explain this answer. Please try again.";
+        if (err instanceof ApiError && err.code === "MODEL_NOT_CONFIGURED") {
+          message =
+            "No model is configured for re-explaining. Add a provider key in Settings or choose the mock provider, then retry.";
+        }
+        if (currentWorkspaceIdRef.current === workspaceId) {
+          setReexplainError({ nodeId: sourceNodeId, message });
+        }
+        return null;
+      } finally {
+        setReexplainState((current) =>
+          current && current.nodeId === sourceNodeId ? null : current
+        );
+      }
+    },
+    [
+      currentWorkspace,
+      isStreaming,
+      llmConfig,
+      getEffectiveApiKey,
+      getEffectiveBaseUrl,
+      insertPersistedNode,
+      refreshChats,
+      tree,
+    ]
   );
 
   const promptSuggestions = useMemo(
@@ -2981,6 +3128,7 @@ export function ChatContainer({
               onSaved={roadmap.view.canWrite ? roadmap.updateView : undefined}
               onReload={roadmap.refresh}
               atRiskTopicIds={atRiskTopicIds}
+              dailyPlan={dailyPlan}
             />
             <TopicBriefDrawer
               view={roadmap.view}
@@ -2989,6 +3137,12 @@ export function ChatContainer({
               onProgress={roadmap.updateProgress}
               onSaved={roadmap.view.canWrite ? roadmap.updateView : undefined}
               onReload={roadmap.refresh}
+              locked={Boolean(selectedPlanTopic && !selectedPlanTopic.unlocked)}
+              unlockDate={
+                selectedPlanTopic && !selectedPlanTopic.unlocked
+                  ? selectedPlanTopic.date
+                  : undefined
+              }
               onOpenTopic={setSelectedTopicId}
             />
           </>
@@ -3069,6 +3223,7 @@ export function ChatContainer({
               onPaneClick={handleCloseSidePeek}
               isSidePeekOpen={isSidePeekOpen}
               reviewNodeIds={reviewNodeIds}
+              annotationsByNode={annotationsByNode}
               teachBackGenerationConfig={flashcardGenerationConfig}
             />
           </div>
@@ -3205,6 +3360,7 @@ export function ChatContainer({
                             flashcardGenerationConfig={
                               flashcardGenerationConfig
                             }
+                            quizGenerationConfig={flashcardGenerationConfig}
                             challengeGenerationConfig={
                               flashcardGenerationConfig
                             }
@@ -3228,11 +3384,42 @@ export function ChatContainer({
                               handleOpenSidePeek(leafId, excerpt)
                             }
                             onRateResponse={handleRateResponse}
+                            annotations={annotationsByNode[node.id] ?? []}
+                            onCreateAnnotation={createAnnotation}
+                            onUpdateAnnotation={updateAnnotation}
+                            onDeleteAnnotation={deleteAnnotation}
+                            onReexplain={handleReexplain}
+                            isReexplaining={reexplainState?.nodeId === node.id}
+                            reexplainError={
+                              reexplainError?.nodeId === node.id
+                                ? reexplainError.message
+                                : null
+                            }
                           />
                         );
                       });
                     })()}
                     <div ref={bottomRef} />
+                  </div>
+                )}
+
+                {annotationsError && (
+                  <div className="pb-4 pt-1">
+                    <InlineFeedback
+                      tone="warning"
+                      title="Annotations unavailable"
+                      action={
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={clearAnnotationsError}
+                        >
+                          Dismiss
+                        </Button>
+                      }
+                    >
+                      {annotationsError}
+                    </InlineFeedback>
                   </div>
                 )}
 
@@ -3284,6 +3471,11 @@ export function ChatContainer({
                 </Button>
               )}
 
+              <PresenceLayer
+                peers={collabPeers}
+                variant="inline"
+                className="mx-auto w-full max-w-[var(--chat-content-max)] px-4 pb-1"
+              />
               {prerequisiteGuidance?.needsAttention && roadmap.view && (
                 <div className="mx-auto w-full max-w-[var(--chat-content-max)] px-4 pb-2">
                   <PrerequisiteGuidance
@@ -3309,7 +3501,6 @@ export function ChatContainer({
                   {socraticModeError}
                 </p>
               )}
-
               <ChatInput
                 ref={composerRef}
                 workspaceId={currentWorkspace?.id}
@@ -3318,6 +3509,7 @@ export function ChatContainer({
                 isStreaming={isStreaming}
                 activeBranch={activeBranch}
                 onClearBranch={clearBranchContext}
+                onTypingChange={setCollabTyping}
                 offline={isOffline}
                 suggestions={promptSuggestions}
                 onSelectSuggestion={handleSuggestionSelect}
@@ -3346,6 +3538,14 @@ export function ChatContainer({
           tree={tree}
           workspaceId={currentWorkspace?.id}
           flashcardGenerationConfig={flashcardGenerationConfig}
+          annotationsByNode={annotationsByNode}
+          onCreateAnnotation={createAnnotation}
+          onUpdateAnnotation={updateAnnotation}
+          onDeleteAnnotation={deleteAnnotation}
+          onReexplain={handleReexplain}
+          reexplainState={reexplainState}
+          reexplainError={reexplainError}
+          quizGenerationConfig={flashcardGenerationConfig}
           challengeGenerationConfig={flashcardGenerationConfig}
           onChallengeCreated={handleChallengeCreated}
           historyStack={sidePeekStack}

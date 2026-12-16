@@ -20,18 +20,32 @@ import {
   FileText,
   FileSpreadsheet,
   BookOpen,
+  Brain,
   ExternalLink,
   GitCompare,
   Lightbulb,
   MapPlus,
+  RefreshCw,
   Loader2,
+  StickyNote,
   Presentation,
   Swords,
 } from "lucide-react";
 import { FlashcardModal } from "@/components/flashcards/FlashcardModal";
+import { QuickQuizSurface } from "@/components/quiz/QuickQuizSurface";
 import { TeachBackModal } from "@/components/teachback/TeachBackModal";
 import { DebateDrawer } from "@/components/chat/DebateDrawer";
 import type { FlashcardGenerationConfig } from "@/lib/flashcardApi";
+import type { QuizGenerationConfig } from "@/lib/quizApi";
+import { AnnotationIndicator } from "@/components/annotations/AnnotationIndicator";
+import { NodeAnnotations } from "@/components/annotations/NodeAnnotations";
+import {
+  REEXPLAIN_ANGLE_OPTIONS,
+  type CreateAnnotationInput,
+  type NodeAnnotation,
+  type ReexplainAngle,
+  type UpdateAnnotationInput,
+} from "@/lib/annotationApi";
 import { AnalogyModal } from "@/components/learning/AnalogyModal";
 import { ComparisonModal } from "@/components/learning/ComparisonModal";
 import { CodeChallengeCard } from "@/components/challenges/CodeChallengeCard";
@@ -51,6 +65,7 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
+import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import { InlineFeedback } from "@/components/ui/feedback";
 import { IconButton } from "@/components/ui/icon-button";
 import { Modal, ModalHeader, ModalBody } from "@/components/ui/modal";
@@ -90,9 +105,30 @@ interface ChatMessageProps {
   onPromoteToRoadmap?: (nodeId: string) => void;
   workspaceId?: string;
   flashcardGenerationConfig?: FlashcardGenerationConfig;
+  quizGenerationConfig?: QuizGenerationConfig;
   challengeGenerationConfig?: ChallengeGenerationConfig;
   onChallengeCreated?: (challenge: CodeChallenge) => void;
   canEdit?: boolean;
+  annotations?: NodeAnnotation[];
+  onCreateAnnotation?: (
+    nodeId: string,
+    input: CreateAnnotationInput
+  ) => Promise<void> | void;
+  onUpdateAnnotation?: (
+    nodeId: string,
+    annotationId: string,
+    input: UpdateAnnotationInput
+  ) => Promise<void> | void;
+  onDeleteAnnotation?: (
+    nodeId: string,
+    annotationId: string
+  ) => Promise<void> | void;
+  onReexplain?: (
+    nodeId: string,
+    angle: ReexplainAngle
+  ) => Promise<string | null | void> | string | null | void;
+  isReexplaining?: boolean;
+  reexplainError?: string | null;
 }
 
 
@@ -353,9 +389,17 @@ export function ChatMessage({
   onPromoteToRoadmap,
   workspaceId,
   flashcardGenerationConfig,
+  quizGenerationConfig,
   challengeGenerationConfig,
   onChallengeCreated,
   canEdit = true,
+  annotations = [],
+  onCreateAnnotation,
+  onUpdateAnnotation,
+  onDeleteAnnotation,
+  onReexplain,
+  isReexplaining = false,
+  reexplainError = null,
 }: ChatMessageProps) {
 
   const isUser = message.role === "user";
@@ -363,6 +407,8 @@ export function ChatMessage({
   const [isEditing, setIsEditing] = useState(false);
   const [editContent, setEditContent] = useState(message.content);
   const [isFlashcardModalOpen, setIsFlashcardModalOpen] = useState(false);
+  const [isQuickQuizOpen, setIsQuickQuizOpen] = useState(false);
+  const [isAnnotationsOpen, setIsAnnotationsOpen] = useState(false);
   const [isAnalogyModalOpen, setIsAnalogyModalOpen] = useState(false);
   const [isComparisonModalOpen, setIsComparisonModalOpen] = useState(false);
   const [isCreatingChallenge, setIsCreatingChallenge] = useState(false);
@@ -370,6 +416,57 @@ export function ChatMessage({
   const [isTeachBackModalOpen, setIsTeachBackModalOpen] = useState(false);
   const [isDebateDrawerOpen, setIsDebateDrawerOpen] = useState(false);
   const [lightboxImage, setLightboxImage] = useState<{ src: string; name: string } | null>(null);
+
+  const canToggleAnnotations = Boolean(
+    onCreateAnnotation ||
+      onUpdateAnnotation ||
+      onDeleteAnnotation ||
+      annotations.length > 0
+  );
+  const canReexplain =
+    !isUser &&
+    Boolean(onReexplain) &&
+    Boolean(message.content?.trim()) &&
+    !message.isStreaming &&
+    Boolean(message.parentId);
+
+  const annotationToggle = canToggleAnnotations ? (
+    <IconButton
+      variant="ghost"
+      label={isAnnotationsOpen ? "Hide annotations" : "Annotations"}
+      aria-expanded={isAnnotationsOpen}
+      onClick={() => setIsAnnotationsOpen((open) => !open)}
+      className="shadow-none text-foreground-subtle hover:text-foreground"
+      title="Annotations"
+    >
+      <StickyNote aria-hidden="true" className="size-3.5 stroke-[1.75]" />
+    </IconButton>
+  ) : null;
+
+  const annotationPanel = isAnnotationsOpen ? (
+    <NodeAnnotations
+      nodeId={message.id}
+      annotations={annotations}
+      onCreate={
+        onCreateAnnotation
+          ? (input) => onCreateAnnotation(message.id, input)
+          : undefined
+      }
+      onUpdate={
+        onUpdateAnnotation
+          ? (annotationId, input) =>
+              onUpdateAnnotation(message.id, annotationId, input)
+          : undefined
+      }
+      onDelete={
+        onDeleteAnnotation
+          ? (annotationId) => onDeleteAnnotation(message.id, annotationId)
+          : undefined
+      }
+      canEdit={canEdit}
+      className="w-full max-w-2xl"
+    />
+  ) : null;
 
   const effectiveWorkspaceId =
     workspaceId ||
@@ -389,6 +486,12 @@ export function ChatMessage({
     Boolean(effectiveWorkspaceId) &&
     Boolean(message.content?.trim()) &&
     !message.isStreaming;
+  const canTakeQuickQuiz =
+    !isUser &&
+    Boolean(effectiveWorkspaceId) &&
+    Boolean(message.content?.trim()) &&
+    !message.isStreaming;
+
   const canHaveTeachBack = canHaveFlashcards;
   const canHaveDebate = canHaveFlashcards;
 
@@ -799,6 +902,16 @@ export function ChatMessage({
           </Surface>
         </div>
 
+        {canToggleAnnotations && (
+          <div className="mx-auto mt-1.5 flex max-w-[var(--chat-content-max)] flex-col items-end gap-2">
+            <div className="flex items-center gap-1.5">
+              <AnnotationIndicator annotations={annotations} />
+              {annotationToggle}
+            </div>
+            {annotationPanel}
+          </div>
+        )}
+
         {/* In-Page Full Screen Image Lightbox */}
         {lightboxImage && (
           <div
@@ -999,6 +1112,9 @@ export function ChatMessage({
                         onLearningAction(message.id, action);
                       }
                     }}
+                    onQuickQuiz={
+                      canTakeQuickQuiz ? () => setIsQuickQuizOpen(true) : undefined
+                    }
                   />
                 )}
             </>
@@ -1028,6 +1144,21 @@ export function ChatMessage({
                   </Button>
                 )}
 
+                {/* Quick quiz grounded in this response */}
+                {canTakeQuickQuiz &&
+                  !(isLastAssistantMessage && Boolean(onLearningAction)) && (
+                  <IconButton
+                    variant="ghost"
+                    label="Quiz me on this"
+                    onClick={() => setIsQuickQuizOpen(true)}
+                    className="opacity-100 sm:opacity-0 text-foreground-subtle hover:text-foreground transition-opacity sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 shadow-none"
+                    title="Quiz me on this"
+                    data-testid={`quick-quiz-trigger-${message.id}`}
+                  >
+                    <Brain aria-hidden="true" className="size-3.5 stroke-[1.75]" />
+                  </IconButton>
+                )}
+
                 {/* Generate or Review Flashcards */}
                 {canHaveFlashcards && (
                   <IconButton
@@ -1040,6 +1171,40 @@ export function ChatMessage({
                   >
                     <BookOpen aria-hidden="true" className="size-3.5 stroke-[1.75]" />
                   </IconButton>
+                )}
+
+                {canReexplain && (
+                  <DropdownMenu
+                    align="left"
+                    trigger={
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 px-2 text-xs text-foreground-muted"
+                        aria-label="Re-explain differently"
+                        title="Re-explain differently"
+                        disabled={isReexplaining}
+                        aria-busy={isReexplaining || undefined}
+                      >
+                        {isReexplaining ? (
+                          <Loader2
+                            aria-hidden="true"
+                            className="size-3.5 animate-spin"
+                          />
+                        ) : (
+                          <RefreshCw aria-hidden="true" className="size-3.5" />
+                        )}
+                        Re-explain differently
+                      </Button>
+                    }
+                    items={REEXPLAIN_ANGLE_OPTIONS.map((option) => ({
+                      label: option.label,
+                      disabled: isReexplaining,
+                      onClick: () => {
+                        void onReexplain?.(message.id, option.id);
+                      },
+                    }))}
+                  />
                 )}
 
                 {/* Explain with an Analogy */}
@@ -1222,6 +1387,25 @@ export function ChatMessage({
               {challengeError}
             </InlineFeedback>
           )}
+
+          {reexplainError ? (
+            <InlineFeedback
+              tone="destructive"
+              title="Could not re-explain this answer"
+            >
+              {reexplainError}
+            </InlineFeedback>
+          ) : null}
+
+          {canToggleAnnotations ? (
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center gap-1.5">
+                <AnnotationIndicator annotations={annotations} />
+                {annotationToggle}
+              </div>
+              {annotationPanel}
+            </div>
+          ) : null}
         </div>
 
         {/* Full-Screen PDF Viewer for Grounded RAG Citation */}
@@ -1262,6 +1446,18 @@ export function ChatMessage({
               {viewingRagSnippet.snippet || "No snippet content available."}
             </ModalBody>
           </Modal>
+        )}
+
+        {/* Quick Quiz Surface */}
+        {canTakeQuickQuiz && effectiveWorkspaceId && isQuickQuizOpen && (
+          <QuickQuizSurface
+            isOpen
+            onClose={() => setIsQuickQuizOpen(false)}
+            workspaceId={effectiveWorkspaceId}
+            nodeId={message.id}
+            nodePreview={message.content}
+            generationConfig={quizGenerationConfig ?? flashcardGenerationConfig}
+          />
         )}
 
         {/* Analogy Builder Modal */}

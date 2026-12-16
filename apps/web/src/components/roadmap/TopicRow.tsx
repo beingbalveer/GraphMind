@@ -16,6 +16,8 @@ export function TopicRow({
   effortMinutes = topic.estimateMinutes,
   sessionSequence,
   atRisk = false,
+  locked: deadlineLocked = false,
+  unlockDate,
 }: {
   topic: CurriculumItemData;
   progress?: TopicProgressData;
@@ -24,8 +26,11 @@ export function TopicRow({
   effortMinutes?: number | null;
   sessionSequence?: number;
   atRisk?: boolean;
+  locked?: boolean;
+  unlockDate?: string | null;
 }) {
-  const locked = Boolean(gate?.locked);
+  const gateLocked = Boolean(gate?.locked);
+  const isLocked = deadlineLocked || gateLocked;
   const missingTitles = gate?.missingPrerequisites.map((item) => item.title) ?? [];
   const missingLabel = missingTitles.join(", ");
   const content = (
@@ -33,16 +38,28 @@ export function TopicRow({
       <span
         className="flex size-4 shrink-0 items-center justify-center rounded-full border border-border text-foreground-muted"
         aria-label={
-          progress?.status === "completed" ? "Completed" : "Not completed"
+          isLocked
+            ? "Locked"
+            : progress?.status === "completed"
+              ? "Completed"
+              : "Not completed"
         }
       >
-        {progress?.status === "completed" && <Check className="size-3" />}
+        {isLocked ? (
+          <Lock className="size-3" />
+        ) : (
+          progress?.status === "completed" && <Check className="size-3" />
+        )}
       </span>
-      <span className="reading-text min-w-0 flex-1 text-reading-foreground">
+      <span
+        className={`reading-text min-w-0 flex-1 ${
+          isLocked ? "text-foreground-muted" : "text-reading-foreground"
+        }`}
+      >
         {topic.title}
       </span>
       {atRisk && <ReviewBadge className="shrink-0" />}
-      {locked && (
+      {gateLocked && (
         <span
           className="flex shrink-0 items-center gap-1 text-xs font-normal text-foreground-muted"
           title={
@@ -56,13 +73,19 @@ export function TopicRow({
         </span>
       )}
       <span className="shrink-0 text-xs font-normal text-foreground-subtle">
-        {effortMinutes ? `${effortMinutes} min` : "Self paced"}
-        {sessionSequence !== undefined
-          ? ` · Session ${sessionSequence + 1}`
-          : ""}
-        {progress?.status === "in_progress" ? " · In progress" : ""}
+        {deadlineLocked
+          ? unlockDate
+            ? `Locked · Unlocks ${unlockDate}`
+            : "Locked"
+          : `${effortMinutes ? `${effortMinutes} min` : "Self paced"}${
+              sessionSequence !== undefined
+                ? ` · Session ${sessionSequence + 1}`
+                : ""
+            }${
+              progress?.status === "in_progress" ? " · In progress" : ""
+            }`}
       </span>
-      {onOpen && (
+      {!deadlineLocked && onOpen && (
         <ArrowUpRight className="size-3 shrink-0 text-foreground-muted" />
       )}
     </>
@@ -70,14 +93,14 @@ export function TopicRow({
   const className = cn(
     "flex h-auto w-full items-center justify-start gap-3 whitespace-normal rounded-none border-b border-border-subtle px-1 py-3 text-left last:border-b-0",
     "transition-[opacity,background-color] duration-300 ease-out motion-reduce:transition-none",
-    locked && "opacity-60",
+    isLocked && "opacity-60",
   );
-  const label = locked
+  const label = gateLocked
     ? `Open ${topic.title}, locked${
         missingLabel ? ` until ${missingLabel} completed` : ""
       }`
     : `Open ${topic.title}`;
-  return onOpen ? (
+  return onOpen && !deadlineLocked ? (
     <Button
       variant="ghost"
       className={className}
@@ -87,6 +110,22 @@ export function TopicRow({
       {content}
     </Button>
   ) : (
-    <div className={className}>{content}</div>
+    <div
+      className={className}
+      aria-disabled={isLocked || undefined}
+      aria-label={
+        isLocked
+          ? `${topic.title} locked${
+              deadlineLocked && unlockDate
+                ? ` until ${unlockDate}`
+                : gateLocked && missingLabel
+                  ? ` until ${missingLabel} completed`
+                  : ""
+            }`
+          : undefined
+      }
+    >
+      {content}
+    </div>
   );
 }

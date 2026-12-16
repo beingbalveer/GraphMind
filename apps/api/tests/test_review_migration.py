@@ -17,7 +17,7 @@ MIGRATION_PATH = (
     Path(__file__).parents[1]
     / "alembic"
     / "versions"
-    / "20261215_0021_add_flashcard_review_schedules.py"
+    / "20261216_0009_bd107_reviews.py"
 )
 
 OWNED_TABLES = ("flashcard_review_states", "flashcard_reviews")
@@ -76,8 +76,8 @@ async def _table_names(connection: AsyncConnection) -> set[str]:
 
 def test_migration_links_to_the_linear_head() -> None:
     migration = _migration()
-    assert migration.revision == "20261215_0021"
-    assert migration.down_revision == "20261215_0020_onboarding"
+    assert migration.revision == "20261216_0009_bd107_reviews"
+    assert migration.down_revision == "20261216_0008_bd115_annotations"
 
 
 def test_alembic_script_has_a_single_linear_head() -> None:
@@ -88,7 +88,7 @@ def test_alembic_script_has_a_single_linear_head() -> None:
     config = Config(str(root / "alembic.ini"))
     config.set_main_option("script_location", str(root / "apps" / "api" / "alembic"))
     script = ScriptDirectory.from_config(config)
-    assert script.get_heads() == ["20261215_0021"]
+    assert script.get_heads() == ["20261216_0009_bd107_reviews"]
     assert len(script.get_heads()) == 1
 
 

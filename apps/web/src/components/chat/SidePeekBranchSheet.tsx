@@ -34,6 +34,13 @@ import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { ChatMessage } from "./ChatMessage";
 import type { FlashcardGenerationConfig } from "@/lib/flashcardApi";
+import type { QuizGenerationConfig } from "@/lib/quizApi";
+import type {
+  CreateAnnotationInput,
+  NodeAnnotation,
+  ReexplainAngle,
+  UpdateAnnotationInput,
+} from "@/lib/annotationApi";
 import type {
   ChallengeGenerationConfig,
   CodeChallenge,
@@ -83,6 +90,27 @@ interface SidePeekBranchSheetProps {
   isPromotableNode?: (nodeId: string) => boolean;
   workspaceId?: string;
   flashcardGenerationConfig?: FlashcardGenerationConfig;
+  annotationsByNode?: Record<string, NodeAnnotation[]>;
+  onCreateAnnotation?: (
+    nodeId: string,
+    input: CreateAnnotationInput
+  ) => Promise<void> | void;
+  onUpdateAnnotation?: (
+    nodeId: string,
+    annotationId: string,
+    input: UpdateAnnotationInput
+  ) => Promise<void> | void;
+  onDeleteAnnotation?: (
+    nodeId: string,
+    annotationId: string
+  ) => Promise<void> | void;
+  onReexplain?: (
+    nodeId: string,
+    angle: ReexplainAngle
+  ) => Promise<string | null | void> | string | null | void;
+  reexplainState?: { nodeId: string; angle: ReexplainAngle } | null;
+  reexplainError?: { nodeId: string; message: string } | null;
+  quizGenerationConfig?: QuizGenerationConfig;
   challengeGenerationConfig?: ChallengeGenerationConfig;
   onChallengeCreated?: (challenge: CodeChallenge) => void;
 }
@@ -196,6 +224,14 @@ export function SidePeekBranchSheet({
   isPromotableNode,
   workspaceId,
   flashcardGenerationConfig,
+  annotationsByNode,
+  onCreateAnnotation,
+  onUpdateAnnotation,
+  onDeleteAnnotation,
+  onReexplain,
+  reexplainState,
+  reexplainError,
+  quizGenerationConfig,
   challengeGenerationConfig,
   onChallengeCreated,
 }: SidePeekBranchSheetProps) {
@@ -476,6 +512,17 @@ export function SidePeekBranchSheet({
       prompt: `What are the common pitfalls, edge cases, and mistakes when dealing with "${displayContext}"?`,
     },
   ];
+
+  const handleReexplain = useCallback(
+    async (nodeId: string, angle: ReexplainAngle) => {
+      const createdId = await onReexplain?.(nodeId, angle);
+      if (typeof createdId === "string" && createdId) {
+        onPushBranch(createdId, `Re-explained: ${angle.replace("_", " ")}`);
+      }
+      return createdId;
+    },
+    [onReexplain, onPushBranch],
+  );
 
   // Auto-scroll on new tokens or branch switch
   useEffect(() => {
@@ -792,6 +839,7 @@ export function SidePeekBranchSheet({
                       key={msg.id}
                       workspaceId={workspaceId}
                       flashcardGenerationConfig={flashcardGenerationConfig}
+                      quizGenerationConfig={quizGenerationConfig}
                       challengeGenerationConfig={challengeGenerationConfig}
                       onChallengeCreated={onChallengeCreated}
                       message={{
@@ -809,6 +857,17 @@ export function SidePeekBranchSheet({
                         onPushBranch(childLeafId, excerpt);
                       }}
                       onRateResponse={onRateResponse}
+                      annotations={annotationsByNode?.[msg.id] ?? []}
+                      onCreateAnnotation={onCreateAnnotation}
+                      onUpdateAnnotation={onUpdateAnnotation}
+                      onDeleteAnnotation={onDeleteAnnotation}
+                      onReexplain={onReexplain ? handleReexplain : undefined}
+                      isReexplaining={reexplainState?.nodeId === msg.id}
+                      reexplainError={
+                        reexplainError?.nodeId === msg.id
+                          ? reexplainError.message
+                          : null
+                      }
                       onPromoteToRoadmap={
                         msg.role === "assistant" && isPromotableNode?.(msg.id)
                           ? onPromoteToRoadmap

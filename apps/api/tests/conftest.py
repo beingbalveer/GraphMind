@@ -58,3 +58,6 @@ async def init_test_db() -> AsyncGenerator[None, None]:
             await conn.execute(text("DELETE FROM workspaces;"))
             # Purge test users while preserving the default admin user
             await conn.execute(text("DELETE FROM users WHERE id != 'usr_default_admin';"))
+            # Audit history is intentionally not linked to workspaces/users.
+            await conn.execute(text("DELETE FROM audit_log_entries;"))
+            await conn.execute(text("DELETE FROM audit_chain_heads;"))

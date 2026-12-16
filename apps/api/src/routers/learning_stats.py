@@ -1,7 +1,7 @@
 from typing import NoReturn, Optional
 
 from database import get_db
-from dependencies import get_current_user, require_workspace_read, require_workspace_write
+from dependencies import get_current_user, require_workspace_contribute, require_workspace_read
 from fastapi import APIRouter, Depends, HTTPException, status
 from models.user import User
 from models.workspace import Workspace
@@ -61,7 +61,7 @@ async def get_learning_stats_dashboard(
 async def record_learning_activity(
     workspace_id: str,
     data: LearningActivityCreate,
-    _auth_ws: Workspace = Depends(require_workspace_write),
+    _auth_ws: Workspace = Depends(require_workspace_contribute),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> LearningActivityResponse:
@@ -86,7 +86,7 @@ async def record_flashcard_review(
     workspace_id: str,
     flashcard_id: str,
     data: FlashcardReviewCreate,
-    _auth_ws: Workspace = Depends(require_workspace_write),
+    _auth_ws: Workspace = Depends(require_workspace_contribute),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> FlashcardReviewResponse:
@@ -111,7 +111,7 @@ async def record_flashcard_review(
 async def use_streak_freeze(
     workspace_id: str,
     data: Optional[StreakFreezeCreate] = None,
-    _auth_ws: Workspace = Depends(require_workspace_write),
+    _auth_ws: Workspace = Depends(require_workspace_contribute),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> StreakStatus:

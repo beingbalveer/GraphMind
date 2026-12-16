@@ -22,6 +22,10 @@ interface Draft {
 }
 const empty: Draft = { layout: null, revision: 0, ready: false, dirty: false,
   saving: false, conflict: false, loadError: null, saveState: "saved" };
+export interface CanvasCollabTransport {
+  isConnected: () => boolean;
+  publishLayout: (layout: CanvasLayout) => void;
+}
 const queues = new Map<string, CanvasSaveQueue>();
 const signature = canvasLayoutSignature;
 
@@ -76,6 +80,9 @@ class CanvasSaveQueue {
   private pending: Promise<void> | null = null;
   private loaded = false;
   private readGeneration = 0;
+  private transport: CanvasCollabTransport | null = null;
+  private transportActive = false;
+  private pendingRemote: CanvasLayout | null = null;
   private operationId: string | null = null;
   private queueChain: Promise<void> = Promise.resolve();
   private unsubscribeSynced: (() => void) | null = null;
@@ -172,6 +179,13 @@ class CanvasSaveQueue {
     try {
       const stored = await readCanvasLayout(this.workspaceId, this.chatId, this.kind);
       if (id !== this.readGeneration) return;
+      if (this.pendingRemote) {
+        const remote = this.pendingRemote;
+        this.pendingRemote = null;
+        this.publish({ ...empty, ready: true, revision: stored.revision, layout: remote });
+        this.release();
+        return;
+      }
       const cached = discard ? null : cachedDraft(this.cacheKey);
       const storedLayout = stored.layout?.version === "spine-v1" ? normalizeCanvasLayout(stored.layout) : stored.layout;
       const different = cached && signature(cached.layout) !== signature(storedLayout);
@@ -191,6 +205,11 @@ class CanvasSaveQueue {
     if (!this.state.ready) return;
     const next = typeof layout === "function" ? layout(this.state.layout) : layout;
     if (signature(next) === signature(this.state.layout)) return;
+    if (this.transport?.isConnected()) {
+      this.publish({ ...this.state, layout: next, dirty: false, saveState: "saved", conflict: false });
+      this.transport.publishLayout(next);
+      return;
+    }
     if (!this.operationId) this.operationId = createCanvasOperationId();
     // While a failed save is queued, coalesce every newer edit into the pending
     // record so reconnects never flush an older layout over this one.
@@ -202,8 +221,56 @@ class CanvasSaveQueue {
     }
     this.schedule();
   };
+  attachTransport = (transport: CanvasCollabTransport | null) => {
+    const wasActive = this.transportActive || Boolean(this.transport?.isConnected());
+    if (this.transport === transport) {
+      if (!transport) this.transportActive = false;
+      return;
+    }
+    this.transport = transport;
+    if (transport?.isConnected()) {
+      this.transportActive = true;
+      this.cancelTimer();
+    } else {
+      this.transportActive = false;
+      if (wasActive) this.fallbackToServer();
+    }
+  };
+  applyRemoteLayout = (layout: CanvasLayout) => {
+    if (layout.version !== "spine-v1") return;
+    if (!this.state.ready) { this.pendingRemote = layout; return; }
+    const nextLayout = this.state.layout ? {
+      ...layout,
+      collapsedNodeIds: this.state.layout.collapsedNodeIds,
+      focusMode: this.state.layout.focusMode,
+      focusNodeId: this.state.layout.focusNodeId,
+    } : layout;
+    if (signature(nextLayout) === signature(this.state.layout)) {
+      if (this.state.dirty || this.state.conflict) {
+        this.publish({ ...this.state, dirty: false, saveState: "saved", conflict: false });
+      }
+      return;
+    }
+    this.publish({ ...this.state, layout: nextLayout, dirty: false, saveState: "saved", conflict: false });
+  };
+  private fallbackToServer() {
+    if (!this.workspaceId || !this.chatId || !this.state.ready || !this.state.layout || this.state.conflict) return;
+    const workspaceId = this.workspaceId;
+    const chatId = this.chatId;
+    void (async () => {
+      try {
+        const stored = await readCanvasLayout(workspaceId, chatId, this.kind);
+        if (this.transport?.isConnected()) return;
+        if (!this.state.ready || !this.state.layout || this.state.conflict) return;
+        this.publish({ ...this.state, revision: Math.max(this.state.revision, stored.revision),
+          dirty: true, saveState: "saving", conflict: false });
+        await this.save();
+      } catch { /* Keep the current canvas usable; the next edit retries the REST path. */ }
+    })();
+  }
   private schedule() {
     this.cancelTimer();
+    if (this.transport?.isConnected()) return;
     if (!this.state.dirty || this.pending || this.state.conflict || this.state.saveState === "error") return;
     if (!this.listeners.size) { void this.save(); return; }
     this.timer = setTimeout(() => { void this.save(); }, 500);
@@ -291,4 +358,19 @@ export function canvasSaveQueue(workspaceId: string | undefined, chatId: string 
     if (typeof window !== "undefined") queues.set(key, queue);
   }
   return queue;
+}
+
+export function attachCanvasCollabTransport(
+  workspaceId: string | undefined, chatId: string | undefined, kind: CanvasKind,
+  transport: CanvasCollabTransport | null,
+) {
+  if (!workspaceId || !chatId) return;
+  canvasSaveQueue(workspaceId, chatId, kind).attachTransport(transport);
+}
+
+export function applyRemoteCanvasLayout(
+  workspaceId: string | undefined, chatId: string | undefined, kind: CanvasKind, layout: CanvasLayout,
+) {
+  if (!workspaceId || !chatId) return;
+  canvasSaveQueue(workspaceId, chatId, kind).applyRemoteLayout(layout);
 }

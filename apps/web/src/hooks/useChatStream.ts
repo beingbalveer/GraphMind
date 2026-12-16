@@ -3,6 +3,7 @@
 import { useState, useRef, useCallback, useMemo, useEffect } from "react";
 import {
   ConversationTree,
+  TreeNode,
   createConversationTree,
   addChildNode,
   updateNodeContent,
@@ -55,6 +56,64 @@ export interface SendMessageOptions {
 }
 
 export type ChatResponseState = "pending" | "completed" | "interrupted" | "failed";
+
+export interface PersistedTreeNodeInput {
+  id: string;
+  parentId: string;
+  role: "user" | "assistant" | "system";
+  content: string;
+  highlightedContext?: string | null;
+  provider?: string | null;
+  model?: string | null;
+  metadata?: Record<string, unknown>;
+  createdAt?: string;
+}
+
+/**
+ * Insert an already-persisted node (for example a re-explanation sibling) into
+ * the local conversation tree without removing any existing nodes, and select
+ * it unless explicitly told not to.
+ */
+export function insertPersistedNodeIntoTree(
+  tree: ConversationTree,
+  node: PersistedTreeNodeInput,
+  options?: { select?: boolean },
+): ConversationTree {
+  const parent = tree.nodes[node.parentId];
+  if (!parent) return tree;
+
+  const existing = tree.nodes[node.id];
+  const baseNode: TreeNode = {
+    id: node.id,
+    parentId: node.parentId,
+    childrenIds: existing?.childrenIds ?? [],
+    role: node.role,
+    content: node.content,
+    highlightedContext: node.highlightedContext ?? null,
+    provider: node.provider ?? null,
+    model: node.model ?? null,
+    createdAt: node.createdAt ?? new Date().toISOString(),
+    metadata: node.metadata ?? {},
+  };
+  const nextNode: TreeNode = existing
+    ? { ...existing, ...baseNode, childrenIds: existing.childrenIds }
+    : baseNode;
+  const childrenIds = parent.childrenIds.includes(node.id)
+    ? parent.childrenIds
+    : [...parent.childrenIds, node.id];
+
+  return {
+    ...tree,
+    activeNodeId:
+      options?.select === false ? tree.activeNodeId : node.id,
+    nodes: {
+      ...tree.nodes,
+      [node.parentId]: { ...parent, childrenIds },
+      [node.id]: nextNode,
+    },
+    updatedAt: new Date().toISOString(),
+  };
+}
 
 export function isRetryableAssistantResponse(
   content: string,
@@ -223,6 +282,15 @@ export function useChatStream() {
   const clearBranchContext = useCallback(() => {
     setActiveBranch(null);
   }, []);
+
+  const insertPersistedNode = useCallback(
+    (node: PersistedTreeNodeInput, options?: { select?: boolean }) => {
+      setTree((prev) =>
+        prev ? insertPersistedNodeIntoTree(prev, node, options) : prev,
+      );
+    },
+    [],
+  );
 
   const clearError = useCallback(() => {
     setError(null);
@@ -1176,5 +1244,6 @@ export function useChatStream() {
     deleteBranch,
     updateNodeMetadata,
     loadTree,
+    insertPersistedNode,
   };
 }

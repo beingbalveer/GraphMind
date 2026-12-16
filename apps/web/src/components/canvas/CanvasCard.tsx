@@ -1,7 +1,9 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { AnnotationIndicator } from "@/components/annotations/AnnotationIndicator";
 import { cn } from "@/lib/utils";
+import type { NodeAnnotation } from "@/lib/annotationApi";
 import {
   Check,
   ChevronDown,
@@ -44,6 +46,7 @@ interface CanvasCardProps {
   expanded?: boolean;
   completed?: boolean;
   reviewRequired?: boolean;
+  annotations?: NodeAnnotation[];
   locked?: boolean;
   lockedLabel?: string;
   dimmed?: boolean;
@@ -60,6 +63,7 @@ export function CanvasCard({
   expanded,
   completed,
   reviewRequired = false,
+  annotations,
   locked = false,
   lockedLabel,
   dimmed = false,
@@ -138,6 +142,9 @@ export function CanvasCard({
         >
           {item.title}
         </span>
+        {annotations && annotations.length > 0 && (
+          <AnnotationIndicator annotations={annotations} className="shrink-0" />
+        )}
         {locked && (
           <Lock
             aria-hidden="true"

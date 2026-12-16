@@ -50,6 +50,7 @@ vi.mock("@/hooks/useChatStream", () => ({
     deleteBranch: vi.fn(),
     updateNodeMetadata: vi.fn(),
     loadTree: vi.fn(),
+    insertPersistedNode: vi.fn(),
   })),
   isRetryableAssistantResponse: vi.fn(() => false),
 }));

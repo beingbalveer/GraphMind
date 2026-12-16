@@ -45,6 +45,7 @@ const baseState = {
   deleteBranch: vi.fn(),
   updateNodeMetadata: vi.fn(),
   loadTree: vi.fn(),
+  insertPersistedNode: vi.fn(),
 };
 
 function setStreamState(overrides: Partial<StreamState> = {}) {
