@@ -4,14 +4,18 @@ Branch: `agent/coder/bd-107` (targets `stage`). Issue: BD-107.
 
 `origin/stage` advanced during implementation and review (BD-109 teach-back,
 BD-114 code challenges, BD-116 study planner/digest, BD-112 smart discovery,
-BD-113 active learning modes). `origin/stage` (6178ae9) was fetched and merged
-into this branch; overlapping registry/model/chat/url conflicts were resolved
-keeping all features. Our additive migration was renamed to unique revision
-`20261215_0014_add_flashcard_review_schedules.py` and re-chained after the
-current `stage` head `20261215_0013_add_active_learning_modes.py`
-(`down_revision = "20261215_0013"`), with pinned head assertions in the review,
-challenge, study-planner, and teach-back migration tests updated to
-`20261215_0014`.
+BD-113 active learning modes, BD-110 mastery heatmap, BD-129 pool/replicas,
+BD-125 UX/navigation, BD-119 canvas view state). `origin/stage` (`a57dc68`)
+was fetched and merged into this branch; overlapping registry/model/chat/url
+conflicts were resolved keeping all features, and the canvas conflicts
+(`CanvasCard.tsx`, `GraphCanvas.tsx`, `ThreadGraphNode.tsx`) keep both the
+FSRS review badge propagation and stage's mastery heatmap, focus/dimming,
+collapse and minimap wiring. Our additive migration was renamed to unique
+revision `20261215_0015_add_flashcard_review_schedules.py` and re-chained
+after the current `stage` head `20261215_0014_add_canvas_view_state.py`
+(`down_revision = "20261215_0014"`), with pinned head assertions in the
+review, challenge, study-planner, and teach-back migration tests updated to
+`20261215_0015`.
 
 ## What changed
 
@@ -23,9 +27,9 @@ challenge, study-planner, and teach-back migration tests updated to
     (`flashcard_reviews`, append-only rating history). Both cascade from
     `flashcards` and `workspaces`; existing `flashcards` columns are untouched.
   - `apps/api/src/models/__init__.py` — registers the new models.
-  - `apps/api/alembic/versions/20261215_0014_add_flashcard_review_schedules.py` —
+  - `apps/api/alembic/versions/20261215_0015_add_flashcard_review_schedules.py` —
     idempotent additive migration re-chained after the merged `stage` migration
-    `20261215_0013_add_active_learning_modes.py` (`down_revision = "20261215_0013"`),
+    `20261215_0014_add_canvas_view_state.py` (`down_revision = "20261215_0014"`),
     indexes, check constraint on rating 1–4, and reversible downgrade.
 - **Deterministic FSRS-5 scheduler**
   - `apps/api/src/services/fsrs.py` — pure scheduling module with documented
@@ -103,7 +107,10 @@ challenge, study-planner, and teach-back migration tests updated to
   - Merge maintenance: pinned head assertions in
     `test_teach_back_migration.py`, `test_challenge_migration.py`,
     `test_study_planner_migration.py`, and `test_review_migration.py` now expect
-    the single linear head `20261215_0014`.
+    the single linear head `20261215_0015`. Canvas conflict resolutions in
+    `CanvasCard.tsx`, `GraphCanvas.tsx`, and `ThreadGraphNode.tsx` preserve both
+    review badges and stage's heatmap/focus/collapse behavior, with a single
+    `CanvasCard` render per node.
 
 No shared status files (`docs/ROADMAP.md`, `docs/PRD.md`,
 `docs/integration/HANDOFF.md`, `docs/integration/LEARNING_STUDIO_BACKLOG.md`)
@@ -112,32 +119,33 @@ deterministic fixtures/mocks.
 
 ## Commands and results
 
-Review follow-up 2: merged current `origin/stage` (6178ae9, BD-113 active
-learning modes) into the task branch, resolved the `models/__init__.py` and
-`test_teach_back_migration.py` conflicts keeping both features, renamed the
-review migration to `20261215_0014` (down `20261215_0013`), and updated all
-four pinned head assertions. Results below are from the merged branch on
-2026-12-15/16.
+Review follow-up 3: merged current `origin/stage` (`a57dc68`, including
+BD-119 canvas view state and BD-110 mastery heatmap), resolved the `main.py`,
+`CanvasCard.tsx`, `GraphCanvas.tsx`, and `ThreadGraphNode.tsx` conflicts
+keeping both features, renamed the review migration to `20261215_0015` (down
+`20261215_0014`), and updated all four pinned head assertions. Results below
+are from the merged branch on 2026-12-16.
 
-Backend focused tests (isolated `graphmind_bd107_review3_test`):
+Backend focused tests (isolated `graphmind_bd107_review5_test`):
 
 ```bash
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd107_review3_test" \
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd107_review5_test" \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest \
   apps/api/tests/test_fsrs_scheduler.py apps/api/tests/test_review_model.py \
   apps/api/tests/test_review_endpoints.py apps/api/tests/test_review_migration.py \
   apps/api/tests/test_flashcard_model.py apps/api/tests/test_flashcard_endpoints.py \
   apps/api/tests/test_flashcard_cascade.py apps/api/tests/test_challenge_migration.py \
-  apps/api/tests/test_study_planner_migration.py apps/api/tests/test_teach_back_migration.py -q
-# 46 passed, 4 warnings in 11.97s
+  apps/api/tests/test_study_planner_migration.py apps/api/tests/test_teach_back_migration.py \
+  apps/api/tests/test_canvas_view_state_migration.py -q
+# 49 passed, 4 warnings in 9.19s
 ```
 
-Backend full suite (isolated `graphmind_bd107_review3_test`):
+Backend full suite (isolated `graphmind_bd107_review5_test`):
 
 ```bash
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd107_review3_test" \
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd107_review5_test" \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest apps/api -q
-# 737 passed, 14 warnings in 114.18s
+# 770 passed, 14 warnings in 152.58s
 ```
 
 Static checks:
@@ -160,10 +168,7 @@ Frontend tests and production build:
 
 ```bash
 pnpm --filter @graphmind/web test
-# Test Files 150 passed (150); Tests 805 passed (805)
-# (An initial full run had one timing flake in the unrelated chat-container
-# "excludes the protected anchor..." test; it passed in isolation and the
-# full suite passed cleanly on rerun.)
+# Test Files 158 passed (158); Tests 847 passed (847)
 
 pnpm build
 # Next.js production build passed; routes /w/[workspaceId]/review and
@@ -174,22 +179,22 @@ Alembic/migration:
 
 ```bash
 /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m alembic heads
-# 20261215_0014 (head) — single linear head
+# 20261215_0015 (head) — single linear head
 
-# isolated copy of the migration test DB (was at 20261215_0012)
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd107_review3_mig" \
+# isolated copy of the migration test DB (was at 20261215_0013)
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd107_review5_mig" \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m alembic upgrade head
-# Running upgrade 20261215_0012 -> 20261215_0013, add active learning modes tables
-# Running upgrade 20261215_0013 -> 20261215_0014, add flashcard review schedules and history
+# Running upgrade 20261215_0013 -> 20261215_0014, add canvas view state (collapse and focus)
+# Running upgrade 20261215_0014 -> 20261215_0015, add flashcard review schedules and history
 
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd107_review3_mig" \
-  /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m alembic downgrade 20261215_0013
-# Running downgrade 20261215_0014 -> 20261215_0013, add flashcard review schedules and history
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd107_review5_mig" \
+  /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m alembic downgrade 20261215_0014
+# Running downgrade 20261215_0015 -> 20261215_0014, add flashcard review schedules and history
 
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd107_review3_mig" \
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd107_review5_mig" \
   /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m alembic upgrade head
-# Running upgrade 20261215_0013 -> 20261215_0014, add flashcard review schedules and history
-# alembic current: 20261215_0014 (head)
+# Running upgrade 20261215_0014 -> 20261215_0015, add flashcard review schedules and history
+# alembic current: 20261215_0015 (head)
 ```
 
 Automated tests use mocked providers/time and mocked web APIs; no live browser
