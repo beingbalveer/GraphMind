@@ -1,7 +1,7 @@
 """add user onboarding profiles for goal-setting and career templates
 
-Revision ID: 20261215_0014_onboarding
-Revises: 20261215_0013
+Revision ID: 20261215_0020_onboarding
+Revises: 20261215_0019_bd123
 Create Date: 2026-12-15
 
 The stored revision id stays within Alembic's default 32-character
@@ -15,8 +15,8 @@ import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
-revision: str = "20261215_0014_onboarding"
-down_revision: Union[str, None] = "20261215_0013"
+revision: str = "20261215_0020_onboarding"
+down_revision: Union[str, None] = "20261215_0019_bd123"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

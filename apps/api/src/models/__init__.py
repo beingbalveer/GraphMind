@@ -1,11 +1,18 @@
 from models.canvas import CanvasLayoutModel
 from models.challenge import ChallengeSubmissionModel, CodeChallengeModel
+from models.debate import DebateSessionModel, DebateTurnModel
 from models.flashcard import FlashcardModel
 from models.learning_modes import (
     AnalogyModel,
     AnalogyVoteModel,
     ComparisonAttemptModel,
     ComparisonModel,
+)
+from models.learning_stats import (
+    FlashcardReviewState,
+    LearningActivityEvent,
+    LearningStreak,
+    StreakFreeze,
 )
 from models.onboarding import UserOnboardingProfile
 from models.public_snapshot import (
@@ -31,9 +38,17 @@ from models.roadmap import (
     TopicPracticeDraft,
     TopicProgress,
     TopicResource,
+    TopicSelfAssessment,
     WeeklyAssignment,
 )
 from models.roadmap_job import RoadmapJob, RoadmapJobEvent, RoadmapJobReference, RoadmapToolReceipt
+from models.social_learning import (
+    ChallengeParticipant,
+    StudyBuddyNote,
+    StudyBuddyPair,
+    UserBadge,
+    WeeklyChallenge,
+)
 from models.study_planner import (
     DailyRevisionDigest,
     DigestOutboxMessage,
@@ -42,6 +57,10 @@ from models.study_planner import (
 )
 from models.teach_back import TeachBackEvaluationModel, TeachBackSessionModel
 from models.user import User, UserPreferences, WorkspaceMember
+from models.weekly_report import (
+    WeeklyKnowledgeReportItemModel,
+    WeeklyKnowledgeReportModel,
+)
 from models.workspace import (
     ConceptModel,
     EdgeModel,
@@ -68,6 +87,7 @@ __all__ = [
     "TopicResource",
     "TopicProgress",
     "TopicPracticeDraft",
+    "TopicSelfAssessment",
     "TopicChat",
     "KnowledgeCheck",
     "RevisionSource",
@@ -100,8 +120,21 @@ __all__ = [
     "ChallengeSubmissionModel",
     "TeachBackSessionModel",
     "TeachBackEvaluationModel",
+    "DebateSessionModel",
+    "DebateTurnModel",
+    "WeeklyKnowledgeReportModel",
+    "WeeklyKnowledgeReportItemModel",
+    "StudyBuddyPair",
+    "StudyBuddyNote",
+    "WeeklyChallenge",
+    "ChallengeParticipant",
+    "UserBadge",
     "AnalogyModel",
     "AnalogyVoteModel",
     "ComparisonModel",
     "ComparisonAttemptModel",
+    "LearningActivityEvent",
+    "FlashcardReviewState",
+    "LearningStreak",
+    "StreakFreeze",
 ]

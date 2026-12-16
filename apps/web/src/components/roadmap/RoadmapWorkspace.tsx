@@ -1,6 +1,8 @@
 "use client";
 import { useState } from "react";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { buildPublicRoadmapUrl } from "@/lib/urls";
 import type { CurriculumView, CurriculumItemData } from "@/lib/roadmapTypes";
 import {
   curriculumChildren,
@@ -67,6 +69,7 @@ export function RoadmapWorkspace({
           key={item.id}
           topic={item}
           progress={view.progress[item.id]}
+          gate={view.gates?.[item.id]}
           onOpen={onOpenTopic}
         />
       );
@@ -135,6 +138,7 @@ export function RoadmapWorkspace({
                       key={`${session.topicId}-${session.sequence}`}
                       topic={topic}
                       progress={view.progress[topic.id]}
+                      gate={view.gates?.[topic.id]}
                       onOpen={onOpenTopic}
                       effortMinutes={session.minutes}
                       sessionSequence={split ? session.sequence : undefined}
@@ -250,6 +254,20 @@ export function RoadmapWorkspace({
           <h1 className="font-roadmap-display text-2xl font-normal leading-tight text-foreground sm:text-roadmap-title">
             {view.candidate.title}
           </h1>
+          {view.forkedFrom && (
+            <p
+              data-testid="roadmap-forked-from"
+              className="text-xs text-foreground-muted"
+            >
+              Forked from{" "}
+              <Link
+                href={buildPublicRoadmapUrl(view.forkedFrom.slug)}
+                className="font-medium text-primary hover:underline"
+              >
+                {view.forkedFrom.title}
+              </Link>
+            </p>
+          )}
           <p className="reading-text max-w-2xl text-reading-foreground">
             {view.candidate.outcome}
           </p>

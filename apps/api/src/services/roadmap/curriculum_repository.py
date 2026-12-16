@@ -1,6 +1,7 @@
 from typing import Literal
 
 import structlog
+from models.public_snapshot_copy import PublicSnapshotCopy
 from models.roadmap import (
     ChoiceSelection,
     CurriculumItem,
@@ -15,6 +16,7 @@ from models.roadmap import (
     TopicChat,
     TopicProgress,
     TopicResource,
+    TopicSelfAssessment,
     WeeklyAssignment,
     new_id,
 )
@@ -27,6 +29,7 @@ from schemas.curriculum import (
     CurriculumRelationData,
     CurriculumTopicOriginData,
     CurriculumView,
+    ForkedFrom,
     KnowledgeCheckData,
     LearningProfile,
     ResourceData,
@@ -34,10 +37,12 @@ from schemas.curriculum import (
     TopicBrief,
     TopicProgressData,
     TopicResourceView,
+    TopicSelfAssessmentData,
     ValidationReport,
     WeeklySession,
 )
 from services.roadmap.practice_catalog import get_topic_activity
+from services.roadmap.prerequisites import PrerequisiteService
 from services.roadmap.validation import validate_curriculum
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -433,10 +438,16 @@ class CurriculumRepository:
             )
             for origin in origins
         ]
+        owner_id = self.reader_id or roadmap.owner_id
+        gates = await PrerequisiteService(self.session).evaluate_gates(
+            roadmap.id, roadmap.workspace_id, owner_id, candidate
+        )
         can_write = False
+        is_owner = False
         if self.reader_id is not None:
             workspace = await self.session.get(Workspace, roadmap.workspace_id)
-            can_write = workspace is not None and workspace.owner_id == self.reader_id
+            is_owner = workspace is not None and workspace.owner_id == self.reader_id
+            can_write = is_owner
             if not can_write:
                 can_write = (
                     await self.session.scalar(
@@ -447,8 +458,22 @@ class CurriculumRepository:
                         )
                     )
                 ) is not None
+        copy = await self.session.scalar(
+            select(PublicSnapshotCopy).where(PublicSnapshotCopy.roadmap_id == roadmap.id)
+        )
         return CurriculumView(
             roadmap_id=roadmap.id,
+            is_owner=is_owner,
+            forked_from=(
+                ForkedFrom(
+                    template_id=copy.template_id,
+                    slug=copy.source_slug or copy.template_id,
+                    title=copy.source_title or revision.title,
+                    snapshot_version=copy.snapshot_version,
+                )
+                if copy is not None
+                else None
+            ),
             workspace_id=roadmap.workspace_id,
             can_write=can_write,
             canvas_anchor_chat_id=roadmap.canvas_anchor_chat_id,
@@ -459,6 +484,7 @@ class CurriculumRepository:
             progress=progress_map,
             validation=ValidationReport.model_validate(revision.validation),
             origins=origin_data,
+            gates=gates,
         )
 
     async def read_brief(self, workspace_id: str, topic_id: str) -> TopicBrief:
@@ -502,6 +528,10 @@ class CurriculumRepository:
             lesson_node = await self.session.get(NodeModel, f"{default_chat}_lesson")
             if lesson_node and lesson_node.content:
                 saved_lesson_content = lesson_node.content
+        assessment = await self.session.get(
+            TopicSelfAssessment, (view.roadmap_id, topic_id, owner_id)
+        )
+        gate = view.gates.get(topic_id)
         return TopicBrief(
             item=item,
             resources=[
@@ -517,4 +547,17 @@ class CurriculumRepository:
             latest_check=KnowledgeCheckData.model_validate(latest) if latest else None,
             saved_lesson_content=saved_lesson_content,
             practice_activity=get_topic_activity(topic_id, item.title, item.exercise),
+            gate=gate,
+            missing_prerequisites=gate.missing_prerequisites if gate else [],
+            self_assessment=(
+                TopicSelfAssessmentData.model_validate(
+                    {
+                        "topic_id": assessment.topic_id,
+                        "status": assessment.status,
+                        "updated_at": assessment.updated_at,
+                    }
+                )
+                if assessment
+                else None
+            ),
         )

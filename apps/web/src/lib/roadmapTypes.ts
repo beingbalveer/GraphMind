@@ -201,6 +201,33 @@ export interface TopicResourceView {
   rationale: string;
   order: number;
 }
+export interface PrerequisiteRef {
+  topicId: string;
+  title: string;
+}
+export interface TopicGateState {
+  topicId: string;
+  locked: boolean;
+  prerequisites: PrerequisiteRef[];
+  missingPrerequisites: PrerequisiteRef[];
+}
+export type SelfAssessmentStatus = "ready" | "needs_practice";
+export interface TopicSelfAssessmentData {
+  topicId: string;
+  status: SelfAssessmentStatus;
+  updatedAt: string;
+}
+export interface PrerequisiteValidationRequest {
+  topicId?: string;
+  topicIds?: string[];
+  prompt?: string;
+}
+export interface PrerequisiteValidationResult {
+  needsAttention: boolean;
+  message: string;
+  topicIds: string[];
+  missingPrerequisites: PrerequisiteRef[];
+}
 export interface TopicBrief {
   item: CurriculumItemData;
   resources: TopicResourceView[];
@@ -210,12 +237,24 @@ export interface TopicBrief {
   latestCheck: KnowledgeCheckData | null;
   savedLessonContent?: string | null;
   practiceActivity?: PracticeActivityData | null;
+  gate?: TopicGateState | null;
+  missingPrerequisites?: PrerequisiteRef[];
+  selfAssessment?: TopicSelfAssessmentData | null;
 }
+export interface ForkedFrom {
+  templateId: string;
+  slug: string;
+  title: string;
+  snapshotVersion: string;
+}
+
 export interface CurriculumView {
   roadmapId: string;
   workspaceId: string;
   /** Whether the current actor may change this workspace curriculum. */
   canWrite: boolean;
+  /** Whether the current actor owns this workspace (gallery publishing). */
+  isOwner?: boolean;
   canvasAnchorChatId: string;
   revisionId: string;
   profile: LearningProfile;
@@ -224,6 +263,8 @@ export interface CurriculumView {
   progress: Record<string, TopicProgressData>;
   validation: ValidationReport;
   origins?: CurriculumTopicOrigin[];
+  gates?: Record<string, TopicGateState>;
+  forkedFrom?: ForkedFrom | null;
 }
 
 export interface CurriculumTopicOrigin {

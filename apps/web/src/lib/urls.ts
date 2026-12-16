@@ -38,9 +38,17 @@ export const buildLibraryUrl = (
 export const buildSettingsUrl = (workspaceId: string): string =>
   `/w/${workspaceId}/settings`;
 
+/** /w/{workspaceId}/stats — Learning dashboard & streak consistency */
+export const buildLearningStatsUrl = (workspaceId: string): string =>
+  `/w/${workspaceId}/stats`;
+
 /** /w/{workspaceId}/planner — Persisted study session planner */
 export const buildPlannerUrl = (workspaceId: string): string =>
   `/w/${workspaceId}/planner`;
+
+/** /w/{workspaceId}/mobile-review — Mobile-first spaced-repetition review queue */
+export const buildMobileReviewUrl = (workspaceId: string): string =>
+  `/w/${workspaceId}/mobile-review`;
 
 /** /w/{workspaceId}/chat/{chatId} — Chat / thread view */
 export const buildChatUrl = (
