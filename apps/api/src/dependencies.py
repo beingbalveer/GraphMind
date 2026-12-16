@@ -5,7 +5,7 @@ import structlog
 from config import get_settings
 from database import get_db
 from fastapi import Depends, HTTPException, Request, status
-from models.user import User
+from models.user import User, WorkspaceMember
 from models.workspace import Workspace
 from services.auth_service import decode_token
 from services.rbac import (
@@ -247,6 +247,54 @@ async def require_workspace_edit(
         current_user,
         db,
         branch_node_id=_branch_node_from_path(request),
+    )
+
+
+async def require_workspace_owner(
+    workspace_id: str,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> Workspace:
+    """
+    Ensure current user is the direct owner of the target workspace.
+    Raises 404 if workspace does not exist or user is not a member, and 403 if
+    the caller is a member without owner privileges.
+    """
+    stmt_ws = select(Workspace).where(Workspace.id == workspace_id)
+    workspace = (await db.execute(stmt_ws)).scalar_one_or_none()
+    if not workspace:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Workspace not found or access denied.",
+        )
+    if workspace.owner_id == current_user.id:
+        return workspace
+
+    member = await db.scalar(
+        select(WorkspaceMember).where(
+            WorkspaceMember.workspace_id == workspace_id,
+            WorkspaceMember.user_id == current_user.id,
+        )
+    )
+    if not member:
+        logger.warning(
+            "Workspace owner access denied - user not a member",
+            workspace_id=workspace_id,
+            user_id=current_user.id,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Workspace not found or access denied.",
+        )
+    logger.warning(
+        "Workspace owner access denied - member is not owner",
+        workspace_id=workspace_id,
+        user_id=current_user.id,
+        role=member.role,
+    )
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Only the workspace owner can manage security settings and audit logs.",
     )
 
 

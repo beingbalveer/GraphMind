@@ -11,8 +11,10 @@ import { Badge } from "@/components/ui/badge";
 import { SegmentedTabs } from "@/components/ui/segmented-tabs";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Textarea } from "@/components/ui/textarea";
+import { SecuritySettingsPanel } from "./SecuritySettingsPanel";
 import { AccessSettings } from "@/components/settings/AccessSettings";
 import type { LLMConfig, LLMProvider } from "@/hooks/useModelConfig";
+import { getSecurityStatus, type SecurityStatus } from "@/lib/securityApi";
 import type { WorkspaceExportFormat, WorkspaceItem } from "@/lib/workspaceApi";
 import { SHORTCUT_CATALOG } from "@/lib/shortcuts";
 import { StudyBuddyPanel } from "./StudyBuddyPanel";
@@ -95,6 +97,21 @@ export function SettingsPage({ config, onSaveConfig, onResetDefaults, currentWor
   const [reducedMotion, setReducedMotion] = useState(storedPrefs.reducedMotion);
   const [defaultStudyHours, setDefaultStudyHours] = useState(storedPrefs.defaultStudyHours);
   const [tutorStyle, setTutorStyle] = useState<TutorStyle>(storedPrefs.tutorStyle);
+  const [securityStatus, setSecurityStatus] = useState<SecurityStatus | null>(null);
+
+  useEffect(() => {
+    const workspaceId = currentWorkspace?.id;
+    if (!workspaceId) {
+      setSecurityStatus(null);
+      return;
+    }
+    const controller = new AbortController();
+    let cancelled = false;
+    getSecurityStatus(workspaceId, controller.signal)
+      .then((status) => { if (!cancelled) setSecurityStatus(status); })
+      .catch(() => { if (!cancelled) setSecurityStatus(null); });
+    return () => { cancelled = true; controller.abort(); };
+  }, [currentWorkspace?.id]);
 
   useEffect(() => { setProvider(config.provider); setModel(config.model); setTemperature(config.temperature); setMaxTokens(config.maxTokens); setSystemPrompt(config.systemPrompt); setOllamaBaseUrl(config.ollamaBaseUrl); setKeys({ gemini: config.geminiApiKey, openai: config.openaiApiKey, anthropic: config.anthropicApiKey, deepseek: config.deepseekApiKey }); }, [config]);
   useEffect(() => { setTheme(storedPrefs.theme); setReadingFontSize(storedPrefs.readingFontSize); setReducedMotion(storedPrefs.reducedMotion); setDefaultStudyHours(storedPrefs.defaultStudyHours); setTutorStyle(storedPrefs.tutorStyle); }, [storedPrefs]);
@@ -149,7 +166,7 @@ export function SettingsPage({ config, onSaveConfig, onResetDefaults, currentWor
   return <main className="flex min-h-0 flex-1 flex-col bg-background" aria-label="Settings">
     <Tabs defaultValue="models" orientation="vertical" className="min-h-0 flex-1 p-6 sm:flex-row">
       <TabsList variant="line" className="w-full shrink-0 sm:w-44">
-        <TabsTrigger value="models">Models</TabsTrigger><TabsTrigger value="workspaces">Workspaces</TabsTrigger><TabsTrigger value="access">Access</TabsTrigger><TabsTrigger value="general">General</TabsTrigger><TabsTrigger value="study-buddy">Study buddy</TabsTrigger><TabsTrigger value="challenges">Challenges</TabsTrigger><TabsTrigger value="appearance">Appearance</TabsTrigger><TabsTrigger value="shortcuts">Shortcuts</TabsTrigger><TabsTrigger value="about">About</TabsTrigger>
+        <TabsTrigger value="models">Models</TabsTrigger><TabsTrigger value="workspaces">Workspaces</TabsTrigger><TabsTrigger value="access">Access</TabsTrigger><TabsTrigger value="general">General</TabsTrigger><TabsTrigger value="study-buddy">Study buddy</TabsTrigger><TabsTrigger value="challenges">Challenges</TabsTrigger>{currentWorkspace && securityStatus?.canManage && <TabsTrigger value="security">Security</TabsTrigger>}<TabsTrigger value="appearance">Appearance</TabsTrigger><TabsTrigger value="shortcuts">Shortcuts</TabsTrigger><TabsTrigger value="about">About</TabsTrigger>
       </TabsList>
       <div className="min-w-0 flex-1 overflow-y-auto sm:ps-8">
         <TabsContent value="models"><div className="max-w-2xl space-y-8"><Section title="Models" description="Choose the provider and model used for new responses."><Row label="Provider" description="The model service used by GraphMind."><Select value={provider} onValueChange={(value) => selectProvider(value as LLMProvider)}><SelectTrigger aria-label="Provider"><SelectValue /></SelectTrigger><SelectContent>{Object.entries(providerLabels).map(([id, label]) => <SelectItem key={id} value={id}>{label}</SelectItem>)}</SelectContent></Select></Row><Row label="Model" description="The model identifier sent to the selected provider."><Select value={model} onValueChange={(value) => setModel(value as string)}><SelectTrigger aria-label="Model"><SelectValue /></SelectTrigger><SelectContent>{models[provider].map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent></Select></Row>{currentKey && <Row label={providerLabels[currentKey] + " API Key"} description="Stored locally in this browser."><div className="flex gap-2"><Input className="w-72" aria-label={providerLabels[currentKey] + " API Key"} type={showKey ? "text" : "password"} value={keys[currentKey]} onChange={(event) => setKeys({ ...keys, [currentKey]: event.target.value })} /><Button size="icon-sm" variant="ghost" aria-label="Toggle API key visibility" onClick={() => setShowKey(!showKey)}>{showKey ? <EyeOff /> : <Eye />}</Button></div></Row>}{provider === "ollama" && <Row label="Ollama Server URL" description="The local OpenAI-compatible Ollama endpoint."><Input className="w-72" aria-label="Ollama Server URL" value={ollamaBaseUrl} onChange={(event) => setOllamaBaseUrl(event.target.value)} /></Row>}<Row label="Temperature" description="Controls the balance between consistency and variation."><Input className="w-24" aria-label="Temperature" type="number" min="0" max="2" step="0.1" value={temperature} onChange={(event) => setTemperature(Number(event.target.value))} /></Row><Row label="Maximum tokens" description="The response length limit requested from the provider."><Input className="w-28" aria-label="Maximum tokens" type="number" min="1" step="1" value={maxTokens} onChange={(event) => setMaxTokens(Number(event.target.value))} /></Row><Row label="System instructions" description="Additional guidance applied to every response."><Textarea aria-label="System instructions" value={systemPrompt} onChange={(event) => setSystemPrompt(event.target.value)} className="min-h-24 w-80" /></Row></Section></div></TabsContent>
@@ -159,6 +176,7 @@ export function SettingsPage({ config, onSaveConfig, onResetDefaults, currentWor
         <TabsContent value="study-buddy"><StudyBuddyPanel workspaceId={currentWorkspace?.id} /></TabsContent>
         <TabsContent value="challenges"><WeeklyChallengesPanel workspaceId={currentWorkspace?.id} /></TabsContent>
         <TabsContent value="appearance"><Section title="Appearance" description="Applies immediately and is saved to your account."><Row label="Theme" description="Choose a theme or follow your device."><Select value={theme} onValueChange={(value) => setTheme(value as Theme)}><SelectTrigger aria-label="Theme"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="system">System</SelectItem><SelectItem value="light">Light</SelectItem><SelectItem value="dark">Dark</SelectItem></SelectContent></Select></Row><Row label="Reading size" description="Scales lesson and message body copy."><SegmentedTabs ariaLabel="Reading size" size="sm" value={readingFontSize} onChange={(value) => setReadingFontSize(value as ReadingFontSize)} items={[{ id: "sm", label: "Small" }, { id: "md", label: "Medium" }, { id: "lg", label: "Large" }]} /></Row><Row label="Reduced motion" description="Shortens transitions and removes nonessential movement."><Switch checked={reducedMotion} onCheckedChange={setReducedMotion} aria-label="Reduced motion" /></Row></Section></TabsContent>
+        {currentWorkspace && securityStatus?.canManage && <TabsContent value="security"><SecuritySettingsPanel workspaceId={currentWorkspace.id} /></TabsContent>}
         <TabsContent value="shortcuts"><Section title="Keyboard shortcuts" description="Commands available across the workspace.">{SHORTCUT_CATALOG.map((shortcut) => <Row key={shortcut.id} label={shortcut.label} description={shortcut.description}><kbd className="rounded-md border border-border bg-muted px-2 py-1 font-mono text-xs text-foreground">{shortcut.combo}</kbd></Row>)}</Section></TabsContent>
         <TabsContent value="about"><Section title="About GraphMind" description="Application information."><Row label="Version" description="Graph-first workspace for structured AI conversations."><span className="font-mono text-sm">v0.1.0</span></Row></Section></TabsContent>
       </div>

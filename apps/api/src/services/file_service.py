@@ -16,6 +16,7 @@ from ai_core.providers import get_embedding_provider
 from anyio import Path as AsyncPath
 from models.workspace import Workspace, WorkspaceFile, WorkspaceFileChunk
 from services.chunking_service import ChunkingService
+from services.security.cmek import cmek_service
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -474,7 +475,10 @@ class FileService:
         p = AsyncPath(dest_path)
         await p.write_bytes(content)
 
-        # 5. Build database record
+        # 5. Build database record (encrypt persisted extracted text when CMEK is active)
+        stored_extracted_text = await cmek_service.encrypt_field(
+            db, workspace_id, "extracted_text", extracted_text
+        )
         file_record = WorkspaceFile(
             id=file_id,
             workspace_id=workspace_id,
@@ -483,7 +487,7 @@ class FileService:
             mime_type=normalized_mime,
             file_category=category,
             storage_path=str(dest_path),
-            extracted_text=extracted_text,
+            extracted_text=stored_extracted_text,
             metadata_payload={
                 "original_filename": filename,
                 "sanitized_filename": safe_name,

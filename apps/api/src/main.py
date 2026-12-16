@@ -40,6 +40,7 @@ from routers import (
     quiz,
     roadmap,
     roadmap_jobs,
+    security,
     sso,
     study_buddies,
     study_planner,
@@ -228,6 +229,7 @@ app.include_router(learning_modes.analogies_router, prefix="/api/v1")
 app.include_router(learning_modes.comparisons_router, prefix="/api/v1")
 app.include_router(learning_stats.router, prefix="/api/v1")
 app.include_router(files.router)
+app.include_router(security.router, prefix="/api/v1")
 app.include_router(imports.router, prefix="/api/v1")
 app.include_router(public_snapshots.router, prefix="/api/v1")
 app.include_router(public_catalog.router, prefix="/api/v1")

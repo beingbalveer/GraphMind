@@ -1,3 +1,4 @@
+from models.audit import AuditChainHead, AuditLogEntry
 from models.canvas import CanvasLayoutModel
 from models.challenge import ChallengeSubmissionModel, CodeChallengeModel
 from models.collaboration import BranchMergeResolution, CollabDocument, CollabOp
@@ -46,6 +47,7 @@ from models.roadmap import (
     WeeklyAssignment,
 )
 from models.roadmap_job import RoadmapJob, RoadmapJobEvent, RoadmapJobReference, RoadmapToolReceipt
+from models.security import WorkspaceCmekConfig, WorkspaceCmekKey
 from models.social_learning import (
     ChallengeParticipant,
     StudyBuddyNote,
@@ -83,6 +85,10 @@ from models.workspace import (
 )
 
 __all__ = [
+    "AuditChainHead",
+    "AuditLogEntry",
+    "WorkspaceCmekConfig",
+    "WorkspaceCmekKey",
     "RoadmapJob",
     "RoadmapJobEvent",
     "RoadmapToolReceipt",

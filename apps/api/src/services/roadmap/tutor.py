@@ -101,6 +101,7 @@ class TutorService:
                 },
             ),
             compute_embedding=False,
+            actor_id=owner_id,
         )
         row = TopicChat(
             id=lesson_id,
@@ -294,6 +295,7 @@ class TutorService:
                     metadata={"topicSessionId": row.id, "interrupted": state == "interrupted"},
                 ),
                 compute_embedding=False,
+                actor_id=owner_id,
             )
         row.lesson_start_state = state
         root.metadata_payload = {**metadata, "lessonStartState": state}

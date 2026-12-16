@@ -27,6 +27,7 @@ from services.roadmap.curriculum_repository import CurriculumRepository
 from services.roadmap.daily_plan import DailyScheduleError, create_plan
 from services.roadmap.job_repository import JobRepository, JobStateError
 from services.roadmap.validation import validate_curriculum
+from services.security.cmek import cmek_service
 from services.workspace_service import WorkspaceService
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -420,6 +421,9 @@ class PublicationService:
                 continue
             sections = [ReferenceSection.model_validate(section) for section in reference.sections]
             text = "\n\n".join(f"[{section.locator}]\n{section.text}" for section in sections)
+            stored_text = await cmek_service.encrypt_field(
+                self.session, workspace_id, "extracted_text", text or None
+            )
             file = WorkspaceFile(
                 id=new_id("file"),
                 workspace_id=workspace_id,
@@ -428,7 +432,7 @@ class PublicationService:
                 mime_type=reference.content_type or "text/plain",
                 file_category="document",
                 storage_path=reference.storage_path,
-                extracted_text=text or None,
+                extracted_text=stored_text,
                 metadata_payload={
                     "referenceId": reference.id,
                     "originJobId": job_id,
