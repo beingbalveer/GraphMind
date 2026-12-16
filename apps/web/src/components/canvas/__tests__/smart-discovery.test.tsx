@@ -40,6 +40,16 @@ vi.mock("@/lib/workspaceApi", () => ({
   getWorkspaceTimeline: vi.fn(async () => null),
 }));
 
+vi.mock("@/lib/weeklyReportApi", () => ({
+  getWeeklyReport: vi.fn(async () => null),
+  dismissWeeklyReport: vi.fn(),
+  applyWeeklyReportItemAction: vi.fn(),
+}));
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+}));
+
 vi.mock("@xyflow/react", async () => {
   const real = await vi.importActual<typeof import("@xyflow/react")>("@xyflow/react");
   return {

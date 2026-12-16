@@ -1,5 +1,6 @@
 from models.canvas import CanvasLayoutModel
 from models.challenge import ChallengeSubmissionModel, CodeChallengeModel
+from models.debate import DebateSessionModel, DebateTurnModel
 from models.flashcard import FlashcardModel
 from models.learning_modes import (
     AnalogyModel,
@@ -55,6 +56,10 @@ from models.study_planner import (
 )
 from models.teach_back import TeachBackEvaluationModel, TeachBackSessionModel
 from models.user import User, UserPreferences, WorkspaceMember
+from models.weekly_report import (
+    WeeklyKnowledgeReportItemModel,
+    WeeklyKnowledgeReportModel,
+)
 from models.workspace import (
     ConceptModel,
     EdgeModel,
@@ -113,6 +118,10 @@ __all__ = [
     "ChallengeSubmissionModel",
     "TeachBackSessionModel",
     "TeachBackEvaluationModel",
+    "DebateSessionModel",
+    "DebateTurnModel",
+    "WeeklyKnowledgeReportModel",
+    "WeeklyKnowledgeReportItemModel",
     "StudyBuddyPair",
     "StudyBuddyNote",
     "WeeklyChallenge",
