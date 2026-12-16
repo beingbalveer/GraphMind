@@ -33,7 +33,7 @@ MIGRATION_PATH = (
     Path(__file__).parents[1]
     / "alembic"
     / "versions"
-    / "20261215_0014_add_learning_stats.py"
+    / "20261215_0015_add_learning_stats.py"
 )
 OWNED_TABLES = (
     "learning_stats_activity_events",
@@ -970,8 +970,8 @@ def _load_migration() -> Any:
 
 def test_learning_stats_migration_links_to_linear_head() -> None:
     migration = _load_migration()
-    assert migration.revision == "20261215_0014"
-    assert migration.down_revision == "20261215_0013"
+    assert migration.revision == "20261215_0015"
+    assert migration.down_revision == "20261215_0014"
 
 
 async def _run_migration(connection: AsyncConnection, direction: str) -> None:
