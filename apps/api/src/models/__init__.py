@@ -27,6 +27,7 @@ from models.public_snapshot_copy import PublicSnapshotCopy, PublicSnapshotCopyTo
 from models.quiz import QuizSessionModel
 from models.rbac import WorkspaceBranchRole
 from models.roadmap import (
+    AutoCurriculumPlan,
     ChoiceSelection,
     CurriculumItem,
     CurriculumRelation,
@@ -86,6 +87,7 @@ __all__ = [
     "RoadmapToolReceipt",
     "RoadmapJobReference",
     "Roadmap",
+    "AutoCurriculumPlan",
     "CurriculumRevision",
     "CurriculumItem",
     "RevisionItem",

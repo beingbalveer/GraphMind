@@ -1053,6 +1053,67 @@ async def test_self_assessment_allows_contributor_denies_viewer_and_hides_outsid
 
 
 @pytest.mark.asyncio
+async def test_daily_plan_catch_up_allows_contributor_denies_viewer_and_hides_outsider() -> None:
+    from datetime import timedelta
+
+    from models.roadmap import AutoCurriculumPlan, Roadmap
+
+    owner = await _create_user("plan_owner")
+    contributor = await _create_user("plan_contributor")
+    viewer = await _create_user("plan_viewer")
+    outsider = await _create_user("plan_outsider")
+    ws_id, _topic_id = await _create_roadmap_workspace(owner.id, "Daily plan catch-up RBAC")
+
+    today = datetime.now(timezone.utc).date()
+    async with get_session_factory()() as session:
+        roadmap = await session.scalar(select(Roadmap).where(Roadmap.workspace_id == ws_id))
+        assert roadmap is not None and roadmap.current_revision_id is not None
+        session.add(
+            AutoCurriculumPlan(
+                roadmap_id=roadmap.id,
+                revision_id=roadmap.current_revision_id,
+                start_date=today,
+                target_date=today + timedelta(days=1),
+                daily_minutes=30,
+                catch_up_through_day=0,
+                schedule={
+                    "days": [
+                        {"day": 1, "date": today.isoformat(), "minutes": 30, "entries": []},
+                        {
+                            "day": 2,
+                            "date": (today + timedelta(days=1)).isoformat(),
+                            "minutes": 30,
+                            "entries": [],
+                        },
+                    ],
+                    "topics": [],
+                },
+            )
+        )
+        await session.commit()
+
+    async with _client(owner.id) as admin_client:
+        await _add_member_via_api(admin_client, ws_id, contributor.email, "contributor")
+        await _add_member_via_api(admin_client, ws_id, viewer.email, "viewer")
+
+    url = f"/api/v1/workspaces/{ws_id}/roadmap/daily-plan/catch-up"
+    async with _client(contributor.id) as client:
+        response = await client.post(url)
+        assert response.status_code == 200, response.text
+        data = response.json()
+        assert data["effectiveDay"] == 2
+        assert data["fullyUnlocked"] is True
+
+    async with _client(viewer.id) as client:
+        denied = await client.post(url)
+        assert denied.status_code == 403, denied.text
+
+    async with _client(outsider.id) as client:
+        hidden = await client.post(url)
+        assert hidden.status_code == 404, hidden.text
+
+
+@pytest.mark.asyncio
 async def test_topic_session_chat_requires_contribute_and_branch_scope(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

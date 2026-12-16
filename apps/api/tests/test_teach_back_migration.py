@@ -72,7 +72,7 @@ def test_alembic_has_single_linear_head() -> None:
     )
     script = ScriptDirectory.from_config(config)
     heads = script.get_heads()
-    assert heads == ["20261216_0005_bd126_rbac"]
+    assert heads == ["20261216_0006_bd126_rbac"]
     revision = script.get_revision("20261215_0010")
     assert revision is not None
     assert revision.down_revision == "20261016_0009"
