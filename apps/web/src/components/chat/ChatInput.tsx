@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef, useEffect, useCallback } from "react";
+import React, { forwardRef, useImperativeHandle, useState, useRef, useEffect, useCallback } from "react";
 import {
   ArrowUp,
   Square,
@@ -28,18 +28,29 @@ import { FileAttachment } from "@graphmind/shared";
 import { uploadWorkspaceFile } from "@/lib/workspaceApi";
 import { formatBytes } from "@/lib/utils";
 import { FileLibraryModal } from "../library/FileLibraryModal";
+import type { PromptSuggestion } from "@/lib/promptSuggestions";
 
-interface ChatInputProps {
+export interface ChatInputHandle {
+  focus: () => void;
+}
+
+export interface ChatInputProps {
   onSendMessage: (
     prompt: string,
     attachments?: FileAttachment[],
-    activeSkill?: string | null
+    activeSkill?: string | null,
+    sendOptions?: { socraticMode?: boolean }
   ) => void;
   onStopStreaming: () => void;
   isStreaming: boolean;
   workspaceId?: string;
   activeBranch?: BranchContext | null;
   onClearBranch?: () => void;
+  /** Context-aware prompt chips derived from the current conversation state. */
+  suggestions?: PromptSuggestion[];
+  onSelectSuggestion?: (suggestion: PromptSuggestion) => void;
+  socraticMode?: boolean;
+  onSocraticModeChange?: (enabled: boolean) => void;
 }
 
 const CODE_EXTENSIONS = new Set([
@@ -91,17 +102,37 @@ const SLASH_COMMANDS: SlashCommand[] = [
     description: "Interactive Socratic learning checks",
     icon: GraduationCap,
   },
+  {
+    id: "socratic_mode",
+    command: "/socratic",
+    label: "Socratic Mode",
+    description: "Guided questions instead of direct answers",
+    icon: Sparkles,
+  },
 ];
 
-export function ChatInput({
+export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput({
   onSendMessage,
   onStopStreaming,
   isStreaming,
   workspaceId,
   activeBranch,
   onClearBranch,
-}: ChatInputProps) {
+  suggestions = [],
+  onSelectSuggestion,
+  socraticMode,
+  onSocraticModeChange,
+}: ChatInputProps, ref) {
   const [prompt, setPrompt] = useState("");
+  const [localSocraticMode, setLocalSocraticMode] = useState(false);
+  const isSocraticActive = socraticMode ?? localSocraticMode;
+  const setSocraticActive = useCallback(
+    (enabled: boolean) => {
+      setLocalSocraticMode(enabled);
+      onSocraticModeChange?.(enabled);
+    },
+    [onSocraticModeChange]
+  );
   const [attachments, setAttachments] = useState<FileAttachment[]>([]);
   const [isUploading, setIsUploading] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
@@ -113,6 +144,10 @@ export function ChatInput({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const attachMenuRef = useRef<HTMLDivElement>(null);
+
+  useImperativeHandle(ref, () => ({
+    focus: () => textareaRef.current?.focus(),
+  }), []);
 
   // Slash commands trigger when input begins with "/" and hasn't started a space
   const isSlashMode = prompt.startsWith("/") && !prompt.includes(" ");
@@ -296,9 +331,22 @@ export function ChatInput({
     e.preventDefault();
     let cleanPrompt = prompt.trim();
     let effectiveSkill = selectedSkill;
+    let socraticOverride: boolean | undefined;
+
+    // "/socratic" activates guided-question mode and is stripped from the prompt.
+    if (/^\/socratic(?:\s|$)/i.test(cleanPrompt)) {
+      cleanPrompt = cleanPrompt.replace(/^\/socratic(?:\s+|$)/i, "").trim();
+      socraticOverride = true;
+      setSocraticActive(true);
+      if (!cleanPrompt && attachments.length === 0) {
+        setPrompt("");
+        return;
+      }
+    }
 
     // Smart slash command parsing, e.g. "/research quantum computing"
     for (const cmd of SLASH_COMMANDS) {
+      if (cmd.id === "socratic_mode") continue;
       if (cleanPrompt.startsWith(cmd.command + " ")) {
         effectiveSkill = cmd.id;
         cleanPrompt = cleanPrompt.slice(cmd.command.length + 1).trim();
@@ -310,11 +358,13 @@ export function ChatInput({
       return;
     }
 
-    onSendMessage(
-      cleanPrompt,
-      attachments,
-      effectiveSkill
-    );
+    if (socraticOverride) {
+      onSendMessage(cleanPrompt, attachments, effectiveSkill, {
+        socraticMode: true,
+      });
+    } else {
+      onSendMessage(cleanPrompt, attachments, effectiveSkill);
+    }
     setPrompt("");
     setAttachments([]);
     if (textareaRef.current) {
@@ -338,7 +388,11 @@ export function ChatInput({
         e.preventDefault();
         const selected = matchingSlashCommands[slashIndex] || matchingSlashCommands[0];
         if (selected) {
-          setSelectedSkill(selected.id);
+          if (selected.id === "socratic_mode") {
+            setSocraticActive(true);
+          } else {
+            setSelectedSkill(selected.id);
+          }
           setPrompt("");
           if (textareaRef.current) {
             textareaRef.current.focus();
@@ -406,7 +460,11 @@ export function ChatInput({
                 icon: <Icon className="w-4 h-4 stroke-[1.75]" />,
                 active: idx === slashIndex,
                 onClick: () => {
-                  setSelectedSkill(cmd.id);
+                  if (cmd.id === "socratic_mode") {
+                    setSocraticActive(true);
+                  } else {
+                    setSelectedSkill(cmd.id);
+                  }
                   setPrompt("");
                   textareaRef.current?.focus();
                 },
@@ -595,6 +653,26 @@ export function ChatInput({
               />
             </div>
 
+            {/* Socratic Dialogue Mode Toggle */}
+            <Button
+              type="button"
+              variant={isSocraticActive ? "secondary" : "ghost"}
+              size="xs"
+              aria-pressed={isSocraticActive}
+              aria-label="Socratic mode"
+              title="Ask guided questions instead of direct answers"
+              disabled={isStreaming}
+              onClick={() => setSocraticActive(!isSocraticActive)}
+              className={`rounded-full border ${
+                isSocraticActive
+                  ? "border-primary/50 text-foreground"
+                  : "border-border-subtle text-foreground-muted"
+              }`}
+            >
+              <Sparkles aria-hidden="true" className="size-3" />
+              <span>{isSocraticActive ? "Socratic on" : "Socratic"}</span>
+            </Button>
+
             {/* Active Mode Compact Chip */}
             {selectedSkill && (
               <div className="flex select-none items-center space-x-1.5 rounded-xl bg-background-secondary px-2.5 py-1 text-xs text-foreground shadow-2xs animate-in fade-in-50 zoom-in-95 duration-150 motion-reduce:animate-none">
@@ -659,6 +737,29 @@ export function ChatInput({
         </Surface>
       </form>
 
+      {!isStreaming && onSelectSuggestion && suggestions.length > 0 && (
+        <div
+          role="group"
+          aria-label="Suggested prompts"
+          className="mt-2 flex flex-wrap items-center gap-1.5 px-1"
+        >
+          <Sparkles aria-hidden="true" className="size-3.5 shrink-0 text-foreground-subtle" />
+          {suggestions.map((suggestion) => (
+            <Button
+              key={suggestion.id}
+              type="button"
+              variant="outline"
+              size="xs"
+              title={suggestion.description}
+              aria-description={suggestion.description}
+              onClick={() => onSelectSuggestion(suggestion)}
+            >
+              {suggestion.label}
+            </Button>
+          ))}
+        </div>
+      )}
+
       {/* Attach from Workspace File Library Modal */}
       {workspaceId && isLibraryPickerOpen && (
         <FileLibraryModal
@@ -676,4 +777,4 @@ export function ChatInput({
       )}
     </div>
   );
-}
+});

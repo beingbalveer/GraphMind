@@ -268,6 +268,7 @@ model-created fixture tables cannot conceal a broken migration.
 - 🔗 [**URL Routing Contract**](docs/URL_DESIGN.md): Canonical URL hierarchy and routing contract (ADR-0006).
 - 🔬 [**Feature Research**](docs/FEATURE_RESEARCH.md): Deep-dive feature research and competitive benchmarks.
 - 📌 [**Master Project Context**](PROJECT_CONTEXT.md): Authoritative context document for contributors and AI coding assistants.
+- 🏗️ [**Connection Pooling & Read Replicas**](docs/operations/pgbouncer-read-replicas.md): Optional PgBouncer profile, `REPLICA_DATABASE_URL` routing, health status, and asyncpg pool-mode caveats.
 
 
 ---

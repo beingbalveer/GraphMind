@@ -39,6 +39,8 @@ export default function WorkspaceLayout({
     ? "library"
     : pathname.endsWith("/settings")
     ? "settings"
+    : pathname.endsWith("/planner")
+    ? "planner"
     : "chat";
   const nodeId = searchParams.get("node") ?? undefined;
   const branchId = searchParams.get("branch") ?? undefined;
