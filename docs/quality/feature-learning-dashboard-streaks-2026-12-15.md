@@ -1,17 +1,23 @@
 # Feature evidence — Learning Dashboard & Streak Consistency Tracker (BD-111)
 
 - Date: 15 December 2026 (migration re-chain verified 16 December 2026)
-- Branch: `agent/coder/bd-111-17b0bc9f4d54` (task worktree branch; prior review-fix head `ed9f2ad` on `agent/coder/bd-111`)
-- Base: `stage` merged at `a57dc68` (earlier merge at `372eef2`; original branch baseline `3c6da99` on `stage` `24d4801`; implementation commit `6166f62`)
+- Branch: `agent/coder/bd-111-527550dd39ef` (task worktree branch; delivered/pushed to `origin/agent/coder/bd-111`; prior review-fix heads `c460ff5`, `ed9f2ad`, implementation commit `6166f62`)
+- Base: `stage` merged at `44a349a` (earlier merges `a57dc68`, `372eef2`; original branch baseline `3c6da99` on `stage` `24d4801`; implementation commit `6166f62`)
 - Merge target: `stage`
 - Feature scope: FEATURE_RESEARCH §3.2 Daily & Weekly Learning Dashboard and §3.3 Streak & Consistency Tracker.
-- Migration: `20261215_0015_add_learning_stats.py` (revision `20261215_0015`, down_revision `20261215_0014`). Merged current `origin/stage` at `a57dc68`, whose head includes `20261215_0014_add_canvas_view_state.py`; re-chained the learning-stats migration after that head and `alembic heads` reports exactly `20261215_0015 (head)`.
+- Migration: `20261215_0017_add_learning_stats.py` (revision `20261215_0017`, down_revision `20261215_0016`). Current `origin/stage` (`44a349a`) owns `20261215_0015_add_social_learning.py` and `20261215_0016_expand_canvas_topology_key.py`; re-chained the learning-stats migration after that head and `alembic heads` reports exactly `20261215_0017 (head)`.
 
 ## Review findings addressed
 
-### Round 2 (migration collision with stage)
+### Round 3 (merge + re-chain against current stage, blocked-recovery routing)
 
-- **Alembic revision collision with stage:** `origin/stage` (`a57dc68`) already owned `20261215_0014_add_canvas_view_state.py`, colliding with the branch's `20261215_0014_add_learning_stats.py`. Merged `origin/stage` (`a57dc68`) into the task branch, renamed the migration to `20261215_0015_add_learning_stats.py` (`revision = "20261215_0015"`, `down_revision = "20261215_0014"`), updated `test_learning_stats.py` migration path/revision assertions, and updated the stage migration head assertions in `test_teach_back_migration.py`, `test_challenge_migration.py`, and `test_study_planner_migration.py` from `20261215_0014` to `20261215_0015`. Verified `alembic heads` reports a single `20261215_0015 (head)`, an isolated DB upgrade/downgrade/upgrade roundtrip creates and removes the four `learning_stats_*` tables, and the full backend suite passes.
+- **Alembic revision collision with stage:** `origin/stage` (`44a349a`) already owned `20261215_0015_add_social_learning.py` and `20261215_0016_expand_canvas_topology_key.py`, colliding with the branch's `20261215_0015_add_learning_stats.py`. Merged `origin/stage` (`44a349a`) into the task branch, renamed/re-chained the migration to `20261215_0017_add_learning_stats.py` (`revision = "20261215_0017"`, `down_revision = "20261215_0016"`), updated `test_learning_stats.py` migration path/revision/down_revision assertions, and updated the global linear-head assertions in `test_teach_back_migration.py`, `test_challenge_migration.py`, `test_study_planner_migration.py`, and `test_social_learning_migration.py` to `["20261215_0017"]`.
+- **Merge conflict in `ChatSidebar.tsx`:** resolved keeping both sides — both `BarChart3` and `Smartphone` icon imports, both `onOpenLearningStats`/`isStatsActive` and `onOpenMobileReview`/`isMobileReviewActive` props, `!isStatsActive` and `!isMobileReviewActive` in the `renderChatItem` active guard (alongside library/planner guards), and both the Learning Stats and Mobile Review navigation entries.
+- **Verification on merged tree (`44a349a` + prior BD-111 head `c460ff5`):** `alembic heads` reports a single `20261215_0017 (head)`; isolated DB upgrade/downgrade/upgrade roundtrip creates and removes the four `learning_stats_*` tables; focused migration/learning-stats tests pass; full backend suite passes; ruff passes; full web suite, typecheck, and production build pass.
+
+### Round 2 (earlier migration re-chain, superseded by Round 3)
+
+- **Alembic revision collision with stage:** `origin/stage` (`a57dc68`) at that time owned `20261215_0014_add_canvas_view_state.py`, colliding with the branch's earlier `20261215_0014_add_learning_stats.py`. Merged `a57dc68`, re-chained the migration to `20261215_0015` then, and updated head assertions. Superseded by the Round 3 re-chain to `20261215_0017` after later stage merges.
 
 ### Round 1 (behavioral findings)
 
@@ -29,9 +35,9 @@ Backend:
 - `apps/api/src/services/learning_stats_service.py` — persisted dashboard aggregation, idempotent activity recording, due-aware flashcard review schedule updates, UTC streak state machine (`active`/`at_risk`/`frozen`/`broken`), protective once-per-ISO-week freeze logic, read-only status computation.
 - `apps/api/src/routers/learning_stats.py` — authorized endpoints under `/api/v1/workspaces/{workspace_id}/learning-stats`.
 - `apps/api/src/main.py` — include the router (merged alongside stage routers).
-- `apps/api/alembic/versions/20261215_0015_add_learning_stats.py` — additive, idempotent, reversible migration re-chained after stage head `20261215_0014`.
+- `apps/api/alembic/versions/20261215_0017_add_learning_stats.py` — additive, idempotent, reversible migration re-chained after stage head `20261215_0016`.
 - `apps/api/tests/test_learning_stats.py` — service, endpoint, RBAC, idempotency, streak/freeze protection, due-only review qualification, dashboard aggregation, and migration tests.
-- `apps/api/tests/test_teach_back_migration.py`, `test_challenge_migration.py`, `test_study_planner_migration.py` — update global linear-head assertions to `20261215_0015` (after stage's `20261215_0014_add_canvas_view_state.py`).
+- `apps/api/tests/test_teach_back_migration.py`, `test_challenge_migration.py`, `test_study_planner_migration.py`, `test_social_learning_migration.py` — update global linear-head assertions to `20261215_0017` (after stage's `20261215_0016_expand_canvas_topology_key.py`).
 
 Frontend:
 - `apps/web/src/lib/urls.ts` — add `buildLearningStatsUrl(workspaceId)` → `/w/{workspaceId}/stats` (kept stage `buildPlannerUrl`).
@@ -42,7 +48,7 @@ Frontend:
 - `apps/web/src/components/layout/Navbar.tsx` — export `StatsHeader` (kept stage `PlannerHeader`).
 - `apps/web/src/components/layout/MainHeader.tsx` — extend `ViewMode` with `stats` (kept stage `planner`).
 - `apps/web/src/components/chat/ChatContainer.tsx` — render stats view, sidebar/header/back navigation wiring, exploration tracking (`node_explored`) when opening chats/lessons/canvas nodes; merged with stage planner/socratic/challenge/discovery changes.
-- `apps/web/src/components/chat/ChatSidebar.tsx` — Learning Stats navigation entry with active state (kept stage Study Planner entry).
+- `apps/web/src/components/chat/ChatSidebar.tsx` — Learning Stats navigation entry with active state, merged with stage Study Planner and Mobile Review entries/imports/guards.
 - `apps/web/src/components/chat/QuizCard.tsx` — record `quiz_completed` activity alongside concept mastery feedback.
 - `apps/web/src/components/flashcards/FlashcardModal.tsx` — persist confidence ratings through the review endpoint and surface save failures honestly.
 - `apps/web/src/components/stats/LearningStatsView.tsx` — dashboard, contribution-style 12-week consistency grid with accessible summary table/text alternative, mastery movement, due/overdue counts, streak states, and freeze control.
@@ -58,28 +64,31 @@ Docs:
 
 ## Commands and results actually run
 
-All commands below were run on the merged tree (stage `a57dc68` + prior BD-111 head `ed9f2ad` + migration re-chain) on branch `agent/coder/bd-111-17b0bc9f4d54`.
+All commands below were run on the merged tree (stage `44a349a` + prior BD-111 head `c460ff5` + migration re-chain and conflict resolution) on branch `agent/coder/bd-111-527550dd39ef`. Frontend dependencies were restored from the local store with `pnpm install --offline --frozen-lockfile`.
 
-Backend migration + learning-stats tests (isolated fresh DB `graphmind_bd111_r2_test`):
+Backend migration + learning-stats tests (isolated fresh DB `graphmind_bd111_r4_test`):
 ```
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd111_r2_test" \
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd111_r4_test" \
 PYTHONPATH=apps/api/src:packages/ai-core/src \
 /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest \
   apps/api/tests/test_teach_back_migration.py \
   apps/api/tests/test_challenge_migration.py \
   apps/api/tests/test_study_planner_migration.py \
   apps/api/tests/test_canvas_view_state_migration.py \
-  apps/api/tests/test_learning_stats.py -q
+  apps/api/tests/test_social_learning_migration.py \
+  apps/api/tests/test_canvas_topology_key_migration.py \
+  apps/api/tests/test_learning_stats.py \
+  apps/api/tests/test_test_database_guard.py -q
 ```
-Result: `18 passed, 2 warnings` (pre-existing Alembic `path_separator` deprecation warnings).
+Result: `28 passed, 3 warnings` in 18.39s (pre-existing Alembic `path_separator` deprecation warnings).
 
-Full backend suite:
+Full backend suite (isolated fresh DB `graphmind_bd111_r4_full_test`):
 ```
-ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd111_r2_test" \
+ENVIRONMENT=test DATABASE_URL="postgresql+asyncpg://balveerd@localhost:5432/graphmind_bd111_r4_full_test" \
 PYTHONPATH=apps/api/src:packages/ai-core/src \
 /Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m pytest apps/api/tests -q
 ```
-Result: `749 passed, 13 warnings` in 156.70s (only pre-existing deprecation warnings).
+Result: `761 passed, 14 warnings` in 120.79s (only pre-existing deprecation warnings).
 
 Lint:
 ```
@@ -87,32 +96,38 @@ Lint:
   apps/api/src/models/learning_stats.py apps/api/src/schemas/learning_stats.py \
   apps/api/src/services/learning_stats_service.py apps/api/src/routers/learning_stats.py \
   apps/api/tests/test_learning_stats.py \
-  apps/api/alembic/versions/20261215_0015_add_learning_stats.py \
+  apps/api/alembic/versions/20261215_0017_add_learning_stats.py \
   apps/api/src/main.py apps/api/src/models/__init__.py \
   apps/api/tests/test_teach_back_migration.py \
   apps/api/tests/test_challenge_migration.py \
-  apps/api/tests/test_study_planner_migration.py
+  apps/api/tests/test_study_planner_migration.py \
+  apps/api/tests/test_social_learning_migration.py
 ```
 Result: `All checks passed!`
 
-Alembic single head and CLI roundtrip on isolated DB `graphmind_bd111_r2_migrate_test` (metadata created via `Base.metadata.create_all`, the four `learning_stats_*` tables dropped, then stamped at `20261215_0014`):
+Alembic single head:
 ```
-alembic heads            -> 20261215_0015 (head)
-alembic upgrade head     -> upgrade 20261215_0014 -> 20261215_0015; creates
-                            learning_stats_activity_events, learning_stats_flashcard_states,
-                            learning_stats_streak_freezes, learning_stats_streaks
-alembic downgrade 20261215_0014 -> downgrade 20261215_0015 -> 20261215_0014; 0 owned tables remain
-alembic upgrade head     -> upgrade 20261215_0014 -> 20261215_0015 (recreated)
-alembic current          -> 20261215_0015 (head)
+/Users/balveerd/Projects/AI/GraphMind/.venv/bin/python -m alembic heads
+# Result: 20261215_0017 (head)
+```
+
+Alembic CLI roundtrip on isolated DB `graphmind_bd111_r4_migrate_test` (metadata created via `Base.metadata.create_all`, the four `learning_stats_*` tables dropped, then stamped at `20261215_0016`):
+```
+alembic upgrade head             -> upgrade 20261215_0016 -> 20261215_0017; creates
+                                    learning_stats_activity_events, learning_stats_flashcard_states,
+                                    learning_stats_streak_freezes, learning_stats_streaks
+alembic downgrade 20261215_0016  -> downgrade 20261215_0017 -> 20261215_0016; 0 owned tables remain
+alembic upgrade head             -> upgrade 20261215_0016 -> 20261215_0017 (recreated)
+alembic current                  -> 20261215_0017 (head)
 ```
 The `test_learning_stats.py` migration test also runs upgrade twice (idempotent) and downgrade in an isolated rolled-back schema.
 
 Frontend full suite:
 ```
 pnpm --filter @graphmind/web test
-# Result: 152 test files passed, 832 tests passed
+# Result: 165 test files passed, 911 tests passed
 ```
-Note: a first full web run launched concurrently with the backend suite hit one timing-sensitive failure in `src/components/chat/__tests__/chat-container.test.tsx`; that file passed alone (`25 passed`) and the standalone sequential full run above passed 152/832.
+Note: a first full web run hit one timing-sensitive failure in the pre-existing `src/context/__tests__/PreferencesContext.test.tsx` (dark-class assertion at line 71); that file passed alone (`3 passed`), and the standalone sequential full rerun above passed 165/911.
 
 Typecheck:
 ```
@@ -123,7 +138,7 @@ pnpm --filter @graphmind/web typecheck
 Production build:
 ```
 pnpm --filter @graphmind/web build
-# Result: passed; both /w/[workspaceId]/stats and /w/[workspaceId]/planner present in route table.
+# Result: passed; `/w/[workspaceId]/stats` is present in the route table.
 # Existing unrelated lint warnings remain (GraphCanvas, MindMapEdge, ChatContainer, FileLibraryView, BranchPromotionModal).
 ```
 
