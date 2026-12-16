@@ -7,6 +7,12 @@ from models.learning_modes import (
     ComparisonAttemptModel,
     ComparisonModel,
 )
+from models.learning_stats import (
+    FlashcardReviewState,
+    LearningActivityEvent,
+    LearningStreak,
+    StreakFreeze,
+)
 from models.public_snapshot import (
     PublicSnapshot,
     PublicSnapshotOrigin,
@@ -114,4 +120,8 @@ __all__ = [
     "AnalogyVoteModel",
     "ComparisonModel",
     "ComparisonAttemptModel",
+    "LearningActivityEvent",
+    "FlashcardReviewState",
+    "LearningStreak",
+    "StreakFreeze",
 ]

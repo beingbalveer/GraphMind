@@ -8,6 +8,7 @@ import {
   createWorkspaceConcept,
   updateWorkspaceConcept,
 } from "@/lib/workspaceApi";
+import { recordLearningActivity } from "@/lib/learningStatsApi";
 
 export interface QuizOption {
   id: string;
@@ -49,6 +50,17 @@ function SingleQuizCard({
 
     const chosen = item.options.find((o) => o.id === optionId);
     const correct = chosen?.isCorrect ?? false;
+
+    if (workspaceId) {
+      const subject = (item.concept?.trim() || item.question.trim()).slice(0, 128);
+      void recordLearningActivity(workspaceId, {
+        eventType: "quiz_completed",
+        subjectId: subject,
+        metadata: { correct },
+      }).catch((err) => {
+        console.warn("Error recording quiz completion:", err);
+      });
+    }
 
     // Trigger Knowledge Profile feedback loop if workspaceId and concept are available
     if (workspaceId && item.concept) {
