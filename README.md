@@ -78,6 +78,25 @@ In **GraphMind**, **knowledge is the product, and chat is only an interface**. E
 
 ---
 
+## 🎓 Learning Studio
+
+The learning layer turns the knowledge graph into a study system — every item stays linked to the node it came from.
+
+- **Spaced-repetition reviews** — FSRS-style scheduling over node-linked flashcards, with review history and a daily review queue.
+- **Quizzes and code challenges** — generated from the graph, graded, and tied back to their source nodes.
+- **Teach-back sessions** — explain a concept back and get it checked against the material.
+- **Study planner and digest** — weekly plan plus a digest of what is due and what slipped.
+- **Active-learning modes and topic self-assessments** — mark confidence per topic and let the planner adapt.
+- **Social learning** — public roadmap gallery to fork and compare curricula.
+- **Learning stats** — coverage and mastery per workspace.
+
+### Enterprise foundations
+
+- **Real-time collaboration** — per-workspace collaboration tables and presence.
+- **RBAC and SSO** — branch-scoped roles plus SSO identity tables.
+- **Immutable audit log and per-workspace CMEK** — tamper-evident activity trail and customer-managed encryption keys.
+- **Node annotations** — comments anchored to canvas nodes.
+
 ## 🏛️ System Architecture
 
 ```mermaid
