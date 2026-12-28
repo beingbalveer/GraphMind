@@ -1,10 +1,30 @@
 import React from "react";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi } from "vitest";
-import type { ConversationTree } from "@graphmind/shared";
+import type { ConversationTree, WeeklyKnowledgeReport } from "@graphmind/shared";
 import { GraphCanvas } from "../GraphCanvas";
 import { Button } from "@/components/ui/button";
 import { ConversationCanvasCard } from "../ThreadGraphNode";
+import * as teachBackApi from "@/lib/teachBackApi";
+import * as weeklyReportApi from "@/lib/weeklyReportApi";
+
+vi.mock("@/lib/teachBackApi", () => ({
+  listTeachBackSessions: vi.fn(async () => []),
+  getTeachBackSession: vi.fn(),
+  startTeachBackSession: vi.fn(),
+  evaluateTeachBackSession: vi.fn(),
+  completeTeachBackSession: vi.fn(),
+}));
+
+vi.mock("@/lib/weeklyReportApi", () => ({
+  getWeeklyReport: vi.fn(async () => null),
+  dismissWeeklyReport: vi.fn(),
+  applyWeeklyReportItemAction: vi.fn(),
+}));
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+}));
 
 const camera = vi.hoisted(() => ({fitView:vi.fn(),zoomIn:vi.fn(),zoomOut:vi.fn(),setViewport:vi.fn(),
   setCenter:vi.fn(),getZoom:() => 0.9,getNodes:() => [],zoomTo:vi.fn()}));
@@ -157,5 +177,65 @@ describe("shared conversation canvas", () => {
     fireEvent.click(screen.getByRole("menuitem",{name:"Delete branch"}));
     fireEvent.click(screen.getByRole("button",{name:"Delete branch"}));
     expect(onDelete).toHaveBeenCalledWith("original-root");
+  });
+
+  it("opens teach-back from a canvas node action with the node's workspace and assistant message", async () => {
+    render(<GraphCanvas tree={tree} workspaceId="w" onSelectNode={vi.fn()} />);
+    const actionButtons = screen.getAllByRole("button", { name: /^Actions for / });
+    expect(actionButtons.length).toBeGreaterThan(0);
+    fireEvent.pointerDown(actionButtons[0], { button: 0, ctrlKey: false, pointerType: "mouse" });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Teach it back" }));
+    await waitFor(() =>
+      expect(teachBackApi.listTeachBackSessions).toHaveBeenCalledWith("w", "a", expect.anything())
+    );
+    expect(await screen.findByRole("heading", { name: "Explain this topic in your own words" })).toBeVisible();
+  });
+
+  it("does not offer teach-back on canvas cards during timeline replay", async () => {
+    vi.mocked(teachBackApi.listTeachBackSessions).mockClear();
+    render(<GraphCanvas tree={tree} workspaceId="w" onSelectNode={vi.fn()} />);
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Canvas options" }), { button: 0, ctrlKey: false, pointerType: "mouse" });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Open timeline" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Jump to Start" })).toBeVisible());
+    expect(screen.queryByRole("button", { name: /^Actions for / })).not.toBeInTheDocument();
+  });
+
+  it("mounts the weekly knowledge report card and reopens it from the canvas actions menu", async () => {
+    const report: WeeklyKnowledgeReport = {
+      id: "wkr_canvas",
+      workspaceId: "w",
+      weekStart: "2026-12-14T00:00:00Z",
+      weekEnd: "2026-12-20T00:00:00Z",
+      generatedAt: "2026-12-16T10:00:00Z",
+      dismissedAt: null,
+      dismissed: false,
+      insight: null,
+      items: [],
+    };
+    vi.mocked(weeklyReportApi.getWeeklyReport).mockResolvedValueOnce(report);
+    vi.mocked(weeklyReportApi.dismissWeeklyReport).mockResolvedValueOnce({
+      ...report,
+      dismissed: true,
+      dismissedAt: "2026-12-16T12:00:00Z",
+    });
+    render(<GraphCanvas tree={tree} workspaceId="w" onSelectNode={vi.fn()} />);
+    expect(await screen.findByTestId("weekly-knowledge-report")).toBeVisible();
+
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Canvas options" }), { button: 0, ctrlKey: false, pointerType: "mouse" });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Weekly report" }));
+    expect(screen.getByTestId("weekly-knowledge-report")).toBeVisible();
+
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss weekly report" }));
+    await waitFor(() => expect(screen.queryByTestId("weekly-knowledge-report")).not.toBeInTheDocument());
+
+    vi.mocked(weeklyReportApi.getWeeklyReport).mockResolvedValueOnce({
+      ...report,
+      dismissed: true,
+      dismissedAt: "2026-12-16T12:00:00Z",
+    });
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Canvas options" }), { button: 0, ctrlKey: false, pointerType: "mouse" });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Weekly report" }));
+    expect(await screen.findByTestId("weekly-knowledge-report")).toBeVisible();
+    expect(await screen.findByText("Dismissed")).toBeVisible();
   });
 });

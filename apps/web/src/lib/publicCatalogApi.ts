@@ -40,6 +40,8 @@ export interface PublicRoadmapSummary {
   topicCount: number;
   snapshotVersion: string;
   tags: string[];
+  /** Frozen author-safe display label; never an email or private id. */
+  authorLabel?: string | null;
   updatedAt: string;
 }
 

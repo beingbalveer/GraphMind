@@ -343,3 +343,102 @@ async def test_flashcard_endpoint_custom_base_url_in_generate_request() -> None:
                 api_key=None,
                 base_url="http://localhost:11434/v1",
             )
+
+
+@pytest.mark.asyncio
+async def test_workspace_flashcard_listing_is_scoped_and_authorized() -> None:
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as owner:
+        await owner.post(
+            "/api/v1/auth/register",
+            json={
+                "email": unique_email("ws_cards"),
+                "password": "Password123456!",
+                "fullName": "Workspace Cards Owner",
+            },
+        )
+        ws_resp = await owner.post(
+            "/api/v1/workspaces", json={"name": "Workspace Revision Queue"}
+        )
+        assert ws_resp.status_code == 201
+        ws_id = ws_resp.json()["id"]
+        other_ws_resp = await owner.post(
+            "/api/v1/workspaces", json={"name": "Other Workspace"}
+        )
+        other_ws_id = other_ws_resp.json()["id"]
+
+        nodes: list[str] = []
+        for content in ("PostgreSQL uses WAL.", "Redis keeps sessions in memory."):
+            node_resp = await owner.post(
+                f"/api/v1/workspaces/{ws_id}/nodes",
+                json={"role": "assistant", "content": content},
+            )
+            assert node_resp.status_code == 201
+            nodes.append(node_resp.json()["id"])
+        other_node_resp = await owner.post(
+            f"/api/v1/workspaces/{other_ws_id}/nodes",
+            json={"role": "assistant", "content": "Other workspace topic."},
+        )
+        assert other_node_resp.status_code == 201
+        other_node_id = other_node_resp.json()["id"]
+
+        fake_provider = AsyncMock()
+        fake_provider.generate.side_effect = [
+            GenerationResult(
+                content='{"cards":[{"question":"What ensures durability?","answer":"WAL."},{"question":"What is replayed on recovery?","answer":"The write-ahead log."}]}',
+                role=ChatRole.ASSISTANT,
+                model_name="fake-model",
+            ),
+            GenerationResult(
+                content='{"cards":[{"question":"Where are Redis sessions stored?","answer":"In memory."}]}',
+                role=ChatRole.ASSISTANT,
+                model_name="fake-model",
+            ),
+            GenerationResult(
+                content='{"cards":[{"question":"Other workspace card?","answer":"Yes."}]}',
+                role=ChatRole.ASSISTANT,
+                model_name="fake-model",
+            ),
+        ]
+        with patch("services.flashcard_service.get_provider", return_value=fake_provider):
+            for workspace, node_id in [
+                (ws_id, nodes[0]),
+                (ws_id, nodes[1]),
+                (other_ws_id, other_node_id),
+            ]:
+                response = await owner.post(
+                    f"/api/v1/workspaces/{workspace}/nodes/{node_id}/flashcards/generate",
+                    json={"count": 5},
+                )
+                assert response.status_code == 201
+
+        listing = await owner.get(f"/api/v1/workspaces/{ws_id}/flashcards")
+        assert listing.status_code == 200
+        cards = listing.json()
+        assert len(cards) == 3
+        assert {card["workspaceId"] for card in cards} == {ws_id}
+        assert {card["sourceNodeId"] for card in cards} == set(nodes)
+        assert [card["question"] for card in cards].count("What ensures durability?") == 1
+
+        async with AsyncClient(
+            transport=transport, base_url="http://test"
+        ) as outsider:
+            registered = await outsider.post(
+                "/api/v1/auth/register",
+                json={
+                    "email": unique_email("ws_cards_viewer"),
+                    "password": "Password123456!",
+                    "fullName": "Viewer",
+                },
+            )
+            assert registered.status_code == 201
+            viewer_id = registered.json()["user"]["id"]
+            assert (
+                await outsider.get(f"/api/v1/workspaces/{ws_id}/flashcards")
+            ).status_code == 404
+            async with get_session_factory()() as db:
+                db.add(WorkspaceMember(workspace_id=ws_id, user_id=viewer_id, role="viewer"))
+                await db.commit()
+            viewer_listing = await outsider.get(f"/api/v1/workspaces/{ws_id}/flashcards")
+            assert viewer_listing.status_code == 200
+            assert len(viewer_listing.json()) == 3

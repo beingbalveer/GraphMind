@@ -2,6 +2,7 @@
 
 import {
   BookOpenCheck,
+  Brain,
   ChevronDown,
   Factory,
   Lightbulb,
@@ -59,6 +60,7 @@ export function getLearningActionDisplayPrompt(action: LearningActionId): string
 
 interface LearningActionsProps {
   onSelect: (action: LearningActionId) => void;
+  onQuickQuiz?: () => void;
 }
 
 const MORE_ACTIONS: Array<{
@@ -72,7 +74,7 @@ const MORE_ACTIONS: Array<{
   { id: "teach_back", label: "Teach it back", icon: <Presentation className="size-3.5" /> },
 ];
 
-export function LearningActions({ onSelect }: LearningActionsProps) {
+export function LearningActions({ onSelect, onQuickQuiz }: LearningActionsProps) {
   return (
     <Surface
       variant="muted"
@@ -103,6 +105,12 @@ export function LearningActions({ onSelect }: LearningActionsProps) {
             <TestTube2 aria-hidden="true" className="size-3" />
             Quiz me
           </Button>
+          {onQuickQuiz && (
+            <Button variant="outline" size="xs" onClick={onQuickQuiz}>
+              <Brain aria-hidden="true" className="size-3" />
+              Quiz me on this
+            </Button>
+          )}
           <DropdownMenu
             align="right"
             trigger={

@@ -20,6 +20,7 @@
  */
 
 import { apiFetch } from "./apiClient";
+import type { ForkedFrom } from "./roadmapTypes";
 import {
   createWorkspace,
   listWorkspaces,
@@ -49,6 +50,8 @@ export interface EnrollmentDetail {
   updatedAt: string;
   topicProgress: Record<string, unknown>;
   topicMap: EnrollmentTopicMap[];
+  /** Durable provenance of a forked public roadmap, surviving unpublishing. */
+  forkedFrom?: ForkedFrom | null;
 }
 
 /** Frozen snapshot identity shared by the client and the save-copy service. */

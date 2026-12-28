@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>GraphMind Web Clipper</title>
+    <link rel="stylesheet" href="extension.css" />
+  </head>
+  <body class="popup">
+    <main class="panel">
+      <header class="panel-header">
+        <div>
+          <h1>GraphMind</h1>
+          <p class="muted" id="auth-status">Checking sign-in…</p>
+        </div>
+        <button type="button" id="open-options" class="secondary">Settings</button>
+      </header>
+
+      <label class="field" for="workspace-select">
+        <span>Active workspace</span>
+        <select id="workspace-select" aria-label="Active workspace">
+          <option value="">Loading workspaces…</option>
+        </select>
+      </label>
+
+      <section class="preview" aria-label="Current page capture">
+        <p class="preview-title" id="page-title">Reading current tab…</p>
+        <p class="preview-url" id="page-url"></p>
+        <p class="preview-selection" id="selection-preview">
+          Highlight text on the page to capture it.
+        </p>
+      </section>
+
+      <div class="actions">
+        <button type="button" id="add-selection" class="primary" disabled>
+          Add to GraphMind
+        </button>
+        <button type="button" id="generate-roadmap" class="secondary" disabled>
+          Generate roadmap from this page
+        </button>
+      </div>
+
+      <p id="status" class="status" role="status" aria-live="polite"></p>
+      <a id="workspace-link" class="link" href="#" target="_blank" rel="noreferrer" hidden>
+        Open workspace in GraphMind
+      </a>
+    </main>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

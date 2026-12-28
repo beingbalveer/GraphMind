@@ -55,6 +55,47 @@ interface Props {
   resumeJobId?: string | null;
   onJobAccepted?: (id: string) => void;
 }
+function validateDeadline(targetDate: string, dailyMinutes: string) {
+  const errors: { targetDate?: string; dailyMinutes?: string } = {};
+  const date = targetDate.trim();
+  const minutes = dailyMinutes.trim();
+  if (!date && !minutes) return errors;
+  if (!date) {
+    errors.targetDate = "Choose a target date to use a deadline plan.";
+    return errors;
+  }
+  if (!minutes) {
+    errors.dailyMinutes = "Add daily study minutes to use a deadline plan.";
+    return errors;
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    errors.targetDate =
+      "Choose a target date from today through the next 365 days.";
+  } else {
+    const parsed = new Date(`${date}T00:00:00Z`);
+    const now = new Date();
+    const todayUtc = Date.UTC(
+      now.getUTCFullYear(),
+      now.getUTCMonth(),
+      now.getUTCDate(),
+    );
+    const targetUtc = parsed.getTime();
+    const days = Math.round((targetUtc - todayUtc) / 86400000);
+    if (Number.isNaN(targetUtc) || days < 0 || days > 365)
+      errors.targetDate =
+        "Choose a target date from today through the next 365 days.";
+  }
+  const value = Number(minutes);
+  if (
+    !Number.isInteger(value) ||
+    value < 15 ||
+    value > 600 ||
+    value % 15 !== 0
+  )
+    errors.dailyMinutes =
+      "Choose 15–600 daily minutes in 15-minute steps.";
+  return errors;
+}
 export function RoadmapModal(props: Props) {
   const [resumed, setResumed] = useState<{
     id: string;
@@ -115,6 +156,12 @@ function RoadmapSetup({
   const [duration, setDuration] = useState("unsure");
   const [weeks, setWeeks] = useState("");
   const [hours, setHours] = useState("");
+  const [targetDate, setTargetDate] = useState("");
+  const [dailyMinutes, setDailyMinutes] = useState("");
+  const [deadlineErrors, setDeadlineErrors] = useState<{
+    targetDate?: string;
+    dailyMinutes?: string;
+  }>({});
   const [background, setBackground] = useState("");
   const [link, setLink] = useState("");
   const [links, setLinks] = useState<string[]>([]);
@@ -242,19 +289,32 @@ function RoadmapSetup({
       setError("Add the reference link before generating.");
       return;
     }
-    const request: RoadmapRequest = {
+    const nextDeadlineErrors = validateDeadline(targetDate, dailyMinutes);
+    setDeadlineErrors(nextDeadlineErrors);
+    if (nextDeadlineErrors.targetDate || nextDeadlineErrors.dailyMinutes) return;
+    const deadlineMode = Boolean(targetDate.trim() || dailyMinutes.trim());
+    const base = {
       title: title.trim() || null,
       prompt: prompt.trim(),
       level,
       background: background.trim() || null,
-      duration:
-        duration === "unsure"
-          ? null
-          : duration === "custom"
-            ? { value: Number(weeks), unit: "weeks" }
-            : { value: Number(duration), unit: "months" },
-      hoursPerWeek: hours ? Number(hours) : null,
     };
+    const request: RoadmapRequest = deadlineMode
+      ? {
+          ...base,
+          targetDate: targetDate.trim(),
+          dailyMinutes: Number(dailyMinutes),
+        }
+      : {
+          ...base,
+          duration:
+            duration === "unsure"
+              ? null
+              : duration === "custom"
+                ? { value: Number(weeks), unit: "weeks" }
+                : { value: Number(duration), unit: "months" },
+          hoursPerWeek: hours ? Number(hours) : null,
+        };
     submitting.current = true;
     setBusy(true);
     setError(null);
@@ -384,7 +444,7 @@ function RoadmapSetup({
           </div>
         </ModalBody>
       ) : (
-        <form onSubmit={generate} className="flex min-h-0 flex-col">
+        <form onSubmit={generate} noValidate className="flex min-h-0 flex-col">
           <ModalBody className="space-y-5 p-6">
             <div className="space-y-2">
               <label htmlFor="roadmap-title" className="text-sm font-medium">
@@ -525,6 +585,63 @@ function RoadmapSetup({
             </div>
             <p className="text-xs text-foreground-muted">
               Time budget is optional. Choose Unsure if you’re still exploring.
+            </p>
+            <div className="grid grid-cols-2 gap-4 border-t border-border-subtle pt-4">
+              <div className="space-y-2">
+                <label
+                  htmlFor="roadmap-target-date"
+                  className="text-sm font-medium"
+                >
+                  Target date{" "}
+                  <span className="font-normal text-foreground-muted">
+                    · optional
+                  </span>
+                </label>
+                <Input
+                  id="roadmap-target-date"
+                  type="date"
+                  value={targetDate}
+                  onChange={(e) => {
+                    setTargetDate(e.target.value);
+                    setDeadlineErrors((old) => ({ ...old, targetDate: undefined }));
+                  }}
+                  disabled={locked}
+                  invalid={Boolean(deadlineErrors.targetDate)}
+                  errorMessage={deadlineErrors.targetDate}
+                />
+              </div>
+              <div className="space-y-2">
+                <label
+                  htmlFor="roadmap-daily-minutes"
+                  className="text-sm font-medium"
+                >
+                  Daily study minutes
+                </label>
+                <Input
+                  id="roadmap-daily-minutes"
+                  type="number"
+                  min={15}
+                  max={600}
+                  step={15}
+                  value={dailyMinutes}
+                  onChange={(e) => {
+                    setDailyMinutes(e.target.value);
+                    setDeadlineErrors((old) => ({
+                      ...old,
+                      dailyMinutes: undefined,
+                    }));
+                  }}
+                  disabled={locked}
+                  invalid={Boolean(deadlineErrors.dailyMinutes)}
+                  errorMessage={deadlineErrors.dailyMinutes}
+                  placeholder="e.g. 60"
+                />
+              </div>
+            </div>
+            <p className="text-xs text-foreground-muted">
+              Set both a target date and daily study minutes to generate a
+              day-by-day plan with daily unlocks. Leave both blank for a
+              self-paced roadmap.
             </p>
             <Collapsible className="border-t border-border-subtle pt-3">
               <CollapsibleTrigger asChild>

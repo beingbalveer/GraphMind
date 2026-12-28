@@ -80,6 +80,9 @@ export function layoutRoadmap(
     positions,
     viewport: null,
     topologyKey: PREFIX + canvasTopologyKey(graph),
+    collapsedNodeIds: [],
+    focusMode: false,
+    focusNodeId: null,
   };
 }
 
@@ -149,6 +152,9 @@ export function reconcileRoadmapPositions(
       positions,
       viewport: current.viewport,
       topologyKey: PREFIX + JSON.stringify(topology),
+      collapsedNodeIds: current.collapsedNodeIds ?? [],
+      focusMode: current.focusMode ?? false,
+      focusNodeId: current.focusNodeId ?? null,
     };
   } catch {
     return generated;

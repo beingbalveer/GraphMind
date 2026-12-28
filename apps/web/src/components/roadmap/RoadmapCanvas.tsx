@@ -83,24 +83,37 @@ export function RoadmapCanvas({
     [view, onOpenTopic],
   );
   const render = useCallback(
-    (item: CanvasItem) => (
-      <CanvasCard
-        item={{
-          ...item,
-          summary:
-            view.progress[item.id]?.status === "completed"
-              ? `Completed · ${item.summary ?? ""}`
-              : item.summary,
-        }}
-        selected={selected === item.id}
-        streaming={false}
-        onSelect={select}
-        compact
-        expanded={item.kind !== "topic" ? expanded.has(item.id) : undefined}
-        completed={view.progress[item.id]?.status === "completed"}
-      />
-    ),
-    [view.progress, selected, select, expanded],
+    (item: CanvasItem) => {
+      const gate = view.gates?.[item.id];
+      const locked = Boolean(gate?.locked);
+      const missingTitles =
+        gate?.missingPrerequisites.map((prerequisite) => prerequisite.title) ?? [];
+      const lockedLabel = locked
+        ? missingTitles.length
+          ? `Locked. Complete ${missingTitles.join(", ")} first.`
+          : "Locked. Complete prerequisites first."
+        : undefined;
+      return (
+        <CanvasCard
+          item={{
+            ...item,
+            summary:
+              view.progress[item.id]?.status === "completed"
+                ? `Completed · ${item.summary ?? ""}`
+                : item.summary,
+          }}
+          selected={selected === item.id}
+          streaming={false}
+          onSelect={select}
+          compact
+          expanded={item.kind !== "topic" ? expanded.has(item.id) : undefined}
+          completed={view.progress[item.id]?.status === "completed"}
+          locked={locked}
+          lockedLabel={lockedLabel}
+        />
+      );
+    },
+    [view.progress, view.gates, selected, select, expanded],
   );
   return (
     <div className="relative h-full min-h-0 w-full">

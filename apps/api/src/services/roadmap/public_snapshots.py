@@ -59,6 +59,7 @@ from schemas.public import (
     PublicSourceReference,
     PublicTopicSummary,
 )
+from services.rbac import ROLE_ADMIN, get_workspace_role
 from services.roadmap.curriculum_repository import CurriculumRepository
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -124,6 +125,7 @@ class SanitizedSnapshot:
     phases: list[SanitizedPhase]
     topics: list[SanitizedTopic]
     sources: list[SanitizedSource]
+    author_label: str | None = None
 
 
 @dataclass(frozen=True)
@@ -171,6 +173,7 @@ def sanitize_curriculum(
     *,
     template_id: str,
     publication: PublicSnapshotPublication,
+    author_label: str | None = None,
 ) -> SanitizedSnapshot:
     """Project a validated private curriculum into vetted public content only.
 
@@ -348,6 +351,7 @@ def sanitize_curriculum(
         phases=phase_rows,
         topics=topic_rows,
         sources=source_rows,
+        author_label=author_label,
     )
 
 
@@ -363,6 +367,7 @@ def _content_hash(snapshot: SanitizedSnapshot) -> str:
         "outcomes": snapshot.outcomes,
         "prerequisites": snapshot.prerequisites,
         "tags": snapshot.tags,
+        "authorLabel": snapshot.author_label,
         "phases": [
             {
                 "id": phase.phase_id,
@@ -437,12 +442,13 @@ class PublicSnapshotService:
         publication: PublicSnapshotPublication,
         workspace_id: str,
         revision_id: str,
+        author_label: str | None = None,
     ) -> PublicSnapshotRecord:
         workspace = await self.session.get(Workspace, workspace_id)
-        if workspace is None or workspace.owner_id != actor_id:
+        if workspace is None or await get_workspace_role(self.session, workspace, actor_id) != ROLE_ADMIN:
             raise PublicSnapshotError(
                 "PUBLICATION_FORBIDDEN",
-                "Only the owner of the source workspace may publish it",
+                "Only a workspace owner or admin may publish it",
             )
         roadmap = await self.session.scalar(
             select(Roadmap).where(Roadmap.workspace_id == workspace_id)
@@ -467,7 +473,10 @@ class PublicSnapshotService:
             )
 
         sanitized = sanitize_curriculum(
-            view, template_id=publication.template_id, publication=publication
+            view,
+            template_id=publication.template_id,
+            publication=publication,
+            author_label=author_label,
         )
         content_hash = _content_hash(sanitized)
 
@@ -523,6 +532,7 @@ class PublicSnapshotService:
             outcomes=sanitized.outcomes,
             prerequisites=sanitized.prerequisites,
             tags=sanitized.tags,
+            author_label=author_label,
             content_hash=content_hash,
             status="published",
             published_at=now,
@@ -621,11 +631,13 @@ class PublicSnapshotService:
             return
         if origin is not None and origin.source_workspace_id:
             workspace = await self.session.get(Workspace, origin.source_workspace_id)
-            if workspace is not None and workspace.owner_id == actor_id:
+            if workspace is not None and await get_workspace_role(
+                self.session, workspace, actor_id
+            ) == ROLE_ADMIN:
                 return
         raise PublicSnapshotError(
             "PUBLICATION_FORBIDDEN",
-            "Only the publisher or source owner may change this publication",
+            "Only the publisher or a source workspace admin may change this publication",
         )
 
     async def _published_snapshot(
@@ -819,6 +831,7 @@ class PublicSnapshotService:
             topic_count=snapshot.topic_count,
             snapshot_version=snapshot.snapshot_version,
             tags=list(snapshot.tags),
+            author_label=snapshot.author_label,
             updated_at=snapshot.updated_at,
         )
 
@@ -873,6 +886,7 @@ class PublicSnapshotService:
                 for phase in phases
             ],
             sources=sources,
+            author_label=snapshot.author_label,
         )
 
     async def _snapshot_sources(self, snapshot_id: str) -> list[PublicSourceReference]:

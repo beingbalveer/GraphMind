@@ -1,11 +1,12 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any
 
 from database import Base
 from sqlalchemy import (
     JSON,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
@@ -349,6 +350,34 @@ class TopicProgress(Base):
     )
 
 
+class TopicSelfAssessment(Base):
+    """Learner-declared readiness for a topic; read by prerequisite gates."""
+
+    __tablename__ = "topic_self_assessments"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["roadmap_id", "topic_id"],
+            ["curriculum_items.roadmap_id", "curriculum_items.id"],
+            ondelete="CASCADE",
+            name="fk_self_assessment_identity",
+        ),
+        CheckConstraint(
+            "status IN ('ready','needs_practice')", name="ck_self_assessment_status"
+        ),
+        Index("idx_self_assessment_owner", "owner_id", "roadmap_id"),
+    )
+    roadmap_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    topic_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    owner_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    status: Mapped[str] = mapped_column(String(20), default="ready")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, onupdate=utc_now
+    )
+
+
 class TopicChat(Timestamps, Base):
     __tablename__ = "topic_chats"
     __table_args__ = (
@@ -417,6 +446,28 @@ class KnowledgeCheck(Base):
     rubric: Mapped[dict[str, Any]] = mapped_column(JSON)
     result: Mapped[dict[str, Any]] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+
+class AutoCurriculumPlan(Timestamps, Base):
+    """Persisted deadline schedule for a roadmap (one plan per roadmap)."""
+
+    __tablename__ = "auto_curriculum_plans"
+    __table_args__ = (
+        CheckConstraint(
+            "daily_minutes BETWEEN 15 AND 600", name="ck_auto_curriculum_plan_daily_minutes"
+        ),
+        CheckConstraint("catch_up_through_day >= 0", name="ck_auto_curriculum_plan_catch_up"),
+        CheckConstraint("target_date >= start_date", name="ck_auto_curriculum_plan_dates"),
+    )
+    roadmap_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("roadmaps.id", ondelete="CASCADE"), primary_key=True
+    )
+    revision_id: Mapped[str] = mapped_column(String(64))
+    start_date: Mapped[date] = mapped_column(Date)
+    target_date: Mapped[date] = mapped_column(Date)
+    daily_minutes: Mapped[int] = mapped_column(Integer)
+    catch_up_through_day: Mapped[int] = mapped_column(Integer, default=0)
+    schedule: Mapped[dict[str, Any]] = mapped_column(JSON)
 
 
 class TopicPracticeDraft(Base):

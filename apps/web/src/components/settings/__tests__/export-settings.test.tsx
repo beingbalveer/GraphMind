@@ -1,9 +1,10 @@
 import { render, screen, fireEvent } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { SettingsPage } from "../SettingsPage";
 import type { LLMConfig } from "@/hooks/useModelConfig";
 import { DEFAULT_PREFERENCES } from "@/lib/preferencesApi";
-import type { WorkspaceItem } from "@/lib/workspaceApi";
+import type { WorkspaceExportFormat, WorkspaceItem } from "@/lib/workspaceApi";
 
 /**
  * LSI-045 — Owned data export and destructive-action boundaries.
@@ -41,9 +42,12 @@ const workspace: WorkspaceItem = {
 
 function renderSettings(overrides: {
   onExportWorkspace?: () => Promise<void>;
+  onExportWorkspaceFormat?: (format: WorkspaceExportFormat) => Promise<void>;
   currentWorkspace?: WorkspaceItem | null;
 } = {}) {
   const onExportWorkspace = overrides.onExportWorkspace ?? vi.fn().mockResolvedValue(undefined);
+  const onExportWorkspaceFormat =
+    overrides.onExportWorkspaceFormat ?? vi.fn().mockResolvedValue(undefined);
   render(
     <SettingsPage
       config={config}
@@ -56,14 +60,15 @@ function renderSettings(overrides: {
         overrides.currentWorkspace === undefined ? workspace : overrides.currentWorkspace
       }
       onExportWorkspace={onExportWorkspace}
+      onExportWorkspaceFormat={onExportWorkspaceFormat}
     />,
   );
-  return onExportWorkspace;
+  return { onExportWorkspace, onExportWorkspaceFormat };
 }
 
 describe("LSI-045 owned data export", () => {
   it("exports the current workspace through the injected handler", async () => {
-    const onExportWorkspace = renderSettings();
+    const { onExportWorkspace } = renderSettings();
 
     fireEvent.click(screen.getByRole("tab", { name: "Workspaces" }));
     fireEvent.click(await screen.findByRole("button", { name: /Export data/ }));
@@ -115,6 +120,61 @@ describe("LSI-045 destructive-action boundaries", () => {
 
     expect(
       await screen.findByText(/provider keys and internal storage are never included/i),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("BD-120 export format settings", () => {
+  it("downloads the selected export format through the injected handler", async () => {
+    const user = userEvent.setup();
+    const { onExportWorkspaceFormat } = renderSettings();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Workspaces" }));
+    await user.click(await screen.findByRole("combobox", { name: "Export format" }));
+    expect(
+      await screen.findByRole("option", { name: "PDF study guide" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Anki flashcards (.apkg)" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Mermaid diagram" })).toBeInTheDocument();
+    await user.click(screen.getByRole("option", { name: "Mermaid diagram" }));
+
+    fireEvent.click(screen.getByRole("button", { name: /Download export/ }));
+    expect(onExportWorkspaceFormat).toHaveBeenCalledWith("mermaid");
+    expect(onExportWorkspaceFormat).toHaveBeenCalledTimes(1);
+  });
+
+  it("defaults to Markdown outline and reports/retries a failed export", async () => {
+    const handler = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("network"))
+      .mockResolvedValueOnce(undefined);
+    renderSettings({ onExportWorkspaceFormat: handler });
+
+    fireEvent.click(screen.getByRole("tab", { name: "Workspaces" }));
+    const button = await screen.findByRole("button", { name: /Download export/ });
+    fireEvent.click(button);
+
+    expect(handler).toHaveBeenCalledWith("markdown");
+    expect(await screen.findByRole("alert")).toHaveTextContent(/could not export workspace/i);
+    expect(button).toBeEnabled();
+
+    fireEvent.click(button);
+    expect(handler).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("disables format export when no workspace is in scope", async () => {
+    renderSettings({ currentWorkspace: null });
+    fireEvent.click(screen.getByRole("tab", { name: "Workspaces" }));
+    expect(await screen.findByRole("button", { name: /Download export/ })).toBeDisabled();
+    expect(screen.getByRole("combobox", { name: "Export format" })).toBeDisabled();
+  });
+
+  it("explains that format exports never include credentials or internal storage", async () => {
+    renderSettings();
+    fireEvent.click(screen.getByRole("tab", { name: "Workspaces" }));
+    expect(
+      await screen.findByText(/credentials and internal storage are never included/i),
     ).toBeInTheDocument();
   });
 });

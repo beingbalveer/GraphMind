@@ -1,4 +1,10 @@
-"""Release journeys use real HTTP, storage, worker, tools and publication boundaries."""
+"""Release journeys use real HTTP, storage, worker, tools and publication boundaries.
+
+The research journey below is a deterministic scripted/mocked evaluation: the
+provider, search backend and source HTTP transport are in-process fixtures with
+no external network or live-provider calls. It verifies research plumbing and
+provenance, not live research quality.
+"""
 
 import asyncio
 import json
@@ -49,6 +55,7 @@ async def test_http_cancel_discards_late_agent_result_without_publication(
 async def test_researched_http_journey_survives_restart_and_preserves_learning(
     auth_client, worker_job, small_candidate, small_profile, tmp_path, monkeypatch
 ):
+    """Scripted/mocked research + generation journey (no live provider or network calls)."""
     from config import get_settings
 
     monkeypatch.setattr(get_settings(), "ROADMAP_REFERENCE_DIR", str(tmp_path))
@@ -297,19 +304,70 @@ async def test_researched_http_journey_survives_restart_and_preserves_learning(
     assert await worker.run_once("first-worker")
     async with repositories() as repo:
         saved = await repo.read(job_id, worker_job.owner_id)
-        assert saved.stage == "compose" and saved.usage.searches == 1
+        assert saved.stage == "compose"
+        assert saved.usage.searches == 1
+        assert saved.usage.unique_fetches == 2
+        assert saved.usage.model_calls >= 1
     # Reconnecting a client and constructing a new worker must reuse researched receipts.
     restarted = RoadmapWorker(get_session_factory(), executor, heartbeat_interval=0.01)
     for _ in range(4):
         assert await restarted.run_once("restarted-worker")
     ready = (await auth_client.get(f"/api/v1/roadmap/jobs/{job_id}")).json()
     assert ready["status"] == "completed" and search.calls == 1
+    assert provider.generate.call_count > 0
+    async with repositories() as repo:
+        completed_saved = await repo.read(job_id, worker_job.owner_id)
+        assert completed_saved.usage.searches == 1
+        assert completed_saved.usage.unique_fetches == 2
+        assert completed_saved.usage.model_calls >= provider.generate.call_count
+    from models.roadmap_job import RoadmapToolReceipt
+    from sqlalchemy import select
+
+    async with get_session_factory()() as session:
+        receipts = (
+            await session.scalars(
+                select(RoadmapToolReceipt).where(RoadmapToolReceipt.job_id == job_id)
+            )
+        ).all()
+    tool_receipts = [
+        receipt for receipt in receipts if receipt.operation_key.startswith("tool:")
+    ]
+    assert sum(
+        receipt.operation_key.startswith("tool:search_web:")
+        for receipt in tool_receipts
+    ) == 1
+    assert sum(
+        receipt.operation_key.startswith("tool:fetch_source:")
+        for receipt in tool_receipts
+    ) == 2
+    assert all(receipt.result is not None for receipt in tool_receipts)
     events = await auth_client.get(f"/api/v1/roadmap/jobs/{job_id}/events?after=3")
     assert events.status_code == 200 and "id: 3\n" not in events.text
     assert "stage_completed" in events.text and "checkpoint" not in events.text
     wid = ready["result"]["workspaceId"]
     root = f"/api/v1/workspaces/{wid}/roadmap"
     view = (await auth_client.get(root)).json()
+    scripted_sources = view["sources"]
+    assert {source["url"] for source in scripted_sources if source.get("url")} == {
+        "https://example.com/drawing-1",
+        "https://example.com/drawing-2",
+    }
+    inspected = [
+        source
+        for source in scripted_sources
+        if source["status"] == "inspected" and source.get("url")
+    ]
+    assert {source["url"] for source in inspected} == {
+        "https://example.com/drawing-1",
+        "https://example.com/drawing-2",
+    }
+    assert all(source["evidence"] for source in inspected)
+    assert all(source["provenance"]["evidenceJobId"] == job_id for source in inspected)
+    assert any(
+        source["provenance"].get("testFixture") is True
+        or source["provenance"].get("provider") == "scripted-source-transport"
+        for source in scripted_sources
+    )
     phase = next(item["id"] for item in view["candidate"]["items"] if item["kind"] == "phase")
     topic = next(item["id"] for item in view["candidate"]["items"] if item["kind"] == "topic")
     lesson = await auth_client.post(

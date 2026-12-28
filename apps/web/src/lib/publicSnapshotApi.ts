@@ -51,6 +51,8 @@ export interface PublicRoadmapDetail {
   prerequisites: string[];
   phases: PublicPhaseDetail[];
   sources: PublicSourceReference[];
+  /** Frozen author-safe display label; never an email or private id. */
+  authorLabel?: string | null;
 }
 
 export type PublicLessonFormat = "concepts" | "practice" | "project";

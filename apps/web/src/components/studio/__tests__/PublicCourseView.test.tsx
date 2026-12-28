@@ -32,6 +32,7 @@ const roadmap: PublicRoadmapDetail = {
   category: "backend",
   level: "intermediate",
   snapshotVersion: "2026-10-15.1",
+  authorLabel: "Ada Lovelace",
   outcomes: ["Build async services"],
   prerequisites: ["Basic Python"],
   phases: [
@@ -99,6 +100,9 @@ describe("PublicCourseView (LSI-030)", () => {
   it("renders the ordered outline and opens a lesson by public slug", () => {
     const props = renderView();
     expect(screen.getByText("Python Backend Engineering")).toBeInTheDocument();
+    expect(screen.getByTestId("public-course-author")).toHaveTextContent(
+      "By Ada Lovelace",
+    );
     expect(screen.getByText("Build async services")).toBeInTheDocument();
     expect(screen.getByTestId("public-phase-pub_phase_1")).toBeInTheDocument();
 

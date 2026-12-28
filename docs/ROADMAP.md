@@ -55,34 +55,45 @@ Implementation uses `codex/roadmap-generator`, one verified task and commit at a
 
 No unfinished future actions are exposed in the application during this delivery.
 
-### Planned follow-on: Progressive Teaching Guidance
+### Completed follow-on: Progressive Teaching Guidance
 
-Apply the teaching philosophy in [Project Context §6](../PROJECT_CONTEXT.md#6-project-philosophy)
-to the existing guided-tutoring instructions and relevant lesson prompts. Evaluate
-representative explanations for continuity of examples or visuals, justified
-conceptual layers, correctness, and adaptation to learner knowledge. This is a
-planned documentation and prompt follow-on; it does not change runtime prompts
-through this roadmap entry and does not replace the active research-quality and
-whole-branch verification task above.
+Implemented under BD-102 and merged to `stage` (`5514241`; evidence in
+[progressive-teaching-guidance-2026-12-15.md](quality/progressive-teaching-guidance-2026-12-15.md)).
+The guided-tutoring and curriculum-design skills, roadmap generation prompts
+(`topic_details`, `compose`, `validate`), the roadmap tutor system prompt, and the
+default learning chat prompt apply the teaching philosophy in
+[Project Context §6](../PROJECT_CONTEXT.md#6-project-philosophy): start from the
+simplest useful, accurate model, add one explained conceptual layer at a time,
+adapt to learner knowledge, preserve example/visual continuity, use lightweight
+checks only when useful, and never claim mastery. Verification is deterministic
+prompt-contract/prompt-builder and fixture evidence (focused 39 passed, roadmap
+suite 466 passed, ruff clean); it is not evaluation of live model output, and
+live-provider quality remains unverified.
 
-### Planned follow-on: Unified Roadmap Workspace
+### Completed follow-on: Unified Roadmap Workspace
 
 The agreed product direction keeps topic conversations and general conversations
 inside the workspace created by roadmap generation. Topic branches retain lesson
 context, and useful exploration can become a reviewed roadmap addition.
 
 The [implementation plan](superpowers/plans/2026-10-13-unified-roadmap-workspace.md)
-defines seven tasks with acceptance checks. The user authorized full implementation
-and parallel work on `codex/unified-roadmap-workspace`; tasks 1–6 are implemented,
-and the automated gates and core integrated journey are verified. Additional manual
-browser checks and live-provider/research evaluation remain unverified. See the
+defines seven tasks with acceptance checks. Tasks 1–6 are implemented, and the core
+integrated journey is verified. On 2026-12-15 the remaining verification matrix was
+completed headlessly with deterministic mocks (focused web 9 files / 68 passed, full
+web 130 files / 718 passed, shared 16 passed, typecheck and production build clean,
+focused backend 60 passed, broader roadmap + standalone chat 465 passed), including
+two fixes (nested chat-options keyboard activation no longer selects the chat row;
+read-only roadmap surfaces no longer expose write affordances). No live
+provider/search/network calls were made. Visual browser layout/breakpoint judgment
+and real browser back/forward behavior remain manual-only, and live-provider
+research/generation quality remains unverified. See the
 [verification record](quality/unified-roadmap-workspace-2026-10-13.md) for exact
-results and limits. The current research-quality and whole-branch verification task
-above remains active and is not replaced by this follow-on work.
+results and limits. The earlier research-quality and whole-branch verification task
+above remains separate and is not replaced by this follow-on work.
 
-### Planned follow-on: Learning Studio production integration
+### Completed Learning Studio production integration (approved mock/local scope)
 
-The local Learning Studio preview has a detailed existing-versus-proposed backend boundary in its [handoff](../apps/web/prototype/BACKEND_HANDOFF.md). The complete integration is sequenced as small, dependency-linked tickets in the [Learning Studio integration backlog](integration/LEARNING_STUDIO_BACKLOG.md), with its working protocol and resume state in that folder. This is planned follow-on work; it does not close or replace the active research-quality and whole-branch verification task above. Runtime tickets require their own design discussion and explicit approval under [AGENTS.md](../AGENTS.md).
+The Learning Studio production integration is complete in the [Learning Studio integration backlog](integration/LEARNING_STUDIO_BACKLOG.md): all tickets `LSI-001`–`LSI-050` are DONE and merged to `stage` (`8986e5f`), with evidence in `docs/integration/evidence/` and current session state in [HANDOFF.md](integration/HANDOFF.md). Under the user-approved scope of 2026-12-15, the remaining items closed as follows: LSI-047 via automated/headless accessibility checks ([evidence](integration/evidence/LSI-047.md)); LSI-048 via a deterministic mock evaluation ([evidence](integration/evidence/LSI-048.md), [mock artifact](integration/evidence/LSI-048.mock-evidence.json)) with **no live provider calls, credentials, or spend** — live-provider quality claims remain unverified; LSI-049 as a local/isolated cutover rehearsal ([evidence](integration/evidence/LSI-049.md)) with no external staging/production deployment and no live provider evidence; and LSI-050 retired the obsolete learner UI and prototype runtime ([evidence](integration/evidence/LSI-050.md)). The standalone Learning Studio prototype and its backend handoff were retired. Future enterprise-horizon items in §3 were excluded. The next action is user review of `stage` and manual promotion to `main`; runtime tickets require explicit approval under [AGENTS.md](../AGENTS.md).
 
 ### Phase 1: Production Core & Streamed Chat Engine
 - **AI Core (`packages/ai-core`)**: Provider-agnostic abstractions (`BaseProvider`, `BaseEmbeddingProvider`, `BaseTool`) decoupling business logic from OpenAI, Gemini, Anthropic, DeepSeek, and local Ollama.

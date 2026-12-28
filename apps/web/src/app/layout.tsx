@@ -7,6 +7,12 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "GraphMind — AI-Native Knowledge Workspace",
   description: "Graph-first workspace where conversations branch into structured knowledge maps.",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    title: "GraphMind",
+    statusBarStyle: "default",
+  },
   icons: {
     icon: [
       { url: "/icon.svg", type: "image/svg+xml" },
@@ -22,6 +28,7 @@ import localFont from "next/font/local";
 import { AuthProvider } from "@/context/AuthContext";
 import { PreferencesProvider } from "@/context/PreferencesContext";
 import { AuthIntentResumer } from "@/components/auth/AuthIntentResumer";
+import { ServiceWorkerRegistrar } from "@/components/pwa/ServiceWorkerRegistrar";
 
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
@@ -49,6 +56,7 @@ export default function RootLayout({
         <AuthProvider>
           <PreferencesProvider>
             <AuthIntentResumer />
+            <ServiceWorkerRegistrar />
             {children}
           </PreferencesProvider>
         </AuthProvider>

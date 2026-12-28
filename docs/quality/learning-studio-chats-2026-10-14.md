@@ -1,5 +1,7 @@
 # Learning studio Chats and branches — 2026-10-14
 
+> Historical record. The standalone prototype under `apps/web/prototype` was retired in LSI-050; see [LSI-050 evidence](../integration/evidence/LSI-050.md).
+
 ## Implemented prototype behavior
 
 The learner navigation exposes **Chats** independently of lesson selection. Its recent list combines existing enrollment/topic tutor histories with general chats and branch threads. Search keeps matching branches visible with their ancestor path; users can create chats, rename them, reopen them after refresh, and expand or collapse nested branches. General chats are scoped to the active enrollment when one is open, otherwise to a clearly labeled personal workspace. A general chat is not implicitly turned into a lesson session.

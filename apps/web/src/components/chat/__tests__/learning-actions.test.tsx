@@ -1,9 +1,23 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ChatMessage } from "../ChatMessage";
 import { buildLearningActionPrompt, getLearningActionDisplayPrompt } from "../LearningActions";
+import * as teachBackApi from "@/lib/teachBackApi";
+
+vi.mock("@/lib/teachBackApi", () => ({
+  listTeachBackSessions: vi.fn(),
+  getTeachBackSession: vi.fn(),
+  startTeachBackSession: vi.fn(),
+  evaluateTeachBackSession: vi.fn(),
+  completeTeachBackSession: vi.fn(),
+}));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(teachBackApi.listTeachBackSessions).mockResolvedValue([]);
+});
 
 const assistantNode = {
   id: "assistant-learning-1",
@@ -65,5 +79,59 @@ describe("learning actions", () => {
     expect(getLearningActionDisplayPrompt("production")).toBe(
       "Show me the production context for this topic."
     );
+  });
+
+  it("opens the persisted teach-back modal from the teach_back learning action", async () => {
+    const user = userEvent.setup();
+    const onLearningAction = vi.fn();
+
+    render(
+      <ChatMessage
+        message={assistantNode}
+        workspaceId="ws-1"
+        isLastAssistantMessage
+        onLearningAction={onLearningAction}
+      />
+    );
+
+    await user.click(screen.getByRole("button", { name: "More learning options" }));
+    await user.click(screen.getByRole("menuitem", { name: "Teach it back" }));
+
+    expect(onLearningAction).not.toHaveBeenCalled();
+    expect(
+      await screen.findByRole("heading", {
+        name: "Explain this topic in your own words",
+      })
+    ).toBeVisible();
+    await waitFor(() => {
+      expect(teachBackApi.listTeachBackSessions).toHaveBeenCalledWith(
+        "ws-1",
+        "assistant-learning-1",
+        expect.anything()
+      );
+    });
+  });
+
+  it("offers an explicit per-message teach-back action for side-peek and chat", async () => {
+    const user = userEvent.setup();
+
+    render(<ChatMessage message={assistantNode} workspaceId="ws-1" />);
+
+    await user.click(
+      screen.getByRole("button", { name: "Teach this topic back" })
+    );
+
+    expect(
+      await screen.findByRole("heading", {
+        name: "Explain this topic in your own words",
+      })
+    ).toBeVisible();
+    await waitFor(() => {
+      expect(teachBackApi.listTeachBackSessions).toHaveBeenCalledWith(
+        "ws-1",
+        "assistant-learning-1",
+        expect.anything()
+      );
+    });
   });
 });

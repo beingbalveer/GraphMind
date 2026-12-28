@@ -2,7 +2,12 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from database import get_db
-from dependencies import get_roadmap_user, require_roadmap_read, require_roadmap_write
+from dependencies import (
+    get_roadmap_user,
+    require_roadmap_contribute,
+    require_roadmap_read,
+    require_roadmap_write,
+)
 from errors import RoadmapHTTPError
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from models.roadmap import CurriculumItem, RevisionItem, Roadmap, TopicChat
@@ -13,13 +18,18 @@ from schemas.curriculum import (
     CheckRequest,
     CurriculumSchema,
     CurriculumView,
+    DailyPlanData,
     KnowledgeCheckData,
     PracticeDraftData,
     PracticeDraftRequest,
     PracticeStateData,
+    PrerequisiteValidationRequest,
+    PrerequisiteValidationResult,
+    SelfAssessmentRequest,
     SourceData,
     TopicBrief,
     TopicProgressData,
+    TopicSelfAssessmentData,
     TopicSessionData,
     TopicSessionHistory,
     TopicSessionSummary,
@@ -36,8 +46,10 @@ from schemas.roadmap_edit import (
 )
 from schemas.roadmap_job import JobError, PublicJobSnapshot
 from services.roadmap.curriculum_repository import CurriculumRepository
+from services.roadmap.daily_plan import DailyPlanService
 from services.roadmap.job_repository import JobStateError
 from services.roadmap.practice import PracticeService
+from services.roadmap.prerequisites import PrerequisiteService
 from services.roadmap.progress import ProgressService
 from services.roadmap.promotion import PromotionService
 from services.roadmap.revision_service import (
@@ -56,6 +68,7 @@ DB = Annotated[AsyncSession, Depends(get_db, scope="function")]
 Actor = Annotated[User, Depends(get_roadmap_user)]
 Access = Annotated[Workspace, Depends(require_roadmap_read)]
 WriteAccess = Annotated[Workspace, Depends(require_roadmap_write)]
+ContributeAccess = Annotated[Workspace, Depends(require_roadmap_contribute)]
 
 
 def not_found(code: str) -> RoadmapHTTPError:
@@ -76,6 +89,22 @@ async def read_curriculum(workspace_id: str, db: DB, user: Actor, access: Access
     if view is None:
         raise not_found("ROADMAP_NOT_FOUND")
     return view
+
+
+@router.get("/daily-plan", response_model=DailyPlanData)
+async def read_daily_plan(
+    workspace_id: str, db: DB, user: Actor, access: Access
+) -> DailyPlanData:
+    return await DailyPlanService(db).read(workspace_id, user.id)
+
+
+@router.post("/daily-plan/catch-up", response_model=DailyPlanData)
+async def catch_up_daily_plan(
+    workspace_id: str, db: DB, user: Actor, access: ContributeAccess
+) -> DailyPlanData:
+    result = await DailyPlanService(db).catch_up(workspace_id, user.id)
+    await db.commit()
+    return result
 
 
 @router.get("/topics/{topic_id}", response_model=TopicBrief)
@@ -105,7 +134,7 @@ async def open_topic_session(
     body: SessionRequest,
     db: DB,
     user: Actor,
-    access: WriteAccess,
+    access: ContributeAccess,
     idempotency_key: Annotated[UUID, Header(alias="Idempotency-Key")],
 ) -> TopicSessionData:
     return await TutorService(db).open_session(
@@ -200,9 +229,36 @@ async def update_topic_progress(
     body: ProgressRequest,
     db: DB,
     user: Actor,
-    access: WriteAccess,
+    access: ContributeAccess,
 ) -> TopicProgressData:
     return await ProgressService(db).set_status(workspace_id, topic_id, user.id, body.status)
+
+
+@router.post("/topics/{topic_id}/self-assessment", response_model=TopicSelfAssessmentData)
+async def set_topic_self_assessment(
+    workspace_id: str,
+    topic_id: str,
+    body: SelfAssessmentRequest,
+    db: DB,
+    user: Actor,
+    access: ContributeAccess,
+) -> TopicSelfAssessmentData:
+    result = await PrerequisiteService(db).set_self_assessment(
+        workspace_id, topic_id, user.id, body.status
+    )
+    await db.commit()
+    return result
+
+
+@router.post("/prerequisites/validate", response_model=PrerequisiteValidationResult)
+async def validate_prerequisites(
+    workspace_id: str,
+    body: PrerequisiteValidationRequest,
+    db: DB,
+    user: Actor,
+    access: Access,
+) -> PrerequisiteValidationResult:
+    return await PrerequisiteService(db).validate(workspace_id, user.id, body)
 
 
 @router.get("/topics/{topic_id}/checks", response_model=PracticeStateData)
@@ -219,7 +275,7 @@ async def save_topic_practice_draft(
     body: PracticeDraftRequest,
     db: DB,
     user: Actor,
-    access: WriteAccess,
+    access: ContributeAccess,
 ) -> PracticeDraftData:
     service = PracticeService(db)
     result = await service.save_draft(workspace_id, topic_id, user.id, body)
@@ -233,7 +289,7 @@ async def delete_topic_practice_draft(
     topic_id: str,
     db: DB,
     user: Actor,
-    access: WriteAccess,
+    access: ContributeAccess,
 ) -> None:
     service = PracticeService(db)
     await service.delete_draft(workspace_id, topic_id, user.id)
@@ -242,7 +298,7 @@ async def delete_topic_practice_draft(
 
 @router.post("/topics/{topic_id}/checks", response_model=KnowledgeCheckData, status_code=201)
 async def check_topic(
-    workspace_id: str, topic_id: str, body: CheckRequest, db: DB, user: Actor, access: WriteAccess
+    workspace_id: str, topic_id: str, body: CheckRequest, db: DB, user: Actor, access: ContributeAccess
 ) -> KnowledgeCheckData:
     if body.activity_id is not None:
         service = PracticeService(db)

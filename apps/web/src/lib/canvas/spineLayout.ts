@@ -82,5 +82,8 @@ export function layoutSpine(graph: CanvasGraph, measured: Record<string, CanvasB
     place(item, 1, y);
     y += subtreeHeight(item) + ROW_GAP;
   }
-  return { version: "spine-v1", positions, viewport: null, topologyKey: canvasTopologyKey(graph) };
+  return {
+    version: "spine-v1", positions, viewport: null, topologyKey: canvasTopologyKey(graph),
+    collapsedNodeIds: [], focusMode: false, focusNodeId: null,
+  };
 }

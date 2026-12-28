@@ -23,6 +23,11 @@ export interface RoadmapRequest {
   knownSkills?: string[];
   referenceUrl?: string | null;
   sampleTemplateRef?: string | null;
+  /** Optional auto-curriculum deadline; paired with dailyMinutes. */
+  targetDate?: string | null;
+  dailyMinutes?: number | null;
+  /** Optional career path template provenance (Phase 7 onboarding/templates). */
+  careerTemplateId?: string | null;
 }
 export interface LearningProfile {
   title: string | null;
@@ -33,9 +38,13 @@ export interface LearningProfile {
   hoursPerWeek: string | null;
   studyWeeks: number | null;
   weeklyMinutes: number | null;
+  startDate?: string | null;
+  targetDate?: string | null;
+  dailyMinutes?: number | null;
   outcome: string;
   assumptions: string[];
   knownSkills: string[];
+  careerTemplateId?: string | null;
 }
 export interface CurriculumItemData {
   id: string;
@@ -198,6 +207,33 @@ export interface TopicResourceView {
   rationale: string;
   order: number;
 }
+export interface PrerequisiteRef {
+  topicId: string;
+  title: string;
+}
+export interface TopicGateState {
+  topicId: string;
+  locked: boolean;
+  prerequisites: PrerequisiteRef[];
+  missingPrerequisites: PrerequisiteRef[];
+}
+export type SelfAssessmentStatus = "ready" | "needs_practice";
+export interface TopicSelfAssessmentData {
+  topicId: string;
+  status: SelfAssessmentStatus;
+  updatedAt: string;
+}
+export interface PrerequisiteValidationRequest {
+  topicId?: string;
+  topicIds?: string[];
+  prompt?: string;
+}
+export interface PrerequisiteValidationResult {
+  needsAttention: boolean;
+  message: string;
+  topicIds: string[];
+  missingPrerequisites: PrerequisiteRef[];
+}
 export interface TopicBrief {
   item: CurriculumItemData;
   resources: TopicResourceView[];
@@ -207,12 +243,24 @@ export interface TopicBrief {
   latestCheck: KnowledgeCheckData | null;
   savedLessonContent?: string | null;
   practiceActivity?: PracticeActivityData | null;
+  gate?: TopicGateState | null;
+  missingPrerequisites?: PrerequisiteRef[];
+  selfAssessment?: TopicSelfAssessmentData | null;
 }
+export interface ForkedFrom {
+  templateId: string;
+  slug: string;
+  title: string;
+  snapshotVersion: string;
+}
+
 export interface CurriculumView {
   roadmapId: string;
   workspaceId: string;
   /** Whether the current actor may change this workspace curriculum. */
   canWrite: boolean;
+  /** Whether the current actor owns this workspace (gallery publishing). */
+  isOwner?: boolean;
   canvasAnchorChatId: string;
   revisionId: string;
   profile: LearningProfile;
@@ -221,6 +269,8 @@ export interface CurriculumView {
   progress: Record<string, TopicProgressData>;
   validation: ValidationReport;
   origins?: CurriculumTopicOrigin[];
+  gates?: Record<string, TopicGateState>;
+  forkedFrom?: ForkedFrom | null;
 }
 
 export interface CurriculumTopicOrigin {
@@ -388,4 +438,49 @@ export interface RevisionProposalData {
 export interface RefinementRequest {
   baseRevisionId: string;
   instruction: string;
+}
+
+export interface DailyPlanTopicData {
+  topicId: string;
+  title: string;
+  brief: string;
+  day: number;
+  date: string;
+  minutes: number;
+  status: TopicProgressData["status"];
+  unlocked: boolean;
+  overdue: boolean;
+}
+export interface DailyPlanEntryData {
+  topicId: string;
+  title: string;
+  minutes: number;
+  sequence: number;
+  status: TopicProgressData["status"];
+  unlocked: boolean;
+}
+export interface DailyPlanDayData {
+  day: number;
+  date: string;
+  minutes: number;
+  locked: boolean;
+  entries: DailyPlanEntryData[];
+}
+export interface DailyPlanData {
+  roadmapId: string;
+  revisionId: string;
+  startDate: string;
+  targetDate: string;
+  dailyMinutes: number;
+  totalDays: number;
+  today: string;
+  todayDay: number;
+  effectiveDay: number;
+  catchUpThroughDay: number;
+  fullyUnlocked: boolean;
+  canCatchUp: boolean;
+  todayLessons: DailyPlanTopicData[];
+  overdueLessons: DailyPlanTopicData[];
+  topics: DailyPlanTopicData[];
+  days: DailyPlanDayData[];
 }

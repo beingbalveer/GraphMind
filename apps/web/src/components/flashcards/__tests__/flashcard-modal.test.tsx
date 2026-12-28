@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { FlashcardModal } from "../FlashcardModal";
 import * as flashcardApi from "@/lib/flashcardApi";
+import * as learningStatsApi from "@/lib/learningStatsApi";
 import type { Flashcard } from "@graphmind/shared";
 
 vi.mock("@/lib/flashcardApi", () => ({
@@ -10,6 +11,11 @@ vi.mock("@/lib/flashcardApi", () => ({
   generateNodeFlashcards: vi.fn(),
   updateNodeFlashcard: vi.fn(),
   deleteNodeFlashcard: vi.fn(),
+}));
+
+vi.mock("@/lib/learningStatsApi", () => ({
+  recordFlashcardReview: vi.fn(),
+  recordLearningActivity: vi.fn(),
 }));
 
 describe("FlashcardModal", () => {
@@ -38,6 +44,18 @@ describe("FlashcardModal", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(learningStatsApi.recordFlashcardReview).mockResolvedValue({
+      id: "rev_1",
+      flashcardId: "card_1",
+      workspaceId: "ws_test",
+      userId: "user_1",
+      dueAt: "2026-09-14T00:00:00Z",
+      intervalDays: 3,
+      easeFactor: 2.55,
+      reviewCount: 1,
+      lastRating: "got_it",
+      lastReviewedAt: "2026-09-11T00:00:00Z",
+    });
   });
 
   it("loads the first study card without triggering generation", async () => {
@@ -386,5 +404,46 @@ describe("FlashcardModal", () => {
         screen.queryByText("What is WAL in Postgres?"),
       ).not.toBeInTheDocument();
     });
+  });
+
+  it("persists a flashcard review rating and surfaces save failures honestly", async () => {
+    const user = userEvent.setup();
+    vi.mocked(flashcardApi.listNodeFlashcards).mockResolvedValue(mockCards);
+
+    render(
+      <FlashcardModal
+        isOpen={true}
+        onClose={vi.fn()}
+        workspaceId="ws_test"
+        nodeId="node_1"
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("What is WAL in Postgres?")).toBeInTheDocument();
+    });
+    await user.click(screen.getByRole("button", { name: /show answer/i }));
+    await user.click(screen.getByRole("button", { name: /got it/i }));
+
+    await waitFor(() => {
+      expect(learningStatsApi.recordFlashcardReview).toHaveBeenCalledWith(
+        "ws_test",
+        "card_1",
+        "got_it",
+      );
+    });
+
+    vi.mocked(learningStatsApi.recordFlashcardReview).mockRejectedValueOnce(
+      new Error("Backend rejected the review"),
+    );
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /almost/i })).toBeEnabled();
+    });
+    await user.click(screen.getByRole("button", { name: /almost/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Review not saved")).toBeInTheDocument();
+    });
+    expect(screen.getByText("Backend rejected the review")).toBeInTheDocument();
   });
 });

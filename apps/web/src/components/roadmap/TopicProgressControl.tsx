@@ -7,16 +7,18 @@ export function TopicProgressControl({
   workspaceId,
   progress,
   onChange,
+  disabled = false,
 }: {
   workspaceId: string;
   progress: TopicProgressData;
   onChange: (progress: TopicProgressData) => void;
+  disabled?: boolean;
 }) {
   const busy = useRef(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function change() {
-    if (busy.current) return;
+    if (busy.current || disabled) return;
     busy.current = true;
     setPending(true);
     setError(null);
@@ -47,7 +49,7 @@ export function TopicProgressControl({
       <Button
         variant="ghost"
         size="sm"
-        disabled={pending}
+        disabled={pending || disabled}
         onClick={() => void change()}
       >
         {pending

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
-import { middleware } from "../middleware";
+import { middleware, config } from "../middleware";
 import { sanitizeRedirectPath } from "../lib/urls";
 
 function createMockRequest(path: string, cookies: Record<string, string> = {}): NextRequest {
@@ -28,8 +28,6 @@ describe("Middleware & Public Route Boundary (LSI-004)", () => {
         "/learn/python-backend",
         "/learn/python-backend/lessons/async-intro",
         "/studio-preview",
-        "/dashboard-preview",
-        "/font-comparison",
       ];
 
       for (const p of paths) {
@@ -38,6 +36,22 @@ describe("Middleware & Public Route Boundary (LSI-004)", () => {
         expect(res.headers.get("location")).toBeNull();
         expect(res.status).toBe(200);
       }
+    });
+
+    it("serves PWA assets /sw.js and /manifest.webmanifest without auth", () => {
+      for (const p of ["/sw.js", "/manifest.webmanifest"]) {
+        const req = createMockRequest(p);
+        const res = middleware(req);
+        expect(res.headers.get("location")).toBeNull();
+        expect(res.status).toBe(200);
+      }
+    });
+
+    it("excludes PWA assets from the middleware matcher", () => {
+      const matcher = new RegExp(`^${config.matcher[0]}$`);
+      expect(matcher.test("/sw.js")).toBe(false);
+      expect(matcher.test("/manifest.webmanifest")).toBe(false);
+      expect(matcher.test("/w/ws-123")).toBe(true);
     });
   });
 
@@ -65,6 +79,15 @@ describe("Middleware & Public Route Boundary (LSI-004)", () => {
       expect(res.status).toBe(307);
       const location = res.headers.get("location");
       expect(location).toContain("/login?next=%2Flearning");
+    });
+
+    it("does not expose retired preview routes as public", () => {
+      for (const p of ["/dashboard-preview", "/font-comparison"]) {
+        const req = createMockRequest(p);
+        const res = middleware(req);
+        expect(res.status).toBe(307);
+        expect(res.headers.get("location")).toContain("/login?next=");
+      }
     });
   });
 

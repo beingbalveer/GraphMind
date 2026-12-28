@@ -21,7 +21,7 @@ describe("compiled overlay and keyboard visibility contract", () => {
     expect(layerValue).toBeGreaterThan(50);
   });
 
-  it.each(["BranchChatPane", "SidePeekBranchSheet"])("%s reveals the menu wrapper while its trigger has focus", (component) => {
+  it.each(["SidePeekBranchSheet"])("%s reveals the menu wrapper while its trigger has focus", (component) => {
     const consumer = readFileSync(path.resolve(`src/components/chat/${component}.tsx`), "utf8");
     const wrapper = consumer.match(/"opacity-0 group-hover:opacity-100[^"]*"/)?.[0];
     expect(wrapper).toContain("focus-within:opacity-100");

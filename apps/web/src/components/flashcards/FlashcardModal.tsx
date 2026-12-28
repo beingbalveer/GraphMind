@@ -17,6 +17,10 @@ import {
   type FlashcardGenerationConfig,
 } from "@/lib/flashcardApi";
 import {
+  recordFlashcardReview,
+  type FlashcardRating,
+} from "@/lib/learningStatsApi";
+import {
   Sparkles,
   RefreshCw,
   ExternalLink,
@@ -25,6 +29,12 @@ import {
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
+
+const CONFIDENCE_RATINGS: Record<string, FlashcardRating> = {
+  "Got it": "got_it",
+  Almost: "almost",
+  "Review again": "review_again",
+};
 
 export interface FlashcardModalProps {
   isOpen: boolean;
@@ -63,6 +73,8 @@ export function FlashcardModal({
   const [activeCardIndex, setActiveCardIndex] = React.useState(0);
   const [isAnswerRevealed, setIsAnswerRevealed] = React.useState(false);
   const [confidenceByCardId, setConfidenceByCardId] = React.useState<Record<string, string>>({});
+  const [savingReviewCardId, setSavingReviewCardId] = React.useState<string | null>(null);
+  const [reviewError, setReviewError] = React.useState<string | null>(null);
   const [isManagingCards, setIsManagingCards] = React.useState(false);
 
   const truncatedPreview = React.useMemo(() => {
@@ -85,6 +97,8 @@ export function FlashcardModal({
       setIsLoading(false);
       setStatusMessage(null);
       setIsForbiddenViewer(false);
+      setSavingReviewCardId(null);
+      setReviewError(null);
       return;
     }
 
@@ -305,7 +319,21 @@ export function FlashcardModal({
 
   const recordConfidence = (value: string) => {
     if (!activeCard) return;
-    setConfidenceByCardId((previous) => ({ ...previous, [activeCard.id]: value }));
+    const cardId = activeCard.id;
+    setConfidenceByCardId((previous) => ({ ...previous, [cardId]: value }));
+    setReviewError(null);
+    const rating = CONFIDENCE_RATINGS[value];
+    if (!rating) return;
+    setSavingReviewCardId(cardId);
+    recordFlashcardReview(workspaceId, cardId, rating)
+      .catch((err: unknown) => {
+        const msg =
+          err instanceof Error ? err.message : "Failed to save flashcard review";
+        setReviewError(msg);
+      })
+      .finally(() => {
+        setSavingReviewCardId((previous) => (previous === cardId ? null : previous));
+      });
   };
 
   return (
@@ -425,12 +453,25 @@ export function FlashcardModal({
                             key={value}
                             variant={confidenceByCardId[activeCard.id] === value ? "default" : "secondary"}
                             size="sm"
+                            disabled={savingReviewCardId === activeCard.id}
                             onClick={() => recordConfidence(value)}
                           >
                             {value}
                           </Button>
                         ))}
                       </div>
+                      {savingReviewCardId === activeCard.id && (
+                        <p role="status" className="mt-2 text-xs text-foreground-muted">
+                          Saving review…
+                        </p>
+                      )}
+                      {reviewError && (
+                        <div className="mt-2">
+                          <InlineFeedback tone="destructive" title="Review not saved">
+                            {reviewError}
+                          </InlineFeedback>
+                        </div>
+                      )}
                     </div>
                   </div>
                 ) : (

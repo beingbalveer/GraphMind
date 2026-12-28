@@ -1,7 +1,13 @@
 "use client";
 import { useState } from "react";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import type { CurriculumView, CurriculumItemData } from "@/lib/roadmapTypes";
+import { buildPublicRoadmapUrl } from "@/lib/urls";
+import type {
+  CurriculumView,
+  CurriculumItemData,
+  DailyPlanData,
+} from "@/lib/roadmapTypes";
 import {
   curriculumChildren,
   selectedCoreTopics,
@@ -14,6 +20,16 @@ import { TopicRow } from "./TopicRow";
 import { MilestoneCard } from "./MilestoneCard";
 import { CurriculumGroup } from "./CurriculumGroup";
 import { SourcesList } from "./SourcesList";
+import { DailyPlanPanel } from "./DailyPlanPanel";
+export interface DailyPlanWorkspaceState {
+  plan: DailyPlanData | null;
+  loading: boolean;
+  error: string | null;
+  catchUpError: string | null;
+  catchingUp: boolean;
+  retry: () => void;
+  catchUp: () => void;
+}
 export function RoadmapWorkspace({
   view,
   mode,
@@ -23,6 +39,8 @@ export function RoadmapWorkspace({
   actionError,
   onSaved,
   onReload,
+  atRiskTopicIds,
+  dailyPlan,
 }: {
   view: CurriculumView;
   mode: "page" | "canvas";
@@ -32,9 +50,26 @@ export function RoadmapWorkspace({
   actionError?: string | null;
   onSaved?: (view: CurriculumView) => void;
   onReload?: () => Promise<void>;
+  atRiskTopicIds?: ReadonlySet<string>;
+  dailyPlan?: DailyPlanWorkspaceState;
 }) {
   const topics = selectedCoreTopics(view);
-  const next = topics.find((i) => view.progress[i.id]?.status !== "completed");
+  const onSave = view.canWrite !== false ? onSaved : undefined;
+  const hasDeadline = Boolean(view.profile.targetDate && view.profile.dailyMinutes);
+  const planTopics = new Map(
+    (dailyPlan?.plan?.topics ?? []).map((topic) => [topic.topicId, topic]),
+  );
+  const unlockedTopics = planTopics.size
+    ? topics.filter(
+        (item) => !planTopics.has(item.id) || planTopics.get(item.id)!.unlocked,
+      )
+    : topics;
+  const next = unlockedTopics.find(
+    (i) => view.progress[i.id]?.status !== "completed",
+  );
+  const nextLocked = [...planTopics.values()]
+    .filter((topic) => !topic.unlocked)
+    .sort((a, b) => a.day - b.day)[0];
   const [refineOpen, setRefineOpen] = useState(false);
   const [expanded, setExpanded] = useState(() => {
     const ids = new Set<string>();
@@ -60,15 +95,21 @@ export function RoadmapWorkspace({
     item: CurriculumItemData,
     includeFurther = false,
   ): React.ReactNode => {
-    if (item.kind === "topic")
+    if (item.kind === "topic") {
+      const lock = planTopics.get(item.id);
       return (
         <TopicRow
           key={item.id}
           topic={item}
           progress={view.progress[item.id]}
+          gate={view.gates?.[item.id]}
           onOpen={onOpenTopic}
+          atRisk={atRiskTopicIds?.has(item.id)}
+          locked={Boolean(lock && !lock.unlocked)}
+          unlockDate={lock && !lock.unlocked ? lock.date : undefined}
         />
       );
+    }
     const children = curriculumChildren(view, item.id).filter(
       (child) => includeFurther || child.path === "core",
     );
@@ -134,9 +175,21 @@ export function RoadmapWorkspace({
                       key={`${session.topicId}-${session.sequence}`}
                       topic={topic}
                       progress={view.progress[topic.id]}
+                      gate={view.gates?.[topic.id]}
                       onOpen={onOpenTopic}
                       effortMinutes={session.minutes}
                       sessionSequence={split ? session.sequence : undefined}
+                      atRisk={atRiskTopicIds?.has(topic.id)}
+                      locked={Boolean(
+                        planTopics.get(topic.id) &&
+                          !planTopics.get(topic.id)!.unlocked,
+                      )}
+                      unlockDate={
+                        planTopics.get(topic.id) &&
+                        !planTopics.get(topic.id)!.unlocked
+                          ? planTopics.get(topic.id)!.date
+                          : undefined
+                      }
                     />
                   );
                 })}
@@ -197,7 +250,7 @@ export function RoadmapWorkspace({
         <RoadmapCanvas view={view} onOpenTopic={onOpenTopic} />
         <div className="absolute bottom-4 left-4 max-w-sm">
           <CapacityWarning
-            onRefine={onSaved ? () => setRefineOpen(true) : undefined}
+            onRefine={onSave ? () => setRefineOpen(true) : undefined}
             validation={view.validation}
             onReview={
               onOpenTopic && topics[0]
@@ -206,16 +259,16 @@ export function RoadmapWorkspace({
             }
           />
         </div>
-        {onSaved && (
+        {onSave && (
           <div className="absolute right-4 top-4">
-            <RoadmapActions view={view} onSaved={onSaved} onReload={onReload} />
+            <RoadmapActions view={view} onSaved={onSave} onReload={onReload} />
           </div>
         )}
-        {refineOpen && onSaved && (
+        {refineOpen && onSave && (
           <RefinementModal
             view={view}
             onClose={() => setRefineOpen(false)}
-            onSaved={onSaved}
+            onSaved={onSave}
           />
         )}
       </div>
@@ -237,11 +290,11 @@ export function RoadmapWorkspace({
               ? ` · ${view.profile.weeklyMinutes / 60} hours/week`
               : " · Self paced"}
           </p>
-          {onSaved && (
+          {onSave && (
             <div className="float-right">
               <RoadmapActions
                 view={view}
-                onSaved={onSaved}
+                onSaved={onSave}
                 onReload={onReload}
               />
             </div>
@@ -249,13 +302,27 @@ export function RoadmapWorkspace({
           <h1 className="font-roadmap-display text-2xl font-normal leading-tight text-foreground sm:text-roadmap-title">
             {view.candidate.title}
           </h1>
+          {view.forkedFrom && (
+            <p
+              data-testid="roadmap-forked-from"
+              className="text-xs text-foreground-muted"
+            >
+              Forked from{" "}
+              <Link
+                href={buildPublicRoadmapUrl(view.forkedFrom.slug)}
+                className="font-medium text-primary hover:underline"
+              >
+                {view.forkedFrom.title}
+              </Link>
+            </p>
+          )}
           <p className="reading-text max-w-2xl text-reading-foreground">
             {view.candidate.outcome}
           </p>
           <p className="text-xs text-foreground-muted">
             {completed} of {topics.length} topics completed
           </p>
-          {next && onStartTopic && (
+          {next && onStartTopic && view.canWrite !== false && (
             <Button disabled={opening} onClick={() => onStartTopic(next.id)}>
               {opening
                 ? "Opening lesson…"
@@ -264,7 +331,13 @@ export function RoadmapWorkspace({
                   : "Start learning"}
             </Button>
           )}
-          {!next && (
+          {!next && nextLocked && (
+            <p className="text-sm text-foreground-muted">
+              Today’s unlocks are complete. The next lesson unlocks on{" "}
+              {nextLocked.date}.
+            </p>
+          )}
+          {!next && !nextLocked && (
             <p className="text-sm text-foreground-muted">
               Core path completed. Explore further learning when you’re ready.
             </p>
@@ -272,13 +345,29 @@ export function RoadmapWorkspace({
         </div>
         <CapacityWarning
           validation={view.validation}
-          onRefine={onSaved ? () => setRefineOpen(true) : undefined}
+          onRefine={onSave ? () => setRefineOpen(true) : undefined}
           onReview={
             onOpenTopic && topics[0]
               ? () => onOpenTopic(topics[0].id)
               : undefined
           }
         />
+        {dailyPlan && hasDeadline && (
+          <DailyPlanPanel
+            workspaceId={view.workspaceId}
+            profile={view.profile}
+            plan={dailyPlan.plan}
+            loading={dailyPlan.loading}
+            error={dailyPlan.error}
+            catchUpError={dailyPlan.catchUpError}
+            catchingUp={dailyPlan.catchingUp}
+            canWrite={view.canWrite !== false}
+            progress={view.progress}
+            onOpenTopic={onOpenTopic}
+            onRetry={dailyPlan.retry}
+            onCatchUp={dailyPlan.catchUp}
+          />
+        )}
         {actionError && (
           <p role="alert" className="text-xs text-destructive">
             {actionError}
@@ -330,11 +419,11 @@ export function RoadmapWorkspace({
           </div>
         </CurriculumGroup>
       </div>
-      {refineOpen && onSaved && (
+      {refineOpen && onSave && (
         <RefinementModal
           view={view}
           onClose={() => setRefineOpen(false)}
-          onSaved={onSaved}
+          onSaved={onSave}
         />
       )}
     </main>

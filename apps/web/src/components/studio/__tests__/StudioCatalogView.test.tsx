@@ -17,6 +17,7 @@ const roadmaps: PublicRoadmapSummary[] = [
     topicCount: 12,
     snapshotVersion: "2026-10-15.1",
     tags: ["python", "fastapi"],
+    authorLabel: "Ada Lovelace",
     updatedAt: "2026-10-15T10:00:00Z",
   },
   {
@@ -84,6 +85,9 @@ describe("StudioCatalogView (LSI-029)", () => {
     expect(within(card).getByText("4 weeks")).toBeInTheDocument();
     expect(within(card).getByText("6 h/week")).toBeInTheDocument();
     expect(within(card).getByText("python")).toBeInTheDocument();
+    expect(within(card).getByTestId("public-roadmap-author-python-backend")).toHaveTextContent(
+      "By Ada Lovelace",
+    );
 
     expect(screen.getByText("2 roadmaps published")).toBeInTheDocument();
 

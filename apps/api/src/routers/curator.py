@@ -1,5 +1,5 @@
 from database import get_db
-from dependencies import require_workspace_read, require_workspace_write
+from dependencies import require_workspace_edit, require_workspace_read
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from models.workspace import Workspace
 from schemas.curator import (
@@ -41,7 +41,7 @@ async def adopt_knowledge_gap(
     workspace_id: str,
     gap_id: str,
     payload: AdoptGapRequest = AdoptGapRequest(),
-    _auth_ws: Workspace = Depends(require_workspace_write),
+    _auth_ws: Workspace = Depends(require_workspace_edit),
     db: AsyncSession = Depends(get_db),
 ) -> ConceptResponse:
     """

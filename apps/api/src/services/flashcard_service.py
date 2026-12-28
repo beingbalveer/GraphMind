@@ -308,6 +308,25 @@ class FlashcardService:
         return [FlashcardResponse.model_validate(c) for c in cards]
 
     @classmethod
+    async def list_for_workspace(
+        cls,
+        db: AsyncSession,
+        workspace_id: str,
+    ) -> list[FlashcardResponse]:
+        stmt = (
+            select(FlashcardModel)
+            .where(FlashcardModel.workspace_id == workspace_id)
+            .order_by(
+                FlashcardModel.created_at.desc(),
+                FlashcardModel.position.asc(),
+                FlashcardModel.id.asc(),
+            )
+        )
+        result = await db.execute(stmt)
+        cards = result.scalars().all()
+        return [FlashcardResponse.model_validate(c) for c in cards]
+
+    @classmethod
     async def update_card(
         cls,
         db: AsyncSession,

@@ -9,11 +9,7 @@
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest",
-    "prototype:dev": "vite --config prototype/vite.config.ts --host 127.0.0.1 --port 3400",
-    "prototype:build": "vite build --config prototype/vite.config.ts",
-    "prototype:typecheck": "tsc --noEmit -p prototype/tsconfig.json",
-    "prototype:test": "vitest run --config vitest.config.ts prototype/src"
+    "test:watch": "vitest"
   },
   "dependencies": {
     "@base-ui/react": "^1.8.0",
@@ -29,6 +25,7 @@
     "@xyflow/react": "^12.4.2",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "dexie": "^4.4.7",
     "highlight.js": "11.11.2",
     "katex": "^0.18.4",
     "lucide-react": "^0.475.0",
@@ -56,11 +53,11 @@
     "axe-core": "4.13.0",
     "eslint": "^8.57.1",
     "eslint-config-next": "^15.1.7",
+    "fake-indexeddb": "^6.2.9",
     "jsdom": "^26.1.0",
     "postcss": "^8.5.2",
     "tailwindcss": "^4.0.7",
     "typescript": "^5.7.3",
-    "vite": "5.4.21",
     "vitest": "^2.1.9"
   }
 }

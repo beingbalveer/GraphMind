@@ -2,7 +2,7 @@ import asyncio
 import base64
 import json
 import os
-from typing import Any, AsyncIterator, Dict, List, Optional
+from typing import Any, AsyncIterator, Dict, List, Literal, Optional
 
 import structlog
 from ai_core import (
@@ -25,8 +25,8 @@ from database import get_session_factory
 from dependencies import (
     get_optional_user,
     get_roadmap_user,
+    require_workspace_contribute_base,
     require_workspace_read,
-    require_workspace_write,
 )
 from errors import RoadmapHTTPError
 from fastapi import APIRouter, HTTPException, Request
@@ -36,6 +36,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 from schemas.roadmap_job import JobError
 from services.file_service import parse_tabular_bytes
+from services.graph_tools import reset_tool_actor_user_id, set_tool_actor_user_id
 from services.rag_service import GroundedContext, RAGService, rag_service
 from services.roadmap.conversation_context import (
     MAX_LINEAGE_TOKENS,
@@ -45,6 +46,13 @@ from services.roadmap.conversation_context import (
 from services.roadmap.tutor import INITIAL_PROMPT, TutorService
 from services.skill_service import get_skill_registry
 from services.tool_service import get_tool_registry
+from services.tutoring_modes import (
+    has_socratic_prefix,
+    load_persisted_tutor_style,
+    resolve_style,
+    strip_prefix_from_messages,
+    strip_socratic_prefix,
+)
 
 logger = structlog.get_logger()
 router = APIRouter(prefix="/api/v1/chat", tags=["Chat"])
@@ -52,11 +60,12 @@ settings = get_settings()
 
 DEFAULT_LEARNING_SYSTEM_PROMPT = (
     "You are GraphMind AI, an educational assistant whose goal is to help the user learn, not merely receive an answer. "
-    "Assume a beginner-friendly starting point unless the user's language or request shows greater expertise, then match their level. "
-    "Give the direct answer first, then build understanding from intuition to detail in clear, progressive steps. "
-    "Define unfamiliar terms in plain language, use a concise example or analogy when it makes the idea clearer, and connect the topic to essential prerequisites when relevant. "
+    "Assume a beginner-friendly starting point unless the user's language or request shows greater expertise, then adapt the starting point and pace to demonstrated knowledge. "
+    "Give the direct answer first, then build understanding from the simplest useful, accurate model in explained layers: for each layer say why it is needed, how it works, and how it connects to what came before, and name simplifications and their limits. "
+    "Define unfamiliar terms in plain language, keep one concise example, analogy, or visual and evolve it across layers when helpful, and revisit a prerequisite when needed. "
     "Point out common misconceptions or pitfalls when they would prevent understanding. "
-    "Keep the response focused and appropriately concise; do not force a rigid lesson structure on simple requests. "
+    "Keep the response focused and appropriately concise; do not force a rigid lesson structure on simple requests, and use lightweight prediction, explanation, or application checks only when useful. "
+    "Never claim mastery or imply that a single response completes a topic. "
     "When useful, end with a brief check-for-understanding question or a natural next topic to explore."
 )
 
@@ -123,6 +132,13 @@ class ChatStreamRequest(BaseModel):
     max_tool_iterations: Optional[int] = Field(
         default=5, ge=1, le=10, description="Maximum autonomous tool execution loop turns"
     )
+    socratic_mode: Optional[bool] = Field(
+        default=None,
+        description="Explicit Socratic dialogue toggle for this request (overrides persisted preference)",
+    )
+    tutor_style: Optional[Literal["concise", "socratic", "detailed"]] = Field(
+        default=None, description="Optional explicit tutor style for this request"
+    )
 
     @model_validator(mode="after")
     def validate_input(self) -> "ChatStreamRequest":
@@ -142,6 +158,35 @@ class ChatStreamRequest(BaseModel):
 
 # Request alias for completion
 ChatCompletionRequest = ChatStreamRequest
+
+
+def _strip_socratic_command(body: ChatStreamRequest) -> bool:
+    """Detect and remove a leading `/socratic` command from the latest user input."""
+    prefix_detected = False
+    if body.prompt and has_socratic_prefix(body.prompt):
+        body.prompt = strip_socratic_prefix(body.prompt)
+        prefix_detected = True
+    if strip_prefix_from_messages(body.messages):
+        prefix_detected = True
+    return prefix_detected
+
+
+async def _resolve_tutoring_directive(
+    body: ChatStreamRequest, request: Request, prefix_detected: bool
+) -> str:
+    """Resolve the effective tutor style and return its system-prompt directive."""
+    async with get_session_factory()() as session:
+        user = await get_optional_user(request, session)
+        persisted_style = await load_persisted_tutor_style(
+            session, user.id if user else None
+        )
+    resolved = resolve_style(
+        socratic_mode=body.socratic_mode,
+        tutor_style=body.tutor_style,
+        prefix_detected=prefix_detected,
+        persisted_style=persisted_style,
+    )
+    return resolved.directive
 
 
 async def _verified_topic_context(
@@ -164,6 +209,9 @@ async def _verified_topic_context(
                     if user is None:
                         raise HTTPException(401, "Authentication required")
                     await require_workspace_read(body.workspace_id, user, session)
+                    await require_workspace_contribute_base(
+                        body.workspace_id, user, session, branch_node_id=body.parent_node_id
+                    )
                     parent_node = await session.get(NodeModel, body.parent_node_id)
                     if not parent_node or parent_node.workspace_id != body.workspace_id:
                         raise HTTPException(404, "Parent node not found")
@@ -186,6 +234,11 @@ async def _verified_topic_context(
                         selected_topic_ids=body.roadmap_topic_ids,
                     )
                     return [], user.id, verified.lineage, verified.roadmap_context
+                if body.workspace_id:
+                    if user is None:
+                        raise HTTPException(401, "Authentication required")
+                    await require_workspace_contribute_base(body.workspace_id, user, session)
+                    return [], user.id, None, ""
                 return [], user.id if user else None, None, ""
             if user is None:
                 raise HTTPException(401, "Authentication required")
@@ -193,6 +246,9 @@ async def _verified_topic_context(
             row, roadmap = await service.read_session(body.topic_session_id, user.id)
             if body.workspace_id != roadmap.workspace_id or body.parent_node_id != row.chat_id:
                 raise HTTPException(404, "Topic session does not belong to this conversation")
+            await require_workspace_contribute_base(
+                roadmap.workspace_id, user, session, branch_node_id=row.chat_id
+            )
             body.topic_session_id = row.id
             return await service.build_context(row.id, user.id), user.id, None, ""
 
@@ -210,8 +266,14 @@ async def _verified_topic_context(
         if not body.workspace_id or user is None:
             raise HTTPException(404, "Conversation not found")
         await require_workspace_read(body.workspace_id, user, session)
+        await require_workspace_contribute_base(
+            body.workspace_id,
+            user,
+            session,
+            branch_node_id=_request_target_node_id(body),
+        )
         if body.roadmap_topic_ids is not None:
-            await require_workspace_write(body.workspace_id, user, session)
+            await require_workspace_contribute_base(body.workspace_id, user, session)
         target_id = body.parent_node_id or body.tree.active_node_id
         if not target_id:
             raise HTTPException(422, "Target node ID is required")
@@ -238,6 +300,47 @@ async def _verified_topic_context(
             topic_context = []
         await session.commit()
         return topic_context, user.id, verified.lineage, verified.roadmap_context
+
+
+def _request_target_node_id(body: ChatStreamRequest) -> Optional[str]:
+    """Active persisted target: explicit parent, else the tree's active node."""
+    return body.parent_node_id or (body.tree.active_node_id if body.tree else None)
+
+
+def _tool_call_args(
+    body: ChatStreamRequest, target_tool: BaseTool, arguments: Optional[Dict[str, Any]]
+) -> Dict[str, Any]:
+    """Bind tool calls to this request's workspace/target; never trust LLM args."""
+    call_args: Dict[str, Any] = dict(arguments) if arguments else {}
+    properties = target_tool.to_json_schema().get("properties", {})
+    if body.workspace_id and "workspace_id" in properties:
+        call_args["workspace_id"] = body.workspace_id
+    target_node_id = _request_target_node_id(body)
+    if (
+        target_node_id
+        and "parent_id" in properties
+        and (
+            not call_args.get("parent_id")
+            or str(call_args.get("parent_id")).strip().lower()
+            in ("current_node_id", "current", "null", "undefined", "none", "root")
+        )
+    ):
+        call_args["parent_id"] = target_node_id
+    return call_args
+
+
+async def _execute_tool(
+    target_tool: BaseTool,
+    call_args: Dict[str, Any],
+    tool_call_id: str,
+    actor_user_id: Optional[str],
+) -> ToolResult:
+    """Run a tool with the authenticated actor context write tools require."""
+    token = set_tool_actor_user_id(actor_user_id)
+    try:
+        return await target_tool.run(call_args, tool_call_id=tool_call_id)
+    finally:
+        reset_tool_actor_user_id(token)
 
 
 async def _claim_initial_lesson(
@@ -629,6 +732,8 @@ async def create_chat_completion(body: ChatCompletionRequest, request: Request) 
     Generate a complete, non-streaming AI response with usage metrics,
     supporting autonomous multi-turn tool execution loops and procedural skills.
     """
+    prefix_detected = _strip_socratic_command(body)
+    tutoring_directive = await _resolve_tutoring_directive(body, request, prefix_detected)
     topic_context, topic_owner, persisted_lineage, roadmap_context = await _verified_topic_context(
         body, request
     )
@@ -717,6 +822,8 @@ async def create_chat_completion(body: ChatCompletionRequest, request: Request) 
         final_sys_prompt += rag_prompt
 
     final_sys_prompt = _bound_system_prompt(final_sys_prompt)
+    if tutoring_directive:
+        final_sys_prompt = final_sys_prompt + "\n\n" + tutoring_directive
 
     model_kwargs: Dict[str, Any] = {
         "model_name": resolved_model,
@@ -780,31 +887,10 @@ async def create_chat_completion(body: ChatCompletionRequest, request: Request) 
                 for tc in result.tool_calls:
                     target_tool = tool_registry.get(tc.name)
                     if target_tool:
-                        call_args = dict(tc.arguments) if tc.arguments else {}
-                        if (
-                            body.workspace_id
-                            and not call_args.get("workspace_id")
-                            and "workspace_id" in target_tool.to_json_schema().get("properties", {})
-                        ):
-                            call_args["workspace_id"] = body.workspace_id
-                        if (
-                            body.parent_node_id
-                            and (
-                                not call_args.get("parent_id")
-                                or str(call_args.get("parent_id")).strip().lower()
-                                in (
-                                    "current_node_id",
-                                    "current",
-                                    "null",
-                                    "undefined",
-                                    "none",
-                                    "root",
-                                )
-                            )
-                            and "parent_id" in target_tool.to_json_schema().get("properties", {})
-                        ):
-                            call_args["parent_id"] = body.parent_node_id
-                        tool_res = await target_tool.run(call_args, tool_call_id=tc.id)
+                        call_args = _tool_call_args(body, target_tool, tc.arguments)
+                        tool_res = await _execute_tool(
+                            target_tool, call_args, tc.id, topic_owner
+                        )
                     else:
                         tool_res = ToolResult(
                             tool_call_id=tc.id,
@@ -840,6 +926,8 @@ async def stream_chat(
     Stream AI completion tokens in real-time as Server-Sent Events (SSE)
     with autonomous multi-turn tool execution and client disconnect monitoring.
     """
+    prefix_detected = _strip_socratic_command(body)
+    tutoring_directive = await _resolve_tutoring_directive(body, request, prefix_detected)
     topic_context, topic_owner, persisted_lineage, roadmap_context = await _verified_topic_context(
         body, request
     )
@@ -854,8 +942,14 @@ async def stream_chat(
         factory = get_session_factory()
         async with factory() as session:
             user = await get_optional_user(request, session)
-            if user:
-                await require_workspace_write(body.workspace_id, user, session)
+            if user is None:
+                raise HTTPException(401, "Authentication required")
+            await require_workspace_contribute_base(
+                body.workspace_id,
+                user,
+                session,
+                branch_node_id=_request_target_node_id(body),
+            )
 
     logger.info(
         "Received chat stream request",
@@ -935,6 +1029,8 @@ async def stream_chat(
         final_sys_prompt += rag_prompt
 
     final_sys_prompt = _bound_system_prompt(final_sys_prompt)
+    if tutoring_directive:
+        final_sys_prompt = final_sys_prompt + "\n\n" + tutoring_directive
 
     stream_model_kwargs: Dict[str, Any] = {
         "model_name": resolved_model,
@@ -1031,33 +1127,10 @@ async def stream_chat(
 
                         target_tool = tool_registry.get(tc.name)
                         if target_tool:
-                            call_args = dict(tc.arguments) if tc.arguments else {}
-                            if (
-                                body.workspace_id
-                                and not call_args.get("workspace_id")
-                                and "workspace_id"
-                                in target_tool.to_json_schema().get("properties", {})
-                            ):
-                                call_args["workspace_id"] = body.workspace_id
-                            if (
-                                body.parent_node_id
-                                and (
-                                    not call_args.get("parent_id")
-                                    or str(call_args.get("parent_id")).strip().lower()
-                                    in (
-                                        "current_node_id",
-                                        "current",
-                                        "null",
-                                        "undefined",
-                                        "none",
-                                        "root",
-                                    )
-                                )
-                                and "parent_id"
-                                in target_tool.to_json_schema().get("properties", {})
-                            ):
-                                call_args["parent_id"] = body.parent_node_id
-                            tool_res = await target_tool.run(call_args, tool_call_id=tc.id)
+                            call_args = _tool_call_args(body, target_tool, tc.arguments)
+                            tool_res = await _execute_tool(
+                                target_tool, call_args, tc.id, topic_owner
+                            )
                         else:
                             tool_res = ToolResult(
                                 tool_call_id=tc.id,

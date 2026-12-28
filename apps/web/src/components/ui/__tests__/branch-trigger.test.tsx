@@ -1,7 +1,6 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { BranchChatPane } from "@/components/chat/BranchChatPane";
 import { SidePeekBranchSheet } from "@/components/chat/SidePeekBranchSheet";
 import type { ConversationTree } from "@graphmind/shared";
 
@@ -11,12 +10,10 @@ const tree: ConversationTree = {
 };
 
 describe("real branch menu triggers", () => {
-  it.each(["primary", "side"])("reveals %s branch controls for keyboard focus and after Escape", async (surface) => {
+  it("reveals side branch controls for keyboard focus and after Escape", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
-    render(surface === "primary"
-      ? <BranchChatPane tree={tree} branchLeafNodeId="branch" onClose={vi.fn()} onSelectBranchLeaf={vi.fn()} onSendBranchMessage={vi.fn()} onSendNewSiblingBranch={vi.fn()} />
-      : <SidePeekBranchSheet tree={tree} isOpen historyStack={[{ nodeId: "branch" }]} historyIndex={0} onClose={vi.fn()} onNavigateBack={vi.fn()} onNavigateForward={vi.fn()} onPushBranch={vi.fn()} onPromoteToPrimary={vi.fn()} onSendMessage={vi.fn()} />);
-    const trigger = screen.getByRole("button", { name: surface === "primary" ? "Branch tab options" : "Side branch tab options" });
+    render(<SidePeekBranchSheet tree={tree} isOpen historyStack={[{ nodeId: "branch" }]} historyIndex={0} onClose={vi.fn()} onNavigateBack={vi.fn()} onNavigateForward={vi.fn()} onPushBranch={vi.fn()} onPromoteToPrimary={vi.fn()} onSendMessage={vi.fn()} />);
+    const trigger = screen.getByRole("button", { name: "Side branch tab options" });
     act(() => trigger.focus());
     expect(trigger).toHaveFocus();
     const wrapper = trigger.parentElement!;

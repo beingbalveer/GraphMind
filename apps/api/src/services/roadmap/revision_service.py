@@ -33,7 +33,9 @@ from schemas.roadmap_edit import (
     RevisionSummary,
 )
 from schemas.roadmap_job import JobCheckpoint, JobSnapshot, PromotionSourceSnapshot
+from services.rbac import PERM_CONTENT_EDIT
 from services.roadmap.curriculum_repository import CurriculumRepository
+from services.roadmap.daily_plan import DailyScheduleError, refresh_active_plan
 from services.roadmap.progress import ProgressService
 from services.roadmap.tutor import TutorService
 from services.roadmap.validation import validate_curriculum
@@ -68,7 +70,7 @@ class RevisionService:
 
     async def _view(self, workspace_id: str, owner_id: str, write: bool = True) -> CurriculumView:
         if write:
-            await ProgressService(self.session).authorize(workspace_id, owner_id)
+            await ProgressService(self.session).authorize(workspace_id, owner_id, permission=PERM_CONTENT_EDIT)
         else:
             user = await self.session.get(User, owner_id)
             if user is None:
@@ -114,7 +116,7 @@ class RevisionService:
             raise HTTPException(404, "Roadmap not found")
         if roadmap.current_revision_id != base_id:
             raise RevisionConflictError("Roadmap changed; reload before saving edits")
-        await ProgressService(self.session).authorize(view.workspace_id, owner_id)
+        await ProgressService(self.session).authorize(view.workspace_id, owner_id, permission=PERM_CONTENT_EDIT)
         removed = {i.id for i in view.candidate.items if i.participation == "active"} - {
             i.id for i in candidate.items if i.participation == "active"
         }
@@ -131,9 +133,19 @@ class RevisionService:
         report = validate_curriculum(candidate, view.profile, sources, manual=True)
         if not report.valid:
             raise RevisionValidationError(report)
-        await CurriculumRepository(self.session, owner_id).save_revision(
+        revision_id = await CurriculumRepository(self.session, owner_id).save_revision(
             view.roadmap_id, base_id, candidate, sources, report, "active"
         )
+        try:
+            await refresh_active_plan(
+                self.session,
+                roadmap_id=view.roadmap_id,
+                revision_id=revision_id,
+                candidate=candidate,
+                profile=view.profile,
+            )
+        except DailyScheduleError as error:
+            raise RevisionValidationError(message=str(error)) from None
         result = await CurriculumRepository(self.session, owner_id).read(view.workspace_id)
         assert result is not None
         logger.info(
@@ -294,12 +306,22 @@ class RevisionService:
             raise HistoryRemovalRequiredError(
                 "These changes archive topics with saved learning history"
             )
-        await ProgressService(self.session).authorize(workspace_id, owner_id)
+        await ProgressService(self.session).authorize(workspace_id, owner_id, permission=PERM_CONTENT_EDIT)
         previous = await self.session.get(CurriculumRevision, base_revision_id)
         assert previous is not None
         previous.status = "archived"
         revision.status = "active"
         roadmap.current_revision_id = revision.id
+        try:
+            await refresh_active_plan(
+                self.session,
+                roadmap_id=roadmap.id,
+                revision_id=revision.id,
+                candidate=proposed.candidate,
+                profile=view.profile,
+            )
+        except DailyScheduleError as error:
+            raise RevisionValidationError(message=str(error)) from None
         proposal_job = await self.session.scalar(
             select(RoadmapJob).where(
                 RoadmapJob.operation == "refine",
@@ -491,6 +513,8 @@ class RevisionService:
             background=base.profile.background,
             duration=base.profile.duration,
             hours_per_week=base.profile.hours_per_week,
+            target_date=base.profile.target_date,
+            daily_minutes=base.profile.daily_minutes,
         )
         jobs = JobRepository(self.session)
         job = await jobs.create(

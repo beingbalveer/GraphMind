@@ -769,6 +769,13 @@ export function StudioTutorChat({
           <textarea
             ref={textareaRef}
             data-testid="tutor-chat-input"
+            aria-label={
+              activeBranchState
+                ? "Ask a new branch question"
+                : quotedPassage
+                ? "Ask about this quoted passage"
+                : "Message AI Tutor"
+            }
             value={input}
             onChange={handleInputChange}
             onKeyDown={handleKeyDown}

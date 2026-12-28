@@ -44,6 +44,8 @@ interface CommandPaletteProps {
   workspaceId?: string;
   /** Navigate to a canonical result URL (built with @/lib/urls). */
   onNavigateResult?: (url: string) => void;
+  /** Shared ref so the `/` shortcut can focus the search input reliably. */
+  searchInputRef?: React.RefObject<HTMLInputElement | null>;
 }
 
 /** Minimum query length before hitting the server search endpoint. */
@@ -63,6 +65,7 @@ export function CommandPalette({
   onClearChat,
   workspaceId,
   onNavigateResult,
+  searchInputRef,
 }: CommandPaletteProps) {
   const [query, setQuery] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -307,6 +310,7 @@ export function CommandPalette({
         {/* Search Input Bar */}
         <div className="h-13 px-3 border-b border-border flex items-center space-x-2 shrink-0">
           <Input
+            ref={searchInputRef}
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);

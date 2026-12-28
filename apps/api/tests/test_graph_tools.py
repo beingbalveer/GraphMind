@@ -6,6 +6,8 @@ from services.graph_tools import (
     FetchUrlTool,
     SearchGraphTool,
     TraverseLineageTool,
+    reset_tool_actor_user_id,
+    set_tool_actor_user_id,
 )
 
 
@@ -122,6 +124,7 @@ async def test_create_subnode_tool() -> None:
             json={"name": "Subnode Creation Test"},
         )
         ws_id = ws_resp.json()["id"]
+        token = set_tool_actor_user_id("usr_default_admin")
 
         try:
             # Create Parent
@@ -179,6 +182,7 @@ async def test_create_subnode_tool() -> None:
             assert any("Quiz: What is a bounded context?" in c for c in node_contents)
             assert any("Follow-up note on DDD patterns" in c for c in node_contents)
         finally:
+            reset_tool_actor_user_id(token)
             await client.delete(f"/api/v1/workspaces/{ws_id}")
 
 

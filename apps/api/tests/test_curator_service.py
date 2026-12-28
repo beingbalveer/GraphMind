@@ -164,6 +164,129 @@ async def test_gap_analysis_weak_retention() -> None:
 
 
 @pytest.mark.asyncio
+async def test_gap_priority_ranks_shallow_weak_gap_ahead_of_missing() -> None:
+    """
+    Shallow/weak prerequisites receive a higher priority rank than merely
+    missing prerequisites with comparable impact, and expose depth hints.
+    """
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        ws_resp = await client.post(
+            "/api/v1/workspaces",
+            json={"name": "Gap Priority Workspace"},
+        )
+        assert ws_resp.status_code == 201
+        ws_id = ws_resp.json()["id"]
+
+        # Missing prerequisite: Event Loop is absent while Asyncio is explored.
+        await client.post(
+            f"/api/v1/workspaces/{ws_id}/concepts",
+            json={
+                "name": "Asyncio High-Level APIs",
+                "masteryLevel": "explored",
+                "confidenceScore": 0.75,
+            },
+        )
+
+        # Shallow/weak prerequisite: ACID is explored with low confidence and no depth.
+        await client.post(
+            f"/api/v1/workspaces/{ws_id}/concepts",
+            json={
+                "name": "ACID Transactions & Isolation Levels",
+                "masteryLevel": "explored",
+                "confidenceScore": 0.2,
+            },
+        )
+        await client.post(
+            f"/api/v1/workspaces/{ws_id}/concepts",
+            json={
+                "name": "Connection Pooling & Pool Sizing",
+                "masteryLevel": "explored",
+                "confidenceScore": 0.85,
+            },
+        )
+
+        gaps_resp = await client.get(f"/api/v1/workspaces/{ws_id}/curator/gaps")
+        assert gaps_resp.status_code == 200
+        gaps = gaps_resp.json()["gaps"]
+        assert len(gaps) >= 2
+
+        acid_gap = next(g for g in gaps if g["id"] == "db:acid_transactions")
+        missing_gap = next(g for g in gaps if g["id"] == "python:event_loop")
+
+        assert acid_gap["status"] == "weak_retention"
+        assert acid_gap["explorationDepth"] == "surface"
+        assert acid_gap["priorityRank"] == 1
+        assert missing_gap["priorityRank"] > acid_gap["priorityRank"]
+        assert acid_gap["priorityScore"] > missing_gap["priorityScore"]
+        assert any("weak retention" in factor for factor in acid_gap["priorityFactors"])
+        assert any("surface exploration depth" in factor for factor in acid_gap["priorityFactors"])
+        assert [g["priorityRank"] for g in gaps] == list(range(1, len(gaps) + 1))
+
+
+@pytest.mark.asyncio
+async def test_gap_analysis_uses_shared_node_depth_aggregation() -> None:
+    """A prerequisite linked to a multi-question branch reports moderate depth."""
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        ws_resp = await client.post(
+            "/api/v1/workspaces",
+            json={"name": "Gap Depth Workspace"},
+        )
+        assert ws_resp.status_code == 201
+        ws_id = ws_resp.json()["id"]
+
+        parent_id = None
+        leaf_id = ""
+        for index in range(3):
+            user_resp = await client.post(
+                f"/api/v1/workspaces/{ws_id}/nodes",
+                json={
+                    "role": "user",
+                    "content": f"Question {index + 1}",
+                    **({"parentId": parent_id} if parent_id else {}),
+                },
+            )
+            assert user_resp.status_code == 201
+            user_id = user_resp.json()["id"]
+            assistant_resp = await client.post(
+                f"/api/v1/workspaces/{ws_id}/nodes",
+                json={
+                    "parentId": user_id,
+                    "role": "assistant",
+                    "content": f"Answer {index + 1}",
+                },
+            )
+            assert assistant_resp.status_code == 201
+            leaf_id = assistant_resp.json()["id"]
+            parent_id = leaf_id
+
+        await client.post(
+            f"/api/v1/workspaces/{ws_id}/concepts",
+            json={
+                "name": "ACID Transactions & Isolation Levels",
+                "masteryLevel": "explored",
+                "confidenceScore": 0.2,
+                "nodeIds": [leaf_id],
+            },
+        )
+        await client.post(
+            f"/api/v1/workspaces/{ws_id}/concepts",
+            json={
+                "name": "Connection Pooling & Pool Sizing",
+                "masteryLevel": "explored",
+                "confidenceScore": 0.85,
+            },
+        )
+
+        gaps_resp = await client.get(f"/api/v1/workspaces/{ws_id}/curator/gaps")
+        assert gaps_resp.status_code == 200
+        gaps = gaps_resp.json()["gaps"]
+        acid_gap = next(g for g in gaps if g["id"] == "db:acid_transactions")
+        assert acid_gap["status"] == "weak_retention"
+        assert acid_gap["explorationDepth"] == "moderate"
+        assert any("moderate exploration depth" in factor for factor in acid_gap["priorityFactors"])
+
+
+@pytest.mark.asyncio
 async def test_curator_workspace_not_found() -> None:
     """
     Verify 404 is returned for non-existent workspace IDs.

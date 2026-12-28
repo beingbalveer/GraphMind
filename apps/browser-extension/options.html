@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>GraphMind Extension Settings</title>
+    <link rel="stylesheet" href="extension.css" />
+  </head>
+  <body>
+    <main class="panel options-panel">
+      <header class="panel-header">
+        <div>
+          <h1>GraphMind Extension Settings</h1>
+          <p class="muted">Connect the clipper to your GraphMind workspace.</p>
+        </div>
+      </header>
+
+      <form id="settings-form" class="stack" novalidate>
+        <label class="field" for="base-url">
+          <span>GraphMind base URL</span>
+          <input
+            id="base-url"
+            name="baseUrl"
+            type="url"
+            inputmode="url"
+            placeholder="http://localhost:3300"
+            required
+            autocomplete="off"
+          />
+          <small class="hint">
+            The web app origin (default http://localhost:3300) or a direct API origin.
+            Host permission is requested for this origin.
+          </small>
+        </label>
+
+        <label class="field" for="workspace-select">
+          <span>Active workspace</span>
+          <select id="workspace-select" name="workspaceId">
+            <option value="">First workspace automatically</option>
+          </select>
+        </label>
+
+        <label class="field" for="api-token">
+          <span>API bearer token (optional)</span>
+          <input
+            id="api-token"
+            name="token"
+            type="password"
+            placeholder="Leave blank to keep the saved token"
+            autocomplete="off"
+          />
+          <small class="hint">
+            Leave blank to use your signed-in GraphMind browser session cookie when available.
+          </small>
+        </label>
+
+        <label class="checkbox" for="clear-token">
+          <input id="clear-token" type="checkbox" />
+          <span>Remove the saved API token</span>
+        </label>
+
+        <div class="actions">
+          <button type="button" id="test-connection" class="secondary">Test connection</button>
+          <button type="submit" id="save-settings" class="primary">Save settings</button>
+        </div>
+      </form>
+
+      <p id="status" class="status" role="status" aria-live="polite"></p>
+      <div class="footer-links">
+        <a id="open-graphmind" class="link" href="#" target="_blank" rel="noreferrer">
+          Open GraphMind
+        </a>
+        <button type="button" id="back-to-clipper" class="link-button">Back to clipper</button>
+      </div>
+    </main>
+    <script type="module" src="options.js"></script>
+  </body>
+</html>

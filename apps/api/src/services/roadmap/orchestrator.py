@@ -70,7 +70,13 @@ from services.roadmap.prompts import (
 from services.roadmap.revision_service import identity_review_issues
 from services.roadmap.tools import RoadmapTool
 from services.roadmap.validation import validate_curriculum
-from services.roadmap.workload import WorkloadError, normalize_profile, schedule_core
+from services.roadmap.workload import (
+    WorkloadError,
+    capacity_minutes,
+    has_deadline,
+    normalize_profile,
+    schedule_core,
+)
 from sqlalchemy import select
 from structlog import get_logger
 
@@ -1080,11 +1086,13 @@ class RoadmapStageExecutor:
                         if i.kind == "topic" and i.path == "core"
                     )
                     profile = job.checkpoint.profile
-                    capacity = (
-                        profile.study_weeks * profile.weekly_minutes
-                        if profile.study_weeks is not None and profile.weekly_minutes is not None
-                        else None
-                    )
+                    capacity = capacity_minutes(profile)
+                    if has_deadline(profile):
+                        raise ValueError(
+                            f"Selected core requires {minutes} minutes; available deadline capacity is "
+                            f"{capacity} minutes ({profile.daily_minutes} minutes/day before "
+                            f"{profile.target_date}). " + "; ".join(pacing)
+                        )
                     raise ValueError(
                         f"Selected core requires {minutes} minutes; available capacity is "
                         f"{capacity} minutes. " + "; ".join(pacing)
@@ -1142,9 +1150,10 @@ class RoadmapStageExecutor:
                 )
             # Optional pacing stays unknown unless the learner supplied it in a clarification.
             values = job.request.model_dump()
-            for field in ("duration", "hours_per_week"):
-                if values[field] is None and job.checkpoint.clarification_answers:
-                    values[field] = getattr(inferred, field)
+            if not has_deadline(job.request):
+                for field in ("duration", "hours_per_week"):
+                    if values[field] is None and job.checkpoint.clarification_answers:
+                        values[field] = getattr(inferred, field)
             normalized = normalize_profile(RoadmapRequest.model_validate(values))
             job.checkpoint.profile = LearningProfile(
                 **normalized.model_dump(exclude={"outcome", "assumptions", "known_skills"}),

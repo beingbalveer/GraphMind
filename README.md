@@ -268,6 +268,7 @@ model-created fixture tables cannot conceal a broken migration.
 - 🔗 [**URL Routing Contract**](docs/URL_DESIGN.md): Canonical URL hierarchy and routing contract (ADR-0006).
 - 🔬 [**Feature Research**](docs/FEATURE_RESEARCH.md): Deep-dive feature research and competitive benchmarks.
 - 📌 [**Master Project Context**](PROJECT_CONTEXT.md): Authoritative context document for contributors and AI coding assistants.
+- 🏗️ [**Connection Pooling & Read Replicas**](docs/operations/pgbouncer-read-replicas.md): Optional PgBouncer profile, `REPLICA_DATABASE_URL` routing, health status, and asyncpg pool-mode caveats.
 
 
 ---
@@ -336,6 +337,6 @@ Restart the API and worker together after changes to checkpoint contracts. See t
 [roadmap quality report](docs/quality/roadmap-generator-2026-10-07.md) for observed
 research evaluations, browser evidence and outstanding verification limits.
 
-## Local learning studio preview
+## Learning studio
 
-Run the standalone, API-free learning studio prototype with `pnpm dev:prototype` and open `http://127.0.0.1:3400`. See the [prototype guide](apps/web/prototype/README.md) for sample behavior and commands, and the [verification report](docs/quality/learning-studio-prototype-2026-10-14.md) for browser and build results.
+The learning studio runs inside the production Next.js app: public catalog and lessons under `/learn`, the internal preview harness at `/studio-preview`, and authenticated learner workspaces under `/w/{workspaceId}`. The standalone Vite prototype and its demo routes were retired in LSI-050; see the [retirement evidence](docs/integration/evidence/LSI-050.md) and the historical [prototype verification report](docs/quality/learning-studio-prototype-2026-10-14.md).

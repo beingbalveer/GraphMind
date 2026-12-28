@@ -1,18 +1,40 @@
 import re
+from contextvars import ContextVar, Token
 from typing import Any, Dict, Optional
 
 import httpx
 import structlog
 from ai_core.base import BaseTool
 from database import get_session_factory
-from models.workspace import NodeModel
+from models.user import User
+from models.workspace import NodeModel, Workspace
 from pydantic import BaseModel, Field
 from schemas.workspace import NodeCreate
+from services.rbac import PERM_CONTENT_CONTRIBUTE, authorize_workspace_permission
 from services.semantic_service import SemanticService
 from services.workspace_service import WorkspaceService
 from sqlalchemy import select
 
 logger = structlog.get_logger()
+
+# Authenticated actor for server-side tool execution. The chat router sets
+# this before running tools (LLM-supplied arguments can never set it), and
+# write tools fail closed when it is absent.
+_tool_actor_user_id: ContextVar[Optional[str]] = ContextVar(
+    "graph_tool_actor_user_id", default=None
+)
+
+
+def set_tool_actor_user_id(user_id: Optional[str]) -> Token[Optional[str]]:
+    return _tool_actor_user_id.set(user_id)
+
+
+def reset_tool_actor_user_id(token: Token[Optional[str]]) -> None:
+    _tool_actor_user_id.reset(token)
+
+
+def get_tool_actor_user_id() -> Optional[str]:
+    return _tool_actor_user_id.get()
 
 
 # 1. SearchGraphTool
@@ -219,6 +241,25 @@ class CreateSubnodeTool(BaseTool):
                 latest_node = res.scalar_one_or_none()
                 if latest_node:
                     resolved_parent_id = latest_node.id
+
+            # Fail closed: tool-driven writes require the authenticated chat
+            # actor and content.contribute on the resolved parent branch.
+            actor_user_id = _tool_actor_user_id.get()
+            if not actor_user_id:
+                raise PermissionError(
+                    "create_subnode requires an authenticated actor context."
+                )
+            workspace = await db.get(Workspace, workspace_id.strip())
+            actor = await db.get(User, actor_user_id)
+            if workspace is None or actor is None:
+                raise PermissionError("create_subnode actor or workspace not found.")
+            await authorize_workspace_permission(
+                db,
+                workspace,
+                actor,
+                PERM_CONTENT_CONTRIBUTE,
+                branch_node_id=resolved_parent_id,
+            )
 
             node_data = NodeCreate(
                 parent_id=resolved_parent_id,

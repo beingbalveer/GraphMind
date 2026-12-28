@@ -10,7 +10,7 @@ the response only exposes the caller's own private IDs and progress.
 from datetime import datetime
 
 from pydantic import Field, field_validator
-from schemas.curriculum import CurriculumSchema, TopicProgressData
+from schemas.curriculum import CurriculumSchema, ForkedFrom, TopicProgressData
 from schemas.public import SNAPSHOT_VERSION_PATTERN, TEMPLATE_ID_PATTERN
 
 
@@ -48,3 +48,4 @@ class EnrollmentDetail(CurriculumSchema):
     updated_at: datetime
     topic_progress: dict[str, TopicProgressData] = Field(default_factory=dict)
     topic_map: list[EnrollmentTopicMap] = Field(default_factory=list, max_length=1200)
+    forked_from: ForkedFrom | None = None

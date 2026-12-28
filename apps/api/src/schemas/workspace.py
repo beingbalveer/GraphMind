@@ -3,6 +3,7 @@ from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
+from schemas.curriculum import ForkedFrom
 
 
 class BaseSchema(BaseModel):
@@ -27,9 +28,21 @@ class NodeBase(BaseSchema):
     metadata: Dict[str, Any] = Field(default_factory=dict, description="Metadata dictionary")
 
 
+class NodeCollaborationAttribution(BaseSchema):
+    """Optional deterministic attribution for collaborative branch writes."""
+
+    actor_id: Optional[str] = Field(default=None, max_length=128)
+    clock: int = Field(default=0, ge=0, le=9_007_199_254_740_991)
+    op_id: Optional[str] = Field(default=None, max_length=128)
+
+
 class NodeCreate(NodeBase):
     id: Optional[str] = Field(default=None, description="Optional custom node ID")
     parent_id: Optional[str] = Field(default=None, description="Parent node ID in tree")
+    collaboration: Optional[NodeCollaborationAttribution] = Field(
+        default=None,
+        description="Deterministic branch-merge attribution used by collaboration clients",
+    )
 
 
 class NodePositionUpdate(BaseSchema):
@@ -99,6 +112,9 @@ class WorkspaceCurriculumSummary(BaseSchema):
     completed_topics: int = Field(default=0, description="Topics completed by requesting learner")
     progress_percent: float = Field(default=0.0, description="Percentage of curriculum completed")
     source_snapshot_ref: Optional[str] = Field(default=None, description="Template snapshot version reference")
+    forked_from: Optional[ForkedFrom] = Field(
+        default=None, description="Public roadmap provenance when this workspace is a forked copy"
+    )
     origin_job_id: Optional[str] = Field(default=None, description="Original generation job ID if generated")
     updated_at: Optional[datetime] = None
 

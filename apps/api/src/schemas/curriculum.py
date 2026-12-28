@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 
@@ -38,9 +38,21 @@ class RoadmapRequest(CurriculumSchema):
     known_skills: list[str] = Field(default_factory=list, max_length=50)
     reference_url: str | None = Field(default=None, max_length=2048)
     sample_template_ref: str | None = Field(default=None, max_length=100)
+    # Optional deadline profile (auto-curriculum): a target calendar date paired
+    # with a daily study budget. Semantic pairing and range rules live in
+    # ``services.roadmap.generator_request``; existing requests keep both unset.
+    target_date: date | None = None
+    daily_minutes: int | None = None
+    career_template_id: str | None = Field(default=None, max_length=64)
 
     @field_validator(
-        "title", "background", "outcome", "reference_url", "sample_template_ref", mode="before"
+        "title",
+        "background",
+        "outcome",
+        "reference_url",
+        "sample_template_ref",
+        "career_template_id",
+        mode="before",
     )
     @classmethod
     def optional_text(cls, value: str | None) -> str | None:
@@ -76,6 +88,9 @@ class RoadmapRequest(CurriculumSchema):
 class LearningProfile(RoadmapRequest):
     study_weeks: int | None = Field(default=None, ge=1, le=104)
     weekly_minutes: int | None = Field(default=None, ge=30, le=4800)
+    # Server UTC date captured when a deadline request is normalized. Additive
+    # and null for non-deadline roadmaps.
+    start_date: date | None = None
     outcome: str = Field(min_length=1, max_length=2000)
     assumptions: list[str] = Field(default_factory=list, max_length=30)
     known_skills: list[str] = Field(default_factory=list, max_length=100)
@@ -182,6 +197,50 @@ class TopicProgressData(CurriculumSchema):
     completed_at: datetime | None = None
 
 
+class PrerequisiteRef(CurriculumSchema):
+    topic_id: str
+    title: str
+
+
+class TopicGateState(CurriculumSchema):
+    topic_id: str
+    locked: bool = False
+    prerequisites: list[PrerequisiteRef] = Field(default_factory=list)
+    missing_prerequisites: list[PrerequisiteRef] = Field(default_factory=list)
+
+
+class SelfAssessmentRequest(CurriculumSchema):
+    status: Literal["ready", "needs_practice"]
+
+
+class TopicSelfAssessmentData(CurriculumSchema):
+    topic_id: str
+    status: Literal["ready", "needs_practice"]
+    updated_at: datetime
+
+
+class PrerequisiteValidationRequest(CurriculumSchema):
+    topic_id: str | None = Field(default=None, max_length=64)
+    topic_ids: list[str] = Field(default_factory=list, max_length=10)
+    prompt: str | None = Field(default=None, max_length=4000)
+
+    @field_validator("prompt", mode="before")
+    @classmethod
+    def optional_prompt(cls, value: object) -> str | None:
+        if value is None:
+            return None
+        if not isinstance(value, str):
+            raise ValueError("prompt must be a string")
+        return value.strip() or None
+
+
+class PrerequisiteValidationResult(CurriculumSchema):
+    needs_attention: bool = False
+    message: str = ""
+    topic_ids: list[str] = Field(default_factory=list)
+    missing_prerequisites: list[PrerequisiteRef] = Field(default_factory=list)
+
+
 class KnowledgeCheckData(CurriculumSchema):
     id: str
     topic_id: str
@@ -270,6 +329,9 @@ class TopicBrief(CurriculumSchema):
     latest_check: KnowledgeCheckData | None = None
     saved_lesson_content: str | None = None
     practice_activity: PracticeActivityData | None = None
+    gate: TopicGateState | None = None
+    missing_prerequisites: list[PrerequisiteRef] = Field(default_factory=list)
+    self_assessment: TopicSelfAssessmentData | None = None
 
 
 class CurriculumTopicOriginData(CurriculumSchema):
@@ -283,10 +345,20 @@ class CurriculumTopicOriginData(CurriculumSchema):
     unavailable: bool = False
 
 
+class ForkedFrom(CurriculumSchema):
+    """Durable provenance of a private copy saved from a public roadmap."""
+
+    template_id: str = Field(min_length=1, max_length=64)
+    slug: str = Field(min_length=1, max_length=64)
+    title: str = Field(min_length=1, max_length=180)
+    snapshot_version: str = Field(min_length=1, max_length=32)
+
+
 class CurriculumView(CurriculumSchema):
     roadmap_id: str
     workspace_id: str
     can_write: bool = False
+    is_owner: bool = False
     canvas_anchor_chat_id: str
     revision_id: str
     profile: LearningProfile
@@ -295,6 +367,8 @@ class CurriculumView(CurriculumSchema):
     progress: dict[str, TopicProgressData]
     validation: ValidationReport
     origins: list[CurriculumTopicOriginData] = Field(default_factory=list)
+    gates: dict[str, TopicGateState] = Field(default_factory=dict)
+    forked_from: ForkedFrom | None = None
 
 
 class TopicSessionData(CurriculumSchema):
@@ -325,3 +399,76 @@ class TopicSessionSummary(CurriculumSchema):
 
 class TopicSessionHistory(CurriculumSchema):
     sessions: list[TopicSessionSummary]
+
+
+class DailyScheduleEntry(CurriculumSchema):
+    topic_id: str
+    minutes: int = Field(ge=1)
+    sequence: int = Field(ge=0)
+
+
+class DailyScheduleDay(CurriculumSchema):
+    day: int = Field(ge=1)
+    date: date
+    minutes: int = Field(ge=1)
+    entries: list[DailyScheduleEntry]
+
+
+class DailyScheduleTopic(CurriculumSchema):
+    topic_id: str
+    unlock_day: int = Field(ge=1)
+    unlock_date: date
+    minutes: int = Field(ge=1)
+
+
+class DailyScheduleData(CurriculumSchema):
+    days: list[DailyScheduleDay]
+    topics: list[DailyScheduleTopic]
+
+
+class DailyPlanTopicData(CurriculumSchema):
+    topic_id: str
+    title: str
+    brief: str
+    day: int = Field(ge=1)
+    date: date
+    minutes: int = Field(ge=1)
+    status: Literal["not_started", "in_progress", "completed"] = "not_started"
+    unlocked: bool
+    overdue: bool = False
+
+
+class DailyPlanEntryData(CurriculumSchema):
+    topic_id: str
+    title: str
+    minutes: int = Field(ge=1)
+    sequence: int = Field(ge=0)
+    status: Literal["not_started", "in_progress", "completed"] = "not_started"
+    unlocked: bool
+
+
+class DailyPlanDayData(CurriculumSchema):
+    day: int = Field(ge=1)
+    date: date
+    minutes: int = Field(ge=1)
+    locked: bool
+    entries: list[DailyPlanEntryData]
+
+
+class DailyPlanData(CurriculumSchema):
+    roadmap_id: str
+    revision_id: str
+    start_date: date
+    target_date: date
+    daily_minutes: int
+    total_days: int = Field(ge=1)
+    today: date
+    today_day: int = Field(ge=1)
+    effective_day: int = Field(ge=1)
+    catch_up_through_day: int = Field(ge=0)
+    fully_unlocked: bool
+    can_catch_up: bool
+    today_lessons: list[DailyPlanTopicData]
+    overdue_lessons: list[DailyPlanTopicData]
+    topics: list[DailyPlanTopicData]
+    days: list[DailyPlanDayData]

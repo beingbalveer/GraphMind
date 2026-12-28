@@ -33,6 +33,36 @@ services:
       timeout: 5s
       retries: 5
 
+  # Optional connection pooler for production-like runs:
+  #   docker compose --profile pooling up -d pgbouncer
+  # Default `docker compose up` does not start this service.
+  pgbouncer:
+    profiles: ["pooling"]
+    image: edoburu/pgbouncer:latest
+    container_name: graphmind_pgbouncer
+    restart: unless-stopped
+    environment:
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_USER=${POSTGRES_USER:-graphmind}
+      - DB_PASSWORD=${POSTGRES_PASSWORD:-graphmind_secret}
+      - DB_NAME=${POSTGRES_DB:-graphmind_db}
+      - POOL_MODE=${PGBOUNCER_POOL_MODE:-transaction}
+      - MAX_CLIENT_CONN=${PGBOUNCER_MAX_CLIENT_CONN:-200}
+      - DEFAULT_POOL_SIZE=${PGBOUNCER_DEFAULT_POOL_SIZE:-20}
+      - MIN_POOL_SIZE=${PGBOUNCER_MIN_POOL_SIZE:-5}
+      - RESERVE_POOL_SIZE=${PGBOUNCER_RESERVE_POOL_SIZE:-5}
+    ports:
+      - "${PGBOUNCER_PORT:-6432}:5432"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432 -U ${POSTGRES_USER:-graphmind} -d ${POSTGRES_DB:-graphmind_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
   api:
     build:
       context: .
@@ -45,6 +75,7 @@ services:
       - HOST=0.0.0.0
       - PORT=8300
       - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-graphmind}:${POSTGRES_PASSWORD:-graphmind_secret}@postgres:5432/${POSTGRES_DB:-graphmind_db}
+      - REPLICA_DATABASE_URL=${REPLICA_DATABASE_URL:-}
       - REDIS_URL=redis://redis:6379/0
       - DEFAULT_PROVIDER=${DEFAULT_PROVIDER:-gemini}
       - DEFAULT_MODEL=${DEFAULT_MODEL:-gemini-2.5-flash}
@@ -75,6 +106,7 @@ services:
     command: ["python", "-m", "services.roadmap.worker"]
     environment:
       - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-graphmind}:${POSTGRES_PASSWORD:-graphmind_secret}@postgres:5432/${POSTGRES_DB:-graphmind_db}
+      - REPLICA_DATABASE_URL=${REPLICA_DATABASE_URL:-}
       - DEFAULT_PROVIDER=${DEFAULT_PROVIDER:-gemini}
       - DEFAULT_MODEL=${DEFAULT_MODEL:-gemini-2.5-flash}
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}

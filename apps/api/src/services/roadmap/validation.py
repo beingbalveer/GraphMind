@@ -9,7 +9,7 @@ from schemas.curriculum import (
     ValidationReport,
 )
 from schemas.roadmap_job import MAX_COVERAGE_TOPICS
-from services.roadmap.workload import WorkloadError, selected_core_topics
+from services.roadmap.workload import WorkloadError, capacity_minutes, selected_core_topics
 
 
 def has_cycle(ids: set[str], edges: list[tuple[str, str]]) -> bool:
@@ -251,15 +251,11 @@ def validate_curriculum(
                     item.id,
                 )
     core_minutes = sum(item.estimate_minutes or 0 for item in core)
-    capacity = (
-        profile.study_weeks * profile.weekly_minutes
-        if profile.study_weeks is not None and profile.weekly_minutes is not None
-        else None
-    )
+    capacity = capacity_minutes(profile)
     if capacity is not None and core_minutes > capacity:
         issue(
             "CAPACITY_EXCEEDED",
-            "Narrow the core outcome or increase the study budget.",
+            "Narrow the core outcome or increase the daily study time or deadline.",
             severity=capacity_severity,
         )
     if profile.weekly_minutes is None:

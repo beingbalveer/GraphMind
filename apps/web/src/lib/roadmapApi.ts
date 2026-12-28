@@ -30,6 +30,7 @@ import type {
   JobSnapshot,
   JobReferenceData,
   CurriculumView,
+  DailyPlanData,
   TopicBrief,
   TopicSessionSummary,
 } from "./roadmapTypes";
@@ -79,6 +80,12 @@ export const removeRoadmapJob = (jobId: string) =>
   apiFetch<JobSnapshot>(`${jobPath(jobId)}`, { method: "DELETE" });
 export const readRoadmap = (workspaceId: string, signal?: AbortSignal) =>
   apiFetch<CurriculumView>(curriculumPath(workspaceId), { signal });
+export const readDailyPlan = (workspaceId: string, signal?: AbortSignal) =>
+  apiFetch<DailyPlanData>(`${curriculumPath(workspaceId)}/daily-plan`, { signal });
+export const catchUpDailyPlan = (workspaceId: string) =>
+  apiFetch<DailyPlanData>(`${curriculumPath(workspaceId)}/daily-plan/catch-up`, {
+    method: "POST",
+  });
 export const readTopicBrief = (
   workspaceId: string,
   topicId: string,
@@ -189,6 +196,31 @@ export const submitPracticeAttempt = (
       method: "POST",
       body: JSON.stringify(request),
     },
+  );
+
+import type {
+  PrerequisiteValidationRequest,
+  PrerequisiteValidationResult,
+  SelfAssessmentStatus,
+  TopicSelfAssessmentData,
+} from "./roadmapTypes";
+export const validatePrerequisites = (
+  workspaceId: string,
+  request: PrerequisiteValidationRequest,
+  signal?: AbortSignal,
+) =>
+  apiFetch<PrerequisiteValidationResult>(
+    `${curriculumPath(workspaceId)}/prerequisites/validate`,
+    { method: "POST", body: JSON.stringify(request), signal },
+  );
+export const setTopicSelfAssessment = (
+  workspaceId: string,
+  topicId: string,
+  status: SelfAssessmentStatus,
+) =>
+  apiFetch<TopicSelfAssessmentData>(
+    `${curriculumPath(workspaceId)}/topics/${encodeURIComponent(topicId)}/self-assessment`,
+    { method: "POST", body: JSON.stringify({ status }) },
   );
 
 import type {

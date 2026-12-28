@@ -6,14 +6,16 @@ import structlog
 from ai_core import ChatMessage, ModelConfig
 from ai_core.base import BaseLLMProvider
 from config import get_settings
-from dependencies import require_workspace_read, require_workspace_write
+from dependencies import require_workspace_contribute_base, require_workspace_read
 from errors import RoadmapHTTPError
 from fastapi import HTTPException
 from models.roadmap import KnowledgeCheck, Roadmap, TopicProgress, utc_now
 from models.user import User
+from models.workspace import Workspace
 from pydantic import Field
 from schemas.curriculum import CurriculumSchema, KnowledgeCheckData, TopicProgressData
 from schemas.roadmap_job import JobError
+from services.rbac import authorize_workspace_permission
 from services.roadmap.curriculum_repository import CurriculumRepository
 from services.workspace_service import WorkspaceService
 from sqlalchemy import select
@@ -39,14 +41,30 @@ class ProgressService:
     def repository(self, owner_id: str) -> CurriculumRepository:
         return CurriculumRepository(self.session, owner_id)
 
-    async def authorize(self, workspace_id: str, owner_id: str, *, write: bool = True) -> None:
+    async def authorize(
+        self,
+        workspace_id: str,
+        owner_id: str,
+        *,
+        write: bool = True,
+        permission: str | None = None,
+    ) -> None:
         user = await self.session.get(User, owner_id, populate_existing=True)
         if user is None:
             raise HTTPException(404, "Learner not found")
         if not user.is_active:
             raise HTTPException(401, "Learner account is inactive")
-        authorize = require_workspace_write if write else require_workspace_read
-        await authorize(workspace_id, user, self.session)
+        if permission is not None:
+            workspace = await self.session.get(Workspace, workspace_id)
+            if workspace is None:
+                raise HTTPException(404, "Workspace not found or access denied.")
+            await authorize_workspace_permission(
+                self.session, workspace, user, permission
+            )
+        elif write:
+            await require_workspace_contribute_base(workspace_id, user, self.session)
+        else:
+            await require_workspace_read(workspace_id, user, self.session)
 
     async def set_status(
         self,
@@ -67,6 +85,11 @@ class ProgressService:
             await self.repository(owner_id).read_brief(workspace_id, topic_id)
         except ValueError:
             raise HTTPException(404, "Topic not found") from None
+        from services.roadmap.daily_plan import locked_topic_info, topic_locked_error
+
+        locked, unlock_date = await locked_topic_info(self.session, roadmap, topic_id)
+        if locked:
+            raise topic_locked_error(unlock_date)
         row = await self.session.get(TopicProgress, (roadmap.id, topic_id, owner_id))
         if row is None:
             row = TopicProgress(

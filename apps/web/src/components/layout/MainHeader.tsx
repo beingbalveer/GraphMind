@@ -9,15 +9,22 @@ import {
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { SidebarToggleIcon } from "@/components/ui/sidebar-toggle-icon";
+import { OfflineStatus } from "@/components/pwa/OfflineStatus";
 import { cn } from "@/lib/utils";
 
-export type ViewMode = "chat" | "canvas" | "library" | "settings";
+export type ViewMode =
+  | "chat"
+  | "canvas"
+  | "library"
+  | "settings"
+  | "review"
+  | "stats"
+  | "planner";
 
 export interface MainHeaderProps {
   viewMode?: ViewMode;
   onViewModeChange?: (mode: ViewMode) => void;
   workspaceName?: string;
-  onOpenWorkspaceModal?: () => void;
   breadcrumbs?: React.ReactNode;
   isSidebarOpen?: boolean;
   onToggleSidebar?: () => void;
@@ -44,7 +51,6 @@ export function MainHeader({
   viewMode = "chat",
   onViewModeChange,
   workspaceName: _workspaceName,
-  onOpenWorkspaceModal: _onOpenWorkspaceModal,
   breadcrumbs,
   isSidebarOpen = true,
   onToggleSidebar,
@@ -79,8 +85,9 @@ export function MainHeader({
         )}
       </div>
 
-      {/* Right Zone: Mode Switcher (Chat ↔ Canvas) & Contextual Rail Control */}
+      {/* Right Zone: Network/Sync Status, Mode Switcher (Chat ↔ Canvas) & Contextual Rail Control */}
       <div className="flex items-center gap-2 shrink-0">
+        <OfflineStatus />
         {onViewModeChange && (
           <Button
             variant="ghost"

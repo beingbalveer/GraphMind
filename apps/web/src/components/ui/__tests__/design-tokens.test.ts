@@ -21,4 +21,31 @@ describe("GraphMind Calm token contract", () => {
       expect(darkBlock).toContain(token);
     }
   });
+
+  const neutralizedMotion = [
+    "scroll-behavior: auto !important",
+    "animation-duration: 0.01ms !important",
+    "animation-iteration-count: 1 !important",
+    "transition-duration: 0.01ms !important",
+  ];
+
+  it("neutralizes motion for the OS prefers-reduced-motion preference", () => {
+    const match = css.match(
+      /@media \(prefers-reduced-motion: reduce\)\s*\{([\s\S]*?)\n\}/,
+    );
+    expect(match).not.toBeNull();
+    for (const declaration of neutralizedMotion) {
+      expect(match![1]).toContain(declaration);
+    }
+  });
+
+  it("neutralizes motion for the in-app reduced-motion preference attribute", () => {
+    const match = css.match(
+      /html\[data-reduced-motion="true"\][^{]*\{([\s\S]*?)\}/,
+    );
+    expect(match).not.toBeNull();
+    for (const declaration of neutralizedMotion) {
+      expect(match![1]).toContain(declaration);
+    }
+  });
 });
