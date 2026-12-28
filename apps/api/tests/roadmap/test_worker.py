@@ -69,6 +69,10 @@ async def test_cancel_during_blocked_call_discards_late_result(
 async def test_expired_worker_discards_stage_after_new_fence(
     worker, worker_job, scripted_executor, clock
 ):
+    # Keep the old worker's heartbeat from racing the new claim for the row
+    # lock; the stage still finishes after the lease expires, so checkpointing
+    # must reject it with StaleLeaseError.
+    worker.heartbeat_interval = 3600
     scripted_executor.block_stage = "understand"
     task = asyncio.create_task(worker.run_once("old-worker"))
     await asyncio.wait_for(scripted_executor.started.wait(), 2)

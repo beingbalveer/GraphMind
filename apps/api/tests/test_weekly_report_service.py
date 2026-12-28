@@ -626,9 +626,10 @@ async def test_weekly_report_auth_cascade_and_concurrent_persistence() -> None:
                 "/api/v1/auth/login",
                 json={"email": viewer_email, "password": "Password123456!"},
             )
-            viewer_read = await viewer.get(
-                f"/api/v1/workspaces/{ws_id}/curator/reports/weekly"
-            )
+            with patch("services.weekly_report_service._utc_now", return_value=fixed_now()):
+                viewer_read = await viewer.get(
+                    f"/api/v1/workspaces/{ws_id}/curator/reports/weekly"
+                )
             assert viewer_read.status_code == 200
             assert viewer_read.json()["id"] == report["id"]
             assert (

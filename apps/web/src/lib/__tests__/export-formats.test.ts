@@ -131,7 +131,7 @@ describe("BD-120 workspace export utilities", () => {
     });
     expect(result.filename).toBe("systems_graph.mmd");
     expect(result.mediaType).toContain("text/plain");
-    expect(result.blob).toBeInstanceOf(Blob);
+    expect(Object.prototype.toString.call(result.blob)).toBe("[object Blob]");
     expect(result.blob.size).toBeGreaterThan(0);
   });
 
@@ -169,7 +169,7 @@ describe("BD-120 workspace export utilities", () => {
     expect(fetchMock.mock.calls[2][1]).toEqual({ method: "GET", credentials: "include" });
     expect(result.filename).toBe("systems_graph.mmd");
     expect(result.mediaType).toContain("text/plain");
-    expect(result.blob).toBeInstanceOf(Blob);
+    expect(Object.prototype.toString.call(result.blob)).toBe("[object Blob]");
     expect(result.blob.size).toBeGreaterThan(0);
   });
 

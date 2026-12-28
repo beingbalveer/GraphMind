@@ -68,7 +68,9 @@ describe("PreferencesProvider", () => {
 
     await waitFor(() => expect(screen.getByTestId("theme")).toHaveTextContent("dark"));
     expect(screen.getByTestId("hours")).toHaveTextContent("6");
-    expect(document.documentElement.classList.contains("dark")).toBe(true);
+    await waitFor(() =>
+      expect(document.documentElement.classList.contains("dark")).toBe(true),
+    );
     expect(document.documentElement.getAttribute("data-reading-size")).toBe("lg");
     expect(document.documentElement.getAttribute("data-reduced-motion")).toBe("true");
   });
