@@ -1,7 +1,7 @@
 """BD-122 auto-curriculum generator: deadline schedule, plans and daily unlocks."""
 
 import uuid
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 from schemas.curriculum import (
@@ -500,15 +500,16 @@ async def test_active_revision_edit_refreshes_schedule_and_preserves_dates(
 
 
 async def test_jobs_api_rejects_invalid_deadline_requests(auth_client):
+    future_date = (date.today() + timedelta(days=30)).isoformat()
     for payload, code in [
-        ({"prompt": "Learn drawing", "targetDate": "2026-12-20"}, "DEADLINE_INCOMPLETE"),
+        ({"prompt": "Learn drawing", "targetDate": future_date}, "DEADLINE_INCOMPLETE"),
         ({"prompt": "Learn drawing", "dailyMinutes": 60}, "DEADLINE_INCOMPLETE"),
         (
             {"prompt": "Learn drawing", "targetDate": "2020-01-01", "dailyMinutes": 60},
             "TARGET_DATE_OUT_OF_RANGE",
         ),
         (
-            {"prompt": "Learn drawing", "targetDate": "2026-12-20", "dailyMinutes": 17},
+            {"prompt": "Learn drawing", "targetDate": future_date, "dailyMinutes": 17},
             "DAILY_MINUTES_INVALID",
         ),
     ]:

@@ -1,0 +1,111 @@
+---
+name: CI
+
+"on":
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    name: API & ai-core
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: graphmind
+          POSTGRES_PASSWORD: graphmind
+          POSTGRES_DB: graphmind_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U graphmind -d graphmind_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      ENVIRONMENT: test
+      DATABASE_URL: postgresql+asyncpg://graphmind:graphmind@localhost:5432/graphmind_test
+      JWT_SECRET_KEY: ci-test-secret-key-at-least-32-characters-long
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Install Python 3.12
+        run: uv python install 3.12
+
+      - name: Install Python workspace dependencies
+        run: uv sync --all-packages --frozen
+
+      - name: Lint Python
+        run: uv run --package graphmind-api ruff check apps/api packages/ai-core
+
+      - name: Run Python tests
+        run: uv run --package graphmind-api pytest apps/api/tests packages/ai-core/tests -q
+
+  web:
+    name: Web & shared
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
+        with:
+          version: 10
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install JavaScript dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build shared package
+        run: pnpm --filter @graphmind/shared build
+
+      - name: Test shared package
+        run: pnpm --filter @graphmind/shared test
+
+      - name: Typecheck web app
+        run: pnpm --filter @graphmind/web typecheck
+
+      - name: Test web app
+        run: pnpm --filter @graphmind/web test
+
+      - name: Lint web app
+        run: pnpm --filter @graphmind/web lint
+
+      - name: Build web app
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:8300
+          NEXT_PUBLIC_ROADMAP_GENERATOR_ENABLED: "true"
+        run: pnpm --filter @graphmind/web build
